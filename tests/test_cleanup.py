@@ -926,163 +926,6 @@ class TestAsyncCleanupStaleEntities:
 
         mock_reg.async_remove.assert_not_called()
 
-    @pytest.mark.parametrize("array_state", ["STOPPED", "stopped", "NEW_ARRAY"])
-    async def test_keeps_share_entities_while_array_stopped(
-        self, hass: HomeAssistant, array_state: str
-    ) -> None:
-        """No shares while the array is stopped must not prune share entities."""
-        sys_coord = self._make_system_coordinator()
-        stor_coord = self._make_storage_coordinator(
-            data_override=make_storage_data(array_state=array_state, shares=[])
-        )
-        share_entry = self._make_entity_entry(
-            f"{_UUID}_share_movies_usage",
-            "sensor.server_share_movies_usage",
-        )
-        mock_reg = MagicMock()
-        mock_dev_reg = MagicMock()
-        mock_dev_reg.async_entries_for_config_entry.return_value = []
-
-        def run_cleanup(times: int, array_state: str) -> None:
-            for _ in range(times):
-                # Each storage refresh supplies a new snapshot.
-                stor_coord.data = make_storage_data(array_state=array_state, shares=[])
-                async_cleanup_stale_entities(
-                    hass, "entry1", _UUID, sys_coord, stor_coord
-                )
-
-        with (
-            patch(
-                "custom_components.unraid.cleanup.er.async_get", return_value=mock_reg
-            ),
-            patch(
-                "custom_components.unraid.cleanup.er.async_entries_for_config_entry",
-                return_value=[share_entry],
-            ),
-            patch(
-                "custom_components.unraid.cleanup.dr.async_get",
-                return_value=mock_dev_reg,
-            ),
-            patch(
-                "custom_components.unraid.cleanup.dr.async_entries_for_config_entry",
-                return_value=[],
-            ),
-        ):
-            # Missing for 2 refreshes with the array started, then the array
-            # stops for longer than the threshold.
-            run_cleanup(_MISSING_STREAK_THRESHOLD - 1, "STARTED")
-            run_cleanup(_MISSING_STREAK_THRESHOLD + 2, array_state)
-            mock_reg.async_remove.assert_not_called()
-
-            # The stopped array reset the missing streak: after the array
-            # starts, the share must be missing for the full threshold again.
-            run_cleanup(_MISSING_STREAK_THRESHOLD - 1, "STARTED")
-            mock_reg.async_remove.assert_not_called()
-            run_cleanup(1, "STARTED")
-
-        mock_reg.async_remove.assert_called_once_with(
-            "sensor.server_share_movies_usage"
-        )
-
-    async def test_storage_snapshot_counts_once(self, hass: HomeAssistant) -> None:
-        """System refreshes that reuse one storage snapshot count one miss."""
-        sys_coord = self._make_system_coordinator()
-        stor_coord = self._make_storage_coordinator(
-            data_override=make_storage_data(shares=[], disks=[])
-        )
-        entries = [
-            self._make_entity_entry(
-                f"{_UUID}_share_movies_usage", "sensor.server_share_movies_usage"
-            ),
-            self._make_entity_entry(
-                f"{_UUID}_disk_sdb_temp", "sensor.server_disk_sdb_temp"
-            ),
-        ]
-        mock_reg = MagicMock()
-        mock_dev_reg = MagicMock()
-        mock_dev_reg.async_entries_for_config_entry.return_value = []
-
-        with (
-            patch(
-                "custom_components.unraid.cleanup.er.async_get", return_value=mock_reg
-            ),
-            patch(
-                "custom_components.unraid.cleanup.er.async_entries_for_config_entry",
-                return_value=entries,
-            ),
-            patch(
-                "custom_components.unraid.cleanup.dr.async_get",
-                return_value=mock_dev_reg,
-            ),
-            patch(
-                "custom_components.unraid.cleanup.dr.async_entries_for_config_entry",
-                return_value=[],
-            ),
-        ):
-            # Many system refreshes, one storage snapshot: one miss.
-            for _ in range(_MISSING_STREAK_THRESHOLD * 3):
-                async_cleanup_stale_entities(
-                    hass, "entry1", _UUID, sys_coord, stor_coord
-                )
-            mock_reg.async_remove.assert_not_called()
-            assert cleanup_module._missing_streaks[entries[0].unique_id] == 1
-
-            # Each new storage snapshot adds one miss.
-            for _ in range(_MISSING_STREAK_THRESHOLD - 1):
-                stor_coord.data = make_storage_data(shares=[], disks=[])
-                async_cleanup_stale_entities(
-                    hass, "entry1", _UUID, sys_coord, stor_coord
-                )
-
-        removed_ids = {call[0][0] for call in mock_reg.async_remove.call_args_list}
-        assert removed_ids == {
-            "sensor.server_share_movies_usage",
-            "sensor.server_disk_sdb_temp",
-        }
-        assert not cleanup_module._missing_snapshots
-
-    async def test_stopped_array_does_not_keep_disk_entities(
-        self, hass: HomeAssistant
-    ) -> None:
-        """The stopped-array guard applies to shares only."""
-        sys_coord = self._make_system_coordinator()
-        stor_coord = self._make_storage_coordinator(
-            data_override=make_storage_data(array_state="STOPPED", disks=[])
-        )
-        orphan_temp = self._make_entity_entry(
-            f"{_UUID}_disk_sdb_temp",
-            "sensor.server_disk_sdb_temp",
-        )
-        mock_reg = MagicMock()
-        mock_dev_reg = MagicMock()
-        mock_dev_reg.async_entries_for_config_entry.return_value = []
-
-        with (
-            patch(
-                "custom_components.unraid.cleanup.er.async_get", return_value=mock_reg
-            ),
-            patch(
-                "custom_components.unraid.cleanup.er.async_entries_for_config_entry",
-                return_value=[orphan_temp],
-            ),
-            patch(
-                "custom_components.unraid.cleanup.dr.async_get",
-                return_value=mock_dev_reg,
-            ),
-            patch(
-                "custom_components.unraid.cleanup.dr.async_entries_for_config_entry",
-                return_value=[],
-            ),
-        ):
-            for _ in range(_MISSING_STREAK_THRESHOLD):
-                # Each storage refresh supplies a new snapshot.
-                stor_coord.data = make_storage_data(array_state="STOPPED", disks=[])
-                async_cleanup_stale_entities(
-                    hass, "entry1", _UUID, sys_coord, stor_coord
-                )
-
-        mock_reg.async_remove.assert_called_once_with("sensor.server_disk_sdb_temp")
-
     async def test_static_entities_never_removed(self, hass: HomeAssistant) -> None:
         """Static entities (cpu_usage, array_state, etc.) must never be pruned."""
         sys_coord = self._make_system_coordinator()
@@ -1361,6 +1204,126 @@ class TestAsyncCleanupStaleEntities:
 # =============================================================================
 # async_remove_config_entry_device (in __init__.py)
 # =============================================================================
+
+
+class TestStorageCleanupWithRegistry:
+    """Real-registry tests for disk and share cleanup."""
+
+    def _setup(
+        self, hass: HomeAssistant, *resource_ids: str
+    ) -> tuple[str, dict[str, str]]:
+        """Register a config entry and sensor entities; return entity IDs."""
+        from homeassistant.helpers import entity_registry as er
+        from pytest_homeassistant.common import MockConfigEntry
+
+        entry = MockConfigEntry(domain=DOMAIN, unique_id=_UUID)
+        entry.add_to_hass(hass)
+        ent_reg = er.async_get(hass)
+        entity_ids = {
+            resource_id: ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_{resource_id}", config_entry=entry
+            ).entity_id
+            for resource_id in resource_ids
+        }
+        return entry.entry_id, entity_ids
+
+    def _coordinators(self) -> tuple[MagicMock, MagicMock]:
+        sys_coord = MagicMock()
+        sys_coord.last_update_success = True
+        sys_coord.data = make_system_data()
+        sys_coord.docker_entities = DockerEntityLifecycle()
+        sys_coord.vm_entities = VmEntityLifecycle()
+        sys_coord.optional_query_status = {}
+        stor_coord = MagicMock()
+        stor_coord.last_update_success = True
+        stor_coord.optional_query_status = {"shares": True}
+        return sys_coord, stor_coord
+
+    def _registered(self, hass: HomeAssistant, entity_id: str) -> bool:
+        from homeassistant.helpers import entity_registry as er
+
+        return er.async_get(hass).async_get(entity_id) is not None
+
+    @pytest.mark.parametrize("array_state", ["STOPPED", "stopped", "NEW_ARRAY"])
+    async def test_keeps_share_entities_while_array_stopped(
+        self, hass: HomeAssistant, array_state: str
+    ) -> None:
+        """No shares while the array is stopped must not prune share entities."""
+        entry_id, entity_ids = self._setup(hass, "share_movies_usage")
+        share_entity_id = entity_ids["share_movies_usage"]
+        sys_coord, stor_coord = self._coordinators()
+
+        def run_cleanup(times: int, state: str) -> None:
+            for _ in range(times):
+                # Each storage refresh supplies a new snapshot.
+                stor_coord.data = make_storage_data(array_state=state, shares=[])
+                async_cleanup_stale_entities(
+                    hass, entry_id, _UUID, sys_coord, stor_coord
+                )
+
+        # Missing for 2 refreshes with the array started, then the array
+        # stops for longer than the threshold.
+        run_cleanup(_MISSING_STREAK_THRESHOLD - 1, "STARTED")
+        run_cleanup(_MISSING_STREAK_THRESHOLD + 2, array_state)
+        assert self._registered(hass, share_entity_id)
+
+        # The stopped array reset the missing streak: after the array
+        # starts, the share must be missing for the full threshold again.
+        run_cleanup(_MISSING_STREAK_THRESHOLD - 1, "STARTED")
+        assert self._registered(hass, share_entity_id)
+        run_cleanup(1, "STARTED")
+        assert not self._registered(hass, share_entity_id)
+
+    async def test_stopped_array_does_not_keep_disk_entities(
+        self, hass: HomeAssistant
+    ) -> None:
+        """The stopped-array guard applies to shares only."""
+        entry_id, entity_ids = self._setup(hass, "disk_sdb_temp")
+        sys_coord, stor_coord = self._coordinators()
+
+        for _ in range(_MISSING_STREAK_THRESHOLD):
+            stor_coord.data = make_storage_data(array_state="STOPPED", disks=[])
+            async_cleanup_stale_entities(hass, entry_id, _UUID, sys_coord, stor_coord)
+
+        assert not self._registered(hass, entity_ids["disk_sdb_temp"])
+
+    async def test_storage_snapshot_counts_once(self, hass: HomeAssistant) -> None:
+        """System refreshes that reuse one storage snapshot count one miss."""
+        entry_id, entity_ids = self._setup(hass, "share_movies_usage", "disk_sdb_temp")
+        sys_coord, stor_coord = self._coordinators()
+        stor_coord.data = make_storage_data(shares=[], disks=[])
+
+        # Many system refreshes, one storage snapshot: one miss.
+        for _ in range(_MISSING_STREAK_THRESHOLD * 3):
+            async_cleanup_stale_entities(hass, entry_id, _UUID, sys_coord, stor_coord)
+        assert all(self._registered(hass, eid) for eid in entity_ids.values())
+        assert cleanup_module._missing_streaks[f"{_UUID}_share_movies_usage"] == 1
+
+        # Each new storage snapshot adds one miss.
+        for _ in range(_MISSING_STREAK_THRESHOLD - 1):
+            stor_coord.data = make_storage_data(shares=[], disks=[])
+            async_cleanup_stale_entities(hass, entry_id, _UUID, sys_coord, stor_coord)
+
+        assert not any(self._registered(hass, eid) for eid in entity_ids.values())
+        assert not cleanup_module._missing_snapshots
+
+    async def test_failed_shares_query_keeps_all_shares_and_logs_once(
+        self, hass: HomeAssistant, caplog: pytest.LogCaptureFixture
+    ) -> None:
+        """A failed shares query keeps each share entity and logs one skip."""
+        entry_id, entity_ids = self._setup(
+            hass, "share_movies_usage", "share_photos_usage"
+        )
+        sys_coord, stor_coord = self._coordinators()
+        stor_coord.optional_query_status = {"shares": False}
+
+        for _ in range(_MISSING_STREAK_THRESHOLD):
+            stor_coord.data = make_storage_data(shares=[])
+            caplog.clear()
+            async_cleanup_stale_entities(hass, entry_id, _UUID, sys_coord, stor_coord)
+            assert caplog.text.count("Skipping shares entity cleanup") == 1
+
+        assert all(self._registered(hass, eid) for eid in entity_ids.values())
 
 
 class TestAsyncRemoveConfigEntryDevice:
