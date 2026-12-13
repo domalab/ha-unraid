@@ -11,7 +11,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 - Keep share usage sensors while the array is stopped. The Unraid API returns no shares while the array is stopped. Before, the integration removed all share usage sensors after 3 refreshes. The sensors returned only after an integration reload. Now the sensors stay until the array starts ([#477](https://github.com/tinkerologie/ha-unraid/issues/477)).
 - Create share usage sensors for shares that appear after setup, without an integration reload. This also applies when Home Assistant starts while the array is stopped. When a removed share returns, its sensor keeps its entity ID and long-term statistics ([#477](https://github.com/tinkerologie/ha-unraid/issues/477)).
-- Count a missing disk or share only once for each storage refresh. Cleanup also runs after each system refresh, which occurs more frequently. Before, cleanup counted the same storage data again after each system refresh. As a result, a disk or share that was missing from one storage refresh was removed after approximately 1 minute ([#477](https://github.com/tinkerologie/ha-unraid/issues/477)).
+- Count a missing disk or share only once for each storage refresh. Cleanup also runs after each system refresh, which occurs more frequently. Before, cleanup counted the same storage data again after each system refresh. As a result, a disk or share that was missing from one storage refresh was removed after approximately 1 minute. Now cleanup removes a disk or share after 3 storage refreshes without it ([#477](https://github.com/tinkerologie/ha-unraid/issues/477)).
 
 ## [2026.12.0] - 2026-12-03
 
