@@ -268,6 +268,18 @@ class _DeprecationReportCollector(logging.Handler):
 
 
 @pytest.fixture(autouse=True)
+def reset_cleanup_counters() -> Generator[None]:
+    """Clear the module-level cleanup counters so tests do not share them."""
+    from custom_components.unraid import cleanup
+
+    cleanup._missing_streaks.clear()
+    cleanup._missing_snapshots.clear()
+    yield
+    cleanup._missing_streaks.clear()
+    cleanup._missing_snapshots.clear()
+
+
+@pytest.fixture(autouse=True)
 def deprecation_report_guard() -> Generator[list[str]]:
     """
     Fail the test when Home Assistant reports deprecated use by ``unraid``.

@@ -167,7 +167,7 @@ rules:
   dynamic-devices:
     status: done
     comment: |
-      Containers, VMs, and network interfaces discovered after setup get
+      Containers, VMs, network interfaces, and shares discovered after setup get
       entities on the next coordinator refresh via
       entity.async_add_dynamic_resource_entities (no reload needed). The
       integration registers a single device per server, so no new devices
