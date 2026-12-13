@@ -83,6 +83,15 @@ _MISSING_STREAK_THRESHOLD: Final = 3
 # registered.
 _missing_streaks: dict[str, int] = {}
 
+# Storage snapshot that last increased the counter of each storage resource.
+# Cleanup also runs after each system refresh, which is more frequent than a
+# storage refresh. A storage snapshot shows a missing resource only once, so
+# it must increase the counter only once. Entries are dropped with the counter.
+_missing_snapshots: dict[str, object] = {}
+
+# Resource-id prefixes of entities whose resources come from storage data.
+_STORAGE_RESOURCE_ID_PREFIXES: Final[tuple[str, ...]] = ("disk_", "share_")
+
 # ---------------------------------------------------------------------------
 # Dynamic-resource prefix detection
 # ---------------------------------------------------------------------------
@@ -294,6 +303,28 @@ def build_expected_dynamic_unique_ids(
 # ---------------------------------------------------------------------------
 
 
+def _count_missing(uid: str, snapshot: object) -> int:
+    """
+    Increase and return the missing counter of *uid*.
+
+    If *snapshot* is not None, it is the data that shows the resource is
+    missing. The counter increases only once for each snapshot.
+    """
+    if snapshot is not None:
+        if _missing_snapshots.get(uid) is snapshot:
+            return _missing_streaks.get(uid, 0)
+        _missing_snapshots[uid] = snapshot
+    streak = _missing_streaks.get(uid, 0) + 1
+    _missing_streaks[uid] = streak
+    return streak
+
+
+def _forget_missing(uid: str) -> None:
+    """Drop the missing counter and counted snapshot of *uid*."""
+    _missing_streaks.pop(uid, None)
+    _missing_snapshots.pop(uid, None)
+
+
 def _keep_category(
     category: str | None,
     *,
@@ -307,7 +338,7 @@ def _keep_category(
         return False
     if category in inactive_categories:
         # The resources cannot exist in the current server state, so their
-        # absence does not show a removal. The caller resets the streak.
+        # absence does not show a removal. Cleanup then resets the counter.
         return True
     if category not in failed_categories:
         return False
@@ -331,6 +362,7 @@ def _collect_stale_dynamic_entities(
     observations: dict[str, _InventoryObservation],
     storage_ready: bool,
     inactive_categories: frozenset[str] = frozenset(),
+    storage_snapshot: object = None,
 ) -> tuple[list[er.RegistryEntry], set[str]]:
     """Inspect registered entities and collect candidates for removal."""
     orphans: list[er.RegistryEntry] = []
@@ -382,8 +414,12 @@ def _collect_stale_dynamic_entities(
         # Dynamic entity whose resource is absent from this refresh. Only
         # remove it after it has been missing for several consecutive
         # successful refreshes, so a transient API gap does not delete it.
-        streak = _missing_streaks.get(uid, 0) + 1
-        _missing_streaks[uid] = streak
+        streak = _count_missing(
+            uid,
+            storage_snapshot
+            if resource_id.startswith(_STORAGE_RESOURCE_ID_PREFIXES)
+            else None,
+        )
         if streak < _MISSING_STREAK_THRESHOLD:
             _LOGGER.debug(
                 "Entity %s (unique_id=%s) missing for %d consecutive refresh(es) "
@@ -466,7 +502,7 @@ def _retain_streaks(
     if storage_ready:
         registered_uids = {entry.unique_id for entry in registered}
         for removed in _missing_streaks.keys() - (registered_uids - present_uids):
-            _missing_streaks.pop(removed)
+            _forget_missing(removed)
 
     if observations:
         registered_keys = {
@@ -562,6 +598,7 @@ def async_cleanup_stale_entities(
         observations=observations,
         storage_ready=storage_ready,
         inactive_categories=inactive_categories,
+        storage_snapshot=stor_data,
     )
 
     _retain_streaks(registered, present_uids, observations, storage_ready=storage_ready)
@@ -581,7 +618,7 @@ def async_cleanup_stale_entities(
             entity_entry.entity_id,
             entity_entry.unique_id,
         )
-        _missing_streaks.pop(entity_entry.unique_id, None)
+        _forget_missing(entity_entry.unique_id)
         ent_reg.async_remove(entity_entry.entity_id)
         category = _get_dynamic_resource_category(
             entity_entry.unique_id[len(server_prefix) :]
@@ -625,7 +662,7 @@ def _async_cleanup_disabled_resource_entities(
         uid = entity_entry.unique_id
         domain = entity_entry.domain
         if uid.startswith(server_prefix) and matches(uid[len(server_prefix) :], domain):
-            _missing_streaks.pop(uid, None)
+            _forget_missing(uid)
             ent_reg.async_remove(entity_entry.entity_id)
             removed += 1
         elif (

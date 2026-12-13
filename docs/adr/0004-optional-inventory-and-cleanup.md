@@ -18,6 +18,8 @@ Results from the cache, failed requests, and storage updates alone do not increa
 A successful inventory query that shows the resource resets its counter, also during a storage failure.
 Cleanup does not remove entities when either coordinator has failed.
 A container or VM with the same name can recover its removed entities without a reload.
+For disks and shares, cleanup counts each storage snapshot only once.
+Cleanup also runs after each system refresh, and a system refresh does not supply new storage data.
 For other resource types, cleanup counts each applicable cleanup pass.
 
 The delay keeps entity settings during temporary outages.
