@@ -7,6 +7,10 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Fixed
+
+- Create share usage sensors again when the shares return after the array starts, without an integration reload. The Unraid API returns no shares while the array is stopped, so the integration removes share usage sensors after 3 refreshes. Before, these sensors returned only after an integration reload. The returned sensors keep their entity IDs and long-term statistics.
+
 ## [2026.12.0] - 2026-12-03
 
 ### Added

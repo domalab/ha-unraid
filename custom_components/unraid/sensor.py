@@ -3549,7 +3549,7 @@ def _create_disk_sensors(
     server_uuid: str,
     server_name: str,
 ) -> list[SensorEntity]:
-    """Create disk, share, and flash sensor entities from storage data."""
+    """Create disk and flash sensor entities from storage data."""
     if not storage_coordinator.data:
         return []
 
@@ -3573,13 +3573,15 @@ def _create_disk_sensors(
             DiskErrorCountSensor(storage_coordinator, server_uuid, server_name, disk)
         )
 
-    # Share sensors
-    for share in data.shares or []:
-        entities.append(
-            ShareUsageSensor(storage_coordinator, server_uuid, server_name, share)
-        )
-
     return entities
+
+
+def _get_shares(storage_coordinator: UnraidStorageCoordinator) -> list[Share]:
+    """Return the shares that can have a usage sensor (shares with an ID)."""
+    data = storage_coordinator.data
+    if not data:
+        return []
+    return [share for share in data.shares or [] if share.id is not None]
 
 
 # Sensor types that are either already represented elsewhere (DISK/NVME have their
@@ -3789,7 +3791,7 @@ async def async_setup_entry(
         ]
     )
 
-    # Disk, share, and flash sensors
+    # Disk and flash sensors
     entities.extend(_create_disk_sensors(storage_coordinator, server_uuid, server_name))
 
     # Infrastructure sensors (registration/license, plugins, network)
@@ -3822,6 +3824,21 @@ async def async_setup_entry(
 
     _LOGGER.debug("Adding %d sensor entities", len(entities))
     async_add_entities(entities)
+
+    # Share usage sensors. The Unraid API returns no shares while the array is
+    # stopped, so cleanup removes these entities. Track shares by ID so the
+    # entities return with the shares, without an integration reload.
+    entry.async_on_unload(
+        async_add_dynamic_resource_entities(
+            coordinator=storage_coordinator,
+            async_add_entities=async_add_entities,
+            get_resources=lambda: _get_shares(storage_coordinator),
+            get_key=lambda share: share.id,
+            create_entities=lambda share: [
+                ShareUsageSensor(storage_coordinator, server_uuid, server_name, share)
+            ],
+        )
+    )
 
     # Supported servers may supply hardware readings after the initial poll.
     # Keep each sensor and the average's identity stable across absent readings.

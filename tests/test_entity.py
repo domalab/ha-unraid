@@ -922,6 +922,100 @@ async def test_dynamic_network_entities_recreated_after_cleanup_and_return(
         assert tx_entity_id() == recreated_tx
 
 
+async def test_share_entities_recreated_after_array_stop_and_start(
+    hass, mock_unraid_client
+) -> None:
+    """Share usage sensors return without reload after the array starts again."""
+    from homeassistant.helpers import entity_registry as er
+    from unraid_api.models import Share
+
+    shares = [
+        Share(id="share:appdata", name="appdata", size=1000, used=400, free=600),
+        Share(id="share:media", name="media", size=1000, used=900, free=100),
+    ]
+    mock_unraid_client.get_shares.return_value = shares
+
+    async with _setup_unraid_entry(hass) as entry:
+        runtime = entry.runtime_data
+        uuid = runtime.server_info["uuid"]
+        registry = er.async_get(hass)
+        unique_ids = [f"{uuid}_share_{share.id}_usage" for share in shares]
+
+        def share_entity_ids() -> list[str | None]:
+            return [
+                registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+                for unique_id in unique_ids
+            ]
+
+        original_entity_ids = share_entity_ids()
+        assert None not in original_entity_ids
+
+        # The Unraid API returns no shares while the array is stopped.
+        # Cleanup removes the share entities after 3 refreshes without them.
+        mock_unraid_client.get_shares.return_value = []
+        for _ in range(3):
+            await runtime.storage_coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+        assert share_entity_ids() == [None, None]
+
+        # The array starts again: the shares return on the next refresh and
+        # get their entities back, with the same entity IDs, without a reload.
+        mock_unraid_client.get_shares.return_value = shares
+        await runtime.storage_coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        assert share_entity_ids() == original_entity_ids
+        for entity_id, unique_id in zip(original_entity_ids, unique_ids, strict=True):
+            assert entity_id is not None
+            registry_entry = registry.async_get(entity_id)
+            assert registry_entry is not None
+            assert registry_entry.unique_id == unique_id
+            state = hass.states.get(entity_id)
+            assert state is not None
+            assert state.state not in ("unavailable", "unknown")
+
+
+async def test_share_entities_kept_on_short_absence(hass, mock_unraid_client) -> None:
+    """Share usage sensors stay when shares are missing for fewer than 3 refreshes."""
+    from homeassistant.helpers import entity_registry as er
+    from unraid_api.models import Share
+
+    share = Share(id="share:appdata", name="appdata", size=1000, used=400, free=600)
+    mock_unraid_client.get_shares.return_value = [share]
+
+    async with _setup_unraid_entry(hass) as entry:
+        runtime = entry.runtime_data
+        uuid = runtime.server_info["uuid"]
+        registry = er.async_get(hass)
+        unique_id = f"{uuid}_share_{share.id}_usage"
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+        assert entity_id is not None
+
+        mock_unraid_client.get_shares.return_value = []
+        for _ in range(2):
+            await runtime.storage_coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+        mock_unraid_client.get_shares.return_value = [share]
+        await runtime.storage_coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) == entity_id
+        assert (
+            len(
+                [
+                    reg_entry
+                    for reg_entry in er.async_entries_for_config_entry(
+                        registry, entry.entry_id
+                    )
+                    if reg_entry.unique_id == unique_id
+                ]
+            )
+            == 1
+        )
+
+
 async def test_dynamic_disabled_entity_recreates_after_registry_delete(
     hass, mock_unraid_client, caplog: pytest.LogCaptureFixture
 ) -> None:
