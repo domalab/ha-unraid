@@ -9,7 +9,8 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ### Fixed
 
-- Create share usage sensors again when the shares return after the array starts, without an integration reload. The Unraid API returns no shares while the array is stopped, so the integration removes share usage sensors after 3 refreshes. Before, these sensors returned only after an integration reload. The returned sensors keep their entity IDs and long-term statistics.
+- Keep share usage sensors while the array is stopped. The Unraid API returns no shares while the array is stopped. Before, the integration removed all share usage sensors after 3 refreshes. The sensors returned only after an integration reload. Now the sensors show `unknown` until the array starts ([#477](https://github.com/tinkerologie/ha-unraid/issues/477)).
+- Create share usage sensors for shares that appear after setup, without an integration reload. This also applies when Home Assistant starts while the array is stopped. When a removed share returns, its sensor keeps its entity ID and long-term statistics ([#477](https://github.com/tinkerologie/ha-unraid/issues/477)).
 
 ## [2026.12.0] - 2026-12-03
 

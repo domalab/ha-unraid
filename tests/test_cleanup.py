@@ -921,6 +921,104 @@ class TestAsyncCleanupStaleEntities:
 
         mock_reg.async_remove.assert_not_called()
 
+    async def test_keeps_share_entities_while_array_stopped(
+        self, hass: HomeAssistant
+    ) -> None:
+        """No shares while the array is stopped must not prune share entities."""
+        sys_coord = self._make_system_coordinator()
+        stor_coord = self._make_storage_coordinator(
+            data_override=make_storage_data(array_state="STOPPED", shares=[])
+        )
+        share_entry = self._make_entity_entry(
+            f"{_UUID}_share_movies_usage",
+            "sensor.server_share_movies_usage",
+        )
+        mock_reg = MagicMock()
+        mock_dev_reg = MagicMock()
+        mock_dev_reg.async_entries_for_config_entry.return_value = []
+
+        def run_cleanup(times: int) -> None:
+            for _ in range(times):
+                async_cleanup_stale_entities(
+                    hass, "entry1", _UUID, sys_coord, stor_coord
+                )
+
+        with (
+            patch(
+                "custom_components.unraid.cleanup.er.async_get", return_value=mock_reg
+            ),
+            patch(
+                "custom_components.unraid.cleanup.er.async_entries_for_config_entry",
+                return_value=[share_entry],
+            ),
+            patch(
+                "custom_components.unraid.cleanup.dr.async_get",
+                return_value=mock_dev_reg,
+            ),
+            patch(
+                "custom_components.unraid.cleanup.dr.async_entries_for_config_entry",
+                return_value=[],
+            ),
+        ):
+            # Missing for 2 refreshes with the array started, then the array
+            # stops for longer than the threshold.
+            stor_coord.data = make_storage_data(array_state="STARTED", shares=[])
+            run_cleanup(_MISSING_STREAK_THRESHOLD - 1)
+            stor_coord.data = make_storage_data(array_state="STOPPED", shares=[])
+            run_cleanup(_MISSING_STREAK_THRESHOLD + 2)
+            mock_reg.async_remove.assert_not_called()
+
+            # The stopped array reset the missing streak: after the array
+            # starts, the share must be missing for the full threshold again.
+            stor_coord.data = make_storage_data(array_state="STARTED", shares=[])
+            run_cleanup(_MISSING_STREAK_THRESHOLD - 1)
+            mock_reg.async_remove.assert_not_called()
+            run_cleanup(1)
+
+        mock_reg.async_remove.assert_called_once_with(
+            "sensor.server_share_movies_usage"
+        )
+
+    async def test_stopped_array_does_not_keep_disk_entities(
+        self, hass: HomeAssistant
+    ) -> None:
+        """The stopped-array guard applies to shares only."""
+        sys_coord = self._make_system_coordinator()
+        stor_coord = self._make_storage_coordinator(
+            data_override=make_storage_data(array_state="STOPPED", disks=[])
+        )
+        orphan_temp = self._make_entity_entry(
+            f"{_UUID}_disk_sdb_temp",
+            "sensor.server_disk_sdb_temp",
+        )
+        mock_reg = MagicMock()
+        mock_dev_reg = MagicMock()
+        mock_dev_reg.async_entries_for_config_entry.return_value = []
+
+        with (
+            patch(
+                "custom_components.unraid.cleanup.er.async_get", return_value=mock_reg
+            ),
+            patch(
+                "custom_components.unraid.cleanup.er.async_entries_for_config_entry",
+                return_value=[orphan_temp],
+            ),
+            patch(
+                "custom_components.unraid.cleanup.dr.async_get",
+                return_value=mock_dev_reg,
+            ),
+            patch(
+                "custom_components.unraid.cleanup.dr.async_entries_for_config_entry",
+                return_value=[],
+            ),
+        ):
+            for _ in range(_MISSING_STREAK_THRESHOLD):
+                async_cleanup_stale_entities(
+                    hass, "entry1", _UUID, sys_coord, stor_coord
+                )
+
+        mock_reg.async_remove.assert_called_once_with("sensor.server_disk_sdb_temp")
+
     async def test_static_entities_never_removed(self, hass: HomeAssistant) -> None:
         """Static entities (cpu_usage, array_state, etc.) must never be pruned."""
         sys_coord = self._make_system_coordinator()

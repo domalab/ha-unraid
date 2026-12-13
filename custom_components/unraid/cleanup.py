@@ -16,6 +16,8 @@ Design principles
 * **Empty-category guard** — an empty resource list caused by a failed
   optional query or initial startup window must not trigger a whole-category
   prune when registered entities exist.
+* **Stopped-array guard** — shares exist only while the array is started, so
+  share entities are kept while the array is in a different state.
 * **Telemetry retention** — missing hardware temperature samples do not prove
   removal of a hardware sensor; its entity is retained through these gaps.
 * **Device cleanup** — after entity removal, any HA device that has lost all
@@ -32,7 +34,7 @@ from typing import TYPE_CHECKING, Final
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
 
-from .const import DOMAIN
+from .const import ARRAY_STATE_STARTED, DOMAIN
 from .coordinator import UnraidStorageData, UnraidSystemData
 from .docker_entities import DockerEntityKind, is_docker_resource_id
 from .vm_entities import VmEntityKind, is_vm_resource_id
@@ -292,6 +294,34 @@ def build_expected_dynamic_unique_ids(
 # ---------------------------------------------------------------------------
 
 
+def _keep_category(
+    category: str | None,
+    *,
+    entry_id: str,
+    failed_categories: set[str],
+    inactive_categories: frozenset[str],
+    skipped_categories: set[str],
+) -> bool:
+    """Return True if this refresh cannot show that the category lost resources."""
+    if category is None:
+        return False
+    if category in inactive_categories:
+        # The resources cannot exist in the current server state, so their
+        # absence does not show a removal. The caller resets the streak.
+        return True
+    if category not in failed_categories:
+        return False
+    if category not in skipped_categories:
+        _LOGGER.info(
+            "Skipping %s entity cleanup for entry %s: query for %s failed",
+            category,
+            entry_id,
+            category,
+        )
+        skipped_categories.add(category)
+    return True
+
+
 def _collect_stale_dynamic_entities(
     entry_id: str,
     server_uuid_prefix: str,
@@ -300,6 +330,7 @@ def _collect_stale_dynamic_entities(
     failed_categories: set[str],
     observations: dict[str, _InventoryObservation],
     storage_ready: bool,
+    inactive_categories: frozenset[str] = frozenset(),
 ) -> tuple[list[er.RegistryEntry], set[str]]:
     """Inspect registered entities and collect candidates for removal."""
     orphans: list[er.RegistryEntry] = []
@@ -334,15 +365,13 @@ def _collect_stale_dynamic_entities(
         if not storage_ready:
             continue
 
-        if category and category in failed_categories:
-            if category not in skipped_categories:
-                _LOGGER.info(
-                    "Skipping %s entity cleanup for entry %s: query for %s failed",
-                    category,
-                    entry_id,
-                    category,
-                )
-                skipped_categories.add(category)
+        if _keep_category(
+            category,
+            entry_id=entry_id,
+            failed_categories=failed_categories,
+            inactive_categories=inactive_categories,
+            skipped_categories=skipped_categories,
+        ):
             present_uids.add(uid)
             continue
 
@@ -410,6 +439,20 @@ def _collect_inventory_observations(
                 matches,
             )
     return observations
+
+
+def _inactive_storage_categories(stor_data: UnraidStorageData) -> frozenset[str]:
+    """
+    Return storage categories that cannot have resources in the current state.
+
+    The Unraid API returns no shares while the array is not started. Without
+    this guard, cleanup removes all share entities each time the array stops.
+    An unknown array state does not stop the cleanup.
+    """
+    array_state = stor_data.array_state
+    if array_state is not None and array_state.upper() != ARRAY_STATE_STARTED:
+        return frozenset({"shares"})
+    return frozenset()
 
 
 def _retain_streaks(
@@ -493,6 +536,12 @@ def async_cleanup_stale_entities(
                 cat for cat, success in statuses.items() if not success
             )
 
+    inactive_categories = (
+        _inactive_storage_categories(stor_data)
+        if storage_ready and isinstance(stor_data, UnraidStorageData)
+        else frozenset()
+    )
+
     server_prefix = f"{server_uuid}_"
     observations = _collect_inventory_observations(
         system_coordinator, sys_data, server_prefix, failed_categories
@@ -512,6 +561,7 @@ def async_cleanup_stale_entities(
         failed_categories=failed_categories,
         observations=observations,
         storage_ready=storage_ready,
+        inactive_categories=inactive_categories,
     )
 
     _retain_streaks(registered, present_uids, observations, storage_ready=storage_ready)

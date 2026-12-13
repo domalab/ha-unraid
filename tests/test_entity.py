@@ -922,10 +922,10 @@ async def test_dynamic_network_entities_recreated_after_cleanup_and_return(
         assert tx_entity_id() == recreated_tx
 
 
-async def test_share_entities_recreated_after_array_stop_and_start(
+async def test_share_entities_recreated_after_removal_and_return(
     hass, mock_unraid_client
 ) -> None:
-    """Share usage sensors return without reload after the array starts again."""
+    """Removed share usage sensors return without reload when the shares return."""
     from homeassistant.helpers import entity_registry as er
     from unraid_api.models import Share
 
@@ -950,8 +950,8 @@ async def test_share_entities_recreated_after_array_stop_and_start(
         original_entity_ids = share_entity_ids()
         assert None not in original_entity_ids
 
-        # The Unraid API returns no shares while the array is stopped.
-        # Cleanup removes the share entities after 3 refreshes without them.
+        # The shares are missing while the array is started, so cleanup
+        # removes the share entities after 3 refreshes without them.
         mock_unraid_client.get_shares.return_value = []
         for _ in range(3):
             await runtime.storage_coordinator.async_refresh()
@@ -959,8 +959,8 @@ async def test_share_entities_recreated_after_array_stop_and_start(
 
         assert share_entity_ids() == [None, None]
 
-        # The array starts again: the shares return on the next refresh and
-        # get their entities back, with the same entity IDs, without a reload.
+        # The shares return on the next refresh and get their entities back,
+        # with the same entity IDs, without a reload.
         mock_unraid_client.get_shares.return_value = shares
         await runtime.storage_coordinator.async_refresh()
         await hass.async_block_till_done()
@@ -974,6 +974,81 @@ async def test_share_entities_recreated_after_array_stop_and_start(
             state = hass.states.get(entity_id)
             assert state is not None
             assert state.state not in ("unavailable", "unknown")
+
+
+async def test_share_entities_kept_while_array_stopped(
+    hass, mock_unraid_client
+) -> None:
+    """Share usage sensors stay while the array is stopped and update on start."""
+    from homeassistant.helpers import entity_registry as er
+    from unraid_api.models import Share
+
+    share = Share(id="share:appdata", name="appdata", size=1000, used=400, free=600)
+    mock_unraid_client.get_shares.return_value = [share]
+    started_array = mock_unraid_client.get_array.return_value
+    stopped_array = started_array.model_copy(update={"state": "STOPPED"})
+
+    async with _setup_unraid_entry(hass) as entry:
+        runtime = entry.runtime_data
+        uuid = runtime.server_info["uuid"]
+        registry = er.async_get(hass)
+        unique_id = f"{uuid}_share_{share.id}_usage"
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+        assert entity_id is not None
+
+        # The Unraid API returns no shares while the array is stopped.
+        mock_unraid_client.get_array.return_value = stopped_array
+        mock_unraid_client.get_shares.return_value = []
+        for _ in range(5):
+            await runtime.storage_coordinator.async_refresh()
+            await hass.async_block_till_done()
+
+        assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) == entity_id
+        state = hass.states.get(entity_id)
+        assert state is not None
+        assert state.state == "unknown"
+
+        mock_unraid_client.get_array.return_value = started_array
+        mock_unraid_client.get_shares.return_value = [share]
+        await runtime.storage_coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) == entity_id
+        state = hass.states.get(entity_id)
+        assert state is not None
+        assert float(state.state) == 40.0
+
+
+async def test_share_entities_created_when_array_starts_after_setup(
+    hass, mock_unraid_client
+) -> None:
+    """Shares that appear after setup get usage sensors without reload."""
+    from homeassistant.helpers import entity_registry as er
+    from unraid_api.models import Share
+
+    share = Share(id="share:appdata", name="appdata", size=1000, used=400, free=600)
+    started_array = mock_unraid_client.get_array.return_value
+    # Home Assistant starts while the array is stopped: no shares at setup.
+    mock_unraid_client.get_array.return_value = started_array.model_copy(
+        update={"state": "STOPPED"}
+    )
+    mock_unraid_client.get_shares.return_value = []
+
+    async with _setup_unraid_entry(hass) as entry:
+        runtime = entry.runtime_data
+        uuid = runtime.server_info["uuid"]
+        registry = er.async_get(hass)
+        unique_id = f"{uuid}_share_{share.id}_usage"
+        assert registry.async_get_entity_id("sensor", DOMAIN, unique_id) is None
+
+        mock_unraid_client.get_array.return_value = started_array
+        mock_unraid_client.get_shares.return_value = [share]
+        await runtime.storage_coordinator.async_refresh()
+        await hass.async_block_till_done()
+
+        entity_id = registry.async_get_entity_id("sensor", DOMAIN, unique_id)
+        assert entity_id is not None
+        assert hass.states.get(entity_id) is not None
 
 
 async def test_share_entities_kept_on_short_absence(hass, mock_unraid_client) -> None:

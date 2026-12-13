@@ -9,6 +9,9 @@ The cleanup process removes only known dynamic entities of the config entry.
 It removes an entity after three applicable observations that do not contain the resource.
 Failed queries do not count.
 A missing temperature value does not show that the server no longer has the temperature sensor.
+Shares exist only while the array is started.
+When the array state is known and is not started, an observation without shares does not count.
+This observation also resets the counter of each share.
 
 For Docker and VMs, cleanup counts each successful inventory observation once.
 Results from the cache, failed requests, and storage updates alone do not increase the counter.
