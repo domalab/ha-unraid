@@ -808,3 +808,58 @@ class TestSubscriptionEdgeCases:
         await manager._handle_array_updates()
 
         storage_coordinator.async_request_refresh.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_start_uses_config_entry_background_task(self) -> None:
+        """Use config_entry.async_create_background_task when hass and entry are set."""
+        created_tasks: list[asyncio.Task[None]] = []
+
+        def fake_bg_task(_hass: Any, coro: Any, *, name: str) -> asyncio.Task[None]:
+            task: asyncio.Task[None] = asyncio.create_task(coro, name=name)
+            created_tasks.append(task)
+            return task
+
+        hass = MagicMock()
+        entry = MagicMock()
+        entry.async_create_background_task = MagicMock(side_effect=fake_bg_task)
+        api = AsyncMock()
+        api.subscribe_container_stats = AsyncMock(side_effect=asyncio.CancelledError)
+        api.subscribe_ups_updates = AsyncMock(side_effect=asyncio.CancelledError)
+        api.subscribe_notification_added = AsyncMock(side_effect=asyncio.CancelledError)
+        api.subscribe_array_updates = AsyncMock(side_effect=asyncio.CancelledError)
+
+        manager = UnraidWebSocketManager(
+            api_client=api,
+            system_coordinator=MagicMock(),
+            server_name="TestServer",
+            hass=hass,
+            config_entry=entry,
+        )
+        await manager.async_start()
+        assert entry.async_create_background_task.call_count == 4
+        assert len(created_tasks) == 4
+        await manager.async_stop()
+
+    @pytest.mark.asyncio
+    async def test_container_stats_evicts_oldest_entries_beyond_cap(self) -> None:
+        """Container stats map evicts oldest entries (LRU) when cap is exceeded."""
+
+        async def mock_subscribe() -> Any:
+            yield _make_container_stats("c1", cpu_percent=1.0)
+            yield _make_container_stats("c2", cpu_percent=2.0)
+            # Refresh c1 so c2 becomes oldest
+            yield _make_container_stats("c1", cpu_percent=1.5)
+            yield _make_container_stats("c3", cpu_percent=3.0)
+
+        api = AsyncMock()
+        api.subscribe_container_stats = mock_subscribe
+        manager = _make_manager(api_client=api)
+        manager._running = True
+
+        with patch(
+            "custom_components.unraid.websocket._MAX_CONTAINER_STATS_ENTRIES", 2
+        ):
+            await manager._handle_container_stats()
+
+        assert list(manager.container_stats.stats) == ["c1", "c3"]
+        assert manager.container_stats.stats["c1"].cpuPercent == 1.5

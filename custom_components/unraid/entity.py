@@ -192,11 +192,13 @@ class UnraidEntity[CoordinatorT: DataUpdateCoordinator[Any] = UnraidCoordinator]
         # Get name from description, falling back to key.
         # If the description has a translation_key, pass None so the base
         # class doesn't set _attr_name (letting HA resolve via strings.json).
+        # Use isinstance(..., str) so HA's Undefined/UNDEFINED sentinel is
+        # never stringified into a literal entity name.
         entity_name: str | None = entity_description.key
         if entity_description.translation_key:
             entity_name = None
-        elif entity_description.name is not None:
-            entity_name = str(entity_description.name)
+        elif isinstance(entity_description.name, str):
+            entity_name = entity_description.name
 
         super().__init__(
             coordinator=coordinator,

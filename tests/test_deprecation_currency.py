@@ -384,3 +384,80 @@ def test_import_check_passes_in_a_fresh_interpreter() -> None:
     )
     assert result.returncode == 0, result.stdout + result.stderr
     assert "No import errors or deprecated use found" in result.stdout
+
+
+def test_manifest_declares_2026_12_metadata() -> None:
+    """Manifest declares Marketplace connectivity, integration type, and loggers."""
+    import json
+
+    manifest = json.loads(
+        (REPO_ROOT / "custom_components" / "unraid" / "manifest.json").read_text(
+            encoding="utf-8"
+        )
+    )
+    assert manifest["categories"] == ["computers_network.nas_servers"]
+    assert manifest["connectivity"] == ["network"]
+    assert manifest["integration_type"] == "device"
+    assert manifest["loggers"] == ["unraid_api"]
+
+
+def test_unraid_entity_does_not_stringify_undefined_sentinel() -> None:
+    """UnraidEntity ignores HA's Undefined sentinel on EntityDescription.name."""
+    from unittest.mock import MagicMock
+
+    from custom_components.unraid.entity import UnraidEntity, UnraidEntityDescription
+
+    desc = UnraidEntityDescription(key="cpu_load")
+    entity = UnraidEntity(
+        coordinator=MagicMock(),
+        entity_description=desc,
+        server_uuid="test-uuid",
+        server_name="tower",
+    )
+    assert entity.name == "cpu_load"
+
+    named_desc = UnraidEntityDescription(key="cpu_load", name="CPU Load")
+    named_entity = UnraidEntity(
+        coordinator=MagicMock(),
+        entity_description=named_desc,
+        server_uuid="test-uuid",
+        server_name="tower",
+    )
+    assert named_entity.name == "CPU Load"
+
+
+def test_system_data_lookup_indexes_and_fallbacks() -> None:
+    """Shared container/VM lookups cache, invalidate on change, and handle doubles."""
+    from types import SimpleNamespace
+
+    from unraid_api.models import DockerContainer, VmDomain
+
+    from custom_components.unraid.coordinator import find_container, find_vm
+    from tests.conftest import make_system_data
+
+    c1 = DockerContainer(id="ct:1", name="/plex", state="RUNNING")
+    c2 = DockerContainer(id="ct:2", name="/sonarr", state="EXITED")
+    vm1 = VmDomain(id="vm:1", name="Ubuntu", state="RUNNING")
+    vm2 = VmDomain(id="vm:2", name="Windows", state="SHUTOFF")
+
+    data = make_system_data(containers=[c1], vms=[vm1])
+    assert find_container(data, "plex") is c1
+    assert find_container(data, "/plex") is c1
+    assert find_container(data, "sonarr") is None
+    assert find_vm(data, "Ubuntu") is vm1
+    assert find_vm(data, "Windows") is None
+
+    # In-place append invalidates the per-refresh index.
+    data.containers.append(c2)
+    data.vms.append(vm2)
+    assert find_container(data, "sonarr") is c2
+    assert find_vm(data, "Windows") is vm2
+
+    # Lightweight test doubles and None inputs work without AttributeError.
+    assert find_container(None, "plex") is None
+    assert find_vm(None, "Ubuntu") is None
+    fake = SimpleNamespace(containers=[c1], vms=[vm1])
+    assert find_container(fake, "plex") is c1  # type: ignore[arg-type]
+    assert find_container(fake, "missing") is None  # type: ignore[arg-type]
+    assert find_vm(fake, "Ubuntu") is vm1  # type: ignore[arg-type]
+    assert find_vm(fake, "missing") is None  # type: ignore[arg-type]

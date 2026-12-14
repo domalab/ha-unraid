@@ -27,6 +27,7 @@ from .const import (
 )
 from .coordinator import (
     UnraidSystemCoordinator,
+    find_container,
 )
 from .docker_entities import DockerEntityKind
 from .entity import (
@@ -96,19 +97,27 @@ def _markdown_code(value: str) -> str:
     return f"{delimiter} {value} {delimiter}"
 
 
-def _release_note_url(value: str | None) -> str | None:
-    """Accept web links and encode Markdown delimiters from template metadata."""
+def _validated_http_url(value: str | None) -> str | None:
+    """Return stripped URL if it uses http(s) with a valid host and port."""
     if not value:
         return None
-    value = value.strip()
+    cleaned = value.strip()
     try:
-        parsed = urlsplit(value)
+        parsed = urlsplit(cleaned)
         if parsed.scheme not in {"http", "https"} or not parsed.hostname:
             return None
         _ = parsed.port  # Access validates numeric range and syntax.
     except ValueError:
         return None
-    return quote(value, safe=":/?#[]@!$&'*+,;=%")
+    return cleaned
+
+
+def _release_note_url(value: str | None) -> str | None:
+    """Accept web links and encode Markdown delimiters from template metadata."""
+    cleaned = _validated_http_url(value)
+    if cleaned is None:
+        return None
+    return quote(cleaned, safe=":/?#[]@!$&'*+,;=%")
 
 
 class DockerContainerUpdateEntity(
@@ -165,8 +174,7 @@ class DockerContainerUpdateEntity(
         if data is self._cache_data:
             return self._cached_container
 
-        container_map = {c.name.lstrip("/"): c for c in data.containers}
-        self._cached_container = container_map.get(self._container_name)
+        self._cached_container = find_container(data, self._container_name)
         self._cache_data = data
 
         # Update stored ID if it changed (happens after container update/recreate)
@@ -271,11 +279,11 @@ class DockerContainerUpdateEntity(
 
     @property
     def entity_picture(self) -> str | None:
-        """Return the container icon URL as the entity picture."""
+        """Return the validated container icon URL as the entity picture."""
         container = self._get_container()
-        if container is not None and container.iconUrl:
-            return container.iconUrl
-        return None
+        if container is None:
+            return None
+        return _validated_http_url(container.iconUrl)
 
     @property
     def in_progress(self) -> bool:
@@ -284,11 +292,9 @@ class DockerContainerUpdateEntity(
 
     def _resolve_container_id(self) -> str:
         """Resolve the current container ID by name lookup."""
-        data: UnraidSystemData | None = self.coordinator.data
-        if data is not None:
-            for container in data.containers:
-                if container.name.lstrip("/") == self._container_name:
-                    return container.id
+        container = find_container(self.coordinator.data, self._container_name)
+        if container is not None:
+            return container.id
         return self._container_id
 
     async def async_install(

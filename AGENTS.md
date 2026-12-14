@@ -62,7 +62,7 @@ The only sanctioned data flow is:
 | **Test path**        | `tests/`                                      |
 | **Python**           | 3.14.2+ (`requires-python`). CI uses 3.14.2. |
 | **HA minimum**       | 2026.9.0 (`hacs.json`, `pyproject.toml`). The device registry requires 2026.8. Probatio requires 2026.9. |
-| **HA target**        | 2026.10 and later developer practice          |
+| **HA target**        | 2026.12 and later developer practice          |
 | **Key dependency**   | `unraid-api>=1.16.0`                          |
 | **iot_class**        | `local_polling` (plus websocket push for container stats and UPS) |
 | **Config flow**      | Yes (UI only, no YAML)                        |
@@ -282,8 +282,11 @@ Use current Core APIs. Do not use the deprecated or removed APIs in the table. C
 | `import voluptuous as vol` | `import probatio as vol` (HA 2026.9+). The `voluptuous` name is a `sys.modules` alias. Do not install the package. | 2026.9 |
 | `data_entry_flow.FlowResult` as a step return type | `ConfigFlowResult` (`RepairsFlowResult` for any repair flow) | 2024.x |
 | `"%"`, `"GiB"` and other unit string literals | `UnitOfRatio.PERCENTAGE`, `UnitOfInformation.GIBIBYTES`, ... | 2026.7 |
+| `UNDEFINED`, `UndefinedType` from `homeassistant.helpers.typing` | `Undefined` (2026.12+) or `isinstance(..., str)` when supporting 2026.9+ | 2026.12 |
+| `ha-list`, `ha-list-item`, `ha-check-list-item`, `ha-radio-list-item`, `ha-md-list`, `ha-formfield`, `--mdc-list-*`, `--mdc-typography-*` in frontend cards | `ha-list-base` / `ha-list-item-base` / `ha-list-item-button` / `ha-list-selectable` and `--ha-font-*` / `--ha-list-*` tokens | removed 2026.11–2026.12 |
+| `homeassistant.components.http.server.StaticPathConfig` | `homeassistant.components.http.StaticPathConfig` | canonical export |
 
-Home Assistant 2026.11 follow-ups (#394), keep them when touching these areas:
+Home Assistant 2026.11 and 2026.12 follow-ups (#394, #457, #479), keep them when touching these areas:
 
 - An entity class that overrides `async_added_to_hass`, `async_will_remove_from_hass`
   or `async_prepare_to_add_to_hass` must also define `async_entity_id_changed`
@@ -295,11 +298,19 @@ Home Assistant 2026.11 follow-ups (#394), keep them when touching these areas:
   `async_setup` clears retired authentication and Docker statistics repairs,
   including those for disabled entries. `async_remove_entry` clears repairs
   for the removed entry.
-- `manifest.json` has `categories` (`computers_network.nas_servers`). Hassfest
-  from a Core older than 2026.11 rejects the key, so validate locally with
-  `HA_VERSION=2026.11.0` or later. The Hassfest image in CI accepts this key.
+- `manifest.json` defines `categories` (`computers_network.nas_servers`),
+  `connectivity` (`network`), `integration_type` (`device`), and `loggers`
+  (`unraid_api`). Validate locally with `HA_VERSION=2026.12.2` or later.
+- `diagnostics.py` defines `TO_REDACT` and `ISSUE_KEYS_TO_REDACT` (used by Home
+  Assistant 2027.1+ to redact persistent repair issue data in diagnostics).
+- Coordinators raise `UpdateFailedUnreachable` (with `UpdateFailed` fallback on
+  2026.9–2026.11) on unreachable server errors so Home Assistant 2026.12+ logs
+  outages once at info level.
 - Each `async_show_form`/`async_show_menu`/`async_show_progress` passes
   `step_id` (required from 2027.5).
+- Config flows strip host and API key values before saving, validate non-empty
+  credentials in reauth, and mask `CONF_API_KEY` inputs with
+  `TextSelectorType.PASSWORD`.
 
 Continue to use these APIs.
 

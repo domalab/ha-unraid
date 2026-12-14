@@ -66,6 +66,8 @@ from .frontend import async_register_frontend
 from .websocket import UnraidWebSocketManager
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from homeassistant.config_entries import ConfigEntry
     from homeassistant.core import HomeAssistant
     from homeassistant.helpers.typing import ConfigType
@@ -343,6 +345,7 @@ def _async_delete_legacy_issues(
     hass: HomeAssistant, entry_id: str | None = None
 ) -> None:
     """Delete retired authentication and Docker statistics repair issues."""
+    issue_ids: Sequence[str]
     if entry_id is not None:
         issue_ids = (
             LEGACY_REPAIR_AUTH_FAILED,
@@ -569,6 +572,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
         storage_coordinator=storage_coordinator,
         server_name=server_name,
         enable_ups_updates=ups_monitoring,
+        hass=hass,
+        config_entry=entry,
     )
 
     entry.runtime_data = UnraidRuntimeData(
