@@ -40,6 +40,8 @@ from .coordinator import (
     UnraidInfraCoordinator,
     UnraidStorageCoordinator,
     UnraidSystemCoordinator,
+    find_container,
+    find_vm,
 )
 from .docker_entities import DockerEntityKind
 from .entity import (
@@ -2429,14 +2431,12 @@ class _ContainerStatsMixin:
 
     def _get_current_stats(self) -> DockerContainerStats | None:
         """Resolve stats via a fresh container ID lookup from coordinator data."""
-        data: UnraidSystemData | None = self.coordinator.data  # type: ignore[attr-defined]
-        if data is not None:
-            for container in data.containers:
-                if container.name.lstrip("/") == self._container_name:
-                    stats = self._ws_manager.container_stats.stats.get(container.id)  # type: ignore[attr-defined]
-                    if stats is not None:
-                        return stats
-        return self._ws_manager.container_stats.stats.get(self._container_id)  # type: ignore[attr-defined]
+        container = find_container(self.coordinator.data, self._container_name)
+        if container is not None:
+            stats = self._ws_manager.container_stats.stats.get(container.id)
+            if stats is not None:
+                return stats
+        return self._ws_manager.container_stats.stats.get(self._container_id)
 
     def _is_container_stopped(self) -> bool:
         """
@@ -2446,13 +2446,8 @@ class _ContainerStatsMixin:
         without this check their sensors would show "unknown" (never started)
         or the last value streamed before they stopped (stale).
         """
-        data: UnraidSystemData | None = self.coordinator.data  # type: ignore[attr-defined]
-        if data is None:
-            return False
-        for container in data.containers:
-            if container.name.lstrip("/") == self._container_name:
-                return not container.is_running
-        return False
+        container = find_container(self.coordinator.data, self._container_name)
+        return container is not None and not container.is_running
 
 
 class ContainerCpuSensor(
@@ -3683,8 +3678,7 @@ class VirtualMachineStatusSensor(UnraidSensorEntity[UnraidSystemCoordinator]):
         if data is self._cache_data and self._cached_vm is not None:
             return self._cached_vm
 
-        vm_map = {v.name: v for v in data.vms}
-        self._cached_vm = vm_map.get(self._vm_name)
+        self._cached_vm = find_vm(data, self._vm_name)
         self._cache_data = data
 
         if self._cached_vm is not None:

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Final
 
-from homeassistant.helpers.redact import async_redact_data
+from homeassistant.components.diagnostics import async_redact_data
+from homeassistant.const import CONF_API_KEY, CONF_HOST
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -13,6 +14,28 @@ if TYPE_CHECKING:
     from . import UnraidConfigEntry
 
 _LOGGER = logging.getLogger(__name__)
+
+# Keys redacted from config entry diagnostics output.
+TO_REDACT: Final[frozenset[str]] = frozenset(
+    {
+        CONF_API_KEY,
+        CONF_HOST,
+        "hostname",
+        "lan_ip",
+        "serial_number",
+        "uuid",
+    }
+)
+
+# Keys redacted from persistent repair issue data in diagnostics (HA 2027.1+).
+ISSUE_KEYS_TO_REDACT: Final[frozenset[str]] = frozenset(
+    {
+        CONF_API_KEY,
+        CONF_HOST,
+        "hostname",
+        "uuid",
+    }
+)
 
 
 async def async_get_config_entry_diagnostics(
@@ -49,7 +72,7 @@ async def async_get_config_entry_diagnostics(
         )
 
     # Build diagnostics with redaction of sensitive identifiers
-    diag_data = {
+    diag_data: dict[str, Any] = {
         "entry_id": entry.entry_id,
         "title": entry.title,
         "version": entry.version,
@@ -102,6 +125,5 @@ async def async_get_config_entry_diagnostics(
             "parity_progress": parity.progress if parity else None,
         }
 
-    # Redact potentially sensitive identifiers (UUID, hostname)
-    # These are network identifiers that could identify the user's setup
-    return async_redact_data(diag_data, {"uuid", "hostname"})
+    # Redact sensitive identifiers before returning diagnostics.
+    return async_redact_data(diag_data, TO_REDACT)

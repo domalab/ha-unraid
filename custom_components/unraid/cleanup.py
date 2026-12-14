@@ -217,13 +217,13 @@ def _build_system_dynamic_unique_ids(
                 }
             )
 
-    for iface in sys_data.network_interfaces or []:
-        if iface.name is not None:
+    for net_iface in sys_data.network_interfaces or []:
+        if net_iface.name is not None:
             expected.update(
                 {
-                    f"{pfx}network_{iface.name}_link",
-                    f"{pfx}network_{iface.name}_speed",
-                    f"{pfx}network_{iface.name}_ip",
+                    f"{pfx}network_{net_iface.name}_link",
+                    f"{pfx}network_{net_iface.name}_speed",
+                    f"{pfx}network_{net_iface.name}_ip",
                 }
             )
 

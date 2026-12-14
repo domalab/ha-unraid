@@ -191,6 +191,44 @@ def test_entity_picture_none_when_no_icon() -> None:
 
 
 @pytest.mark.parametrize(
+    ("icon_url", "expected"),
+    [
+        (
+            "  https://cdn.example.com/icons/nginx.png  ",
+            "https://cdn.example.com/icons/nginx.png",
+        ),
+        ("http://192.168.1.10:8080/icon.png", "http://192.168.1.10:8080/icon.png"),
+        ("javascript:alert(1)", None),
+        ("file:///etc/passwd", None),
+        ("data:image/svg+xml,<svg/>", None),
+        ("https:///no-host.png", None),
+        ("https://example.com:notaport/icon.png", None),
+        ("   ", None),
+    ],
+)
+def test_entity_picture_validates_http_url(icon_url: str, expected: str | None) -> None:
+    """Test entity_picture allows only valid http(s) URLs with a hostname."""
+    container = DockerContainer(
+        id="ct:1",
+        name="/web",
+        state="RUNNING",
+        iconUrl=icon_url,
+    )
+    entity = _make_update_entity(container)
+
+    assert entity.entity_picture == expected
+
+
+def test_resolve_container_id_falls_back_when_missing_from_data() -> None:
+    """Fallback to initial container ID when coordinator data omits the container."""
+    container = DockerContainer(id="ct:orig", name="/web", state="RUNNING")
+    entity = _make_update_entity(container)
+    entity.coordinator.data = make_system_data(containers=[])
+
+    assert entity._resolve_container_id() == "ct:orig"
+
+
+@pytest.mark.parametrize(
     ("image", "expected"),
     [
         ("nginx:1.25.0", "1.25.0"),

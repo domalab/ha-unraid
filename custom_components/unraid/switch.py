@@ -26,6 +26,8 @@ from .const import (
 from .coordinator import (
     UnraidStorageCoordinator,
     UnraidSystemCoordinator,
+    find_container,
+    find_vm,
 )
 from .docker_entities import DockerEntityKind
 from .entity import (
@@ -137,9 +139,8 @@ class DockerContainerSwitch(UnraidSwitchEntity[UnraidSystemCoordinator]):
         if data is self._cache_data and self._cached_container is not None:
             return self._cached_container
 
-        # Build lookup dict by NAME for O(1) access (name is stable, ID is not)
-        container_map = {c.name.lstrip("/"): c for c in data.containers}
-        self._cached_container = container_map.get(self._container_name)
+        # Look up container by NAME via coordinator's shared per-refresh index
+        self._cached_container = find_container(data, self._container_name)
         self._cache_data = data
 
         # Update container ID if it changed (after container update/recreate)
@@ -291,8 +292,7 @@ class DockerContainerAutostartSwitch(UnraidSwitchEntity[UnraidSystemCoordinator]
         if data is self._cache_data and self._cached_container is not None:
             return self._cached_container
 
-        container_map = {c.name.lstrip("/"): c for c in data.containers}
-        self._cached_container = container_map.get(self._container_name)
+        self._cached_container = find_container(data, self._container_name)
         self._cache_data = data
 
         if self._cached_container is not None:
@@ -426,9 +426,8 @@ class VirtualMachineSwitch(UnraidSwitchEntity[UnraidSystemCoordinator]):
         if data is self._cache_data and self._cached_vm is not None:
             return self._cached_vm
 
-        # Build lookup dict by NAME for O(1) access (name is stable)
-        vm_map = {v.name: v for v in data.vms}
-        self._cached_vm = vm_map.get(self._vm_name)
+        # Look up VM by NAME via coordinator's shared per-refresh index
+        self._cached_vm = find_vm(data, self._vm_name)
         self._cache_data = data
 
         # Update the VM ID if it changed

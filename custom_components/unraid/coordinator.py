@@ -106,6 +106,43 @@ class UnraidSystemData:
     docker_inventory_generation: int = 0
     docker_update_statuses: tuple[ContainerUpdateStatus, ...] = ()
     vm_inventory_generation: int = 0
+    _containers_cache_ref: list[DockerContainer] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _containers_cache_len: int = field(
+        default=-1, init=False, repr=False, compare=False
+    )
+    _containers_by_name: dict[str, DockerContainer] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+    _vms_cache_ref: list[VmDomain] | None = field(
+        default=None, init=False, repr=False, compare=False
+    )
+    _vms_cache_len: int = field(default=-1, init=False, repr=False, compare=False)
+    _vms_by_name: dict[str, VmDomain] = field(
+        default_factory=dict, init=False, repr=False, compare=False
+    )
+
+    def get_container(self, name: str) -> DockerContainer | None:
+        """Return a container by normalized name using a shared per-refresh index."""
+        containers = self.containers
+        if (
+            self._containers_cache_ref is not containers
+            or self._containers_cache_len != len(containers)
+        ):
+            self._containers_by_name = {container_name(c.name): c for c in containers}
+            self._containers_cache_ref = containers
+            self._containers_cache_len = len(containers)
+        return self._containers_by_name.get(container_name(name))
+
+    def get_vm(self, name: str) -> VmDomain | None:
+        """Return a VM by exact name using a shared per-refresh index."""
+        vms = self.vms
+        if self._vms_cache_ref is not vms or self._vms_cache_len != len(vms):
+            self._vms_by_name = {vm.name: vm for vm in vms}
+            self._vms_cache_ref = vms
+            self._vms_cache_len = len(vms)
+        return self._vms_by_name.get(name)
 
     @cached_property
     def _unknown_docker_update_names(self) -> frozenset[str]:
@@ -122,6 +159,31 @@ class UnraidSystemData:
         if container_name(container.name) in self._unknown_docker_update_names:
             return None
         return container.isUpdateAvailable
+
+
+def find_container(data: UnraidSystemData | None, name: str) -> DockerContainer | None:
+    """Look up a container by normalized name using the shared index when available."""
+    if data is None:
+        return None
+    if isinstance(data, UnraidSystemData):
+        return data.get_container(name)
+    normalized = container_name(name)
+    for container in data.containers:
+        if container_name(container.name) == normalized:
+            return container
+    return None
+
+
+def find_vm(data: UnraidSystemData | None, name: str) -> VmDomain | None:
+    """Look up a VM by exact name using the shared index when available."""
+    if data is None:
+        return None
+    if isinstance(data, UnraidSystemData):
+        return data.get_vm(name)
+    for vm in data.vms:
+        if vm.name == name:
+            return vm
+    return None
 
 
 @dataclass

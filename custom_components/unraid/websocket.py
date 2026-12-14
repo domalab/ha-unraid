@@ -19,12 +19,17 @@ from unraid_api.models import DockerContainerStats
 
 from .const import (
     WS_INITIAL_RETRY_DELAY,
+    WS_MAX_CONTAINER_STATS_ENTRIES,
     WS_MAX_RETRY_DELAY,
     WS_REFRESH_DEBOUNCE_SECONDS,
     WS_RETRY_BACKOFF_FACTOR,
 )
 
 if TYPE_CHECKING:
+    from collections.abc import Coroutine
+
+    from homeassistant.config_entries import ConfigEntry
+    from homeassistant.core import HomeAssistant
     from unraid_api import UnraidClient
 
     from .coordinator import UnraidStorageCoordinator, UnraidSystemCoordinator
@@ -63,6 +68,8 @@ class UnraidWebSocketManager:
         storage_coordinator: UnraidStorageCoordinator | None = None,
         *,
         enable_ups_updates: bool = True,
+        hass: HomeAssistant | None = None,
+        config_entry: ConfigEntry | None = None,
     ) -> None:
         """Initialize the WebSocket manager."""
         self._api_client = api_client
@@ -71,6 +78,8 @@ class UnraidWebSocketManager:
         self._system_coordinator = system_coordinator
         self._storage_coordinator = storage_coordinator
         self._server_name = server_name
+        self._hass = hass
+        self._config_entry = config_entry
         self._tasks: list[asyncio.Task[None]] = []
         self._running = False
         self.container_stats: ContainerStatsSnapshot = ContainerStatsSnapshot()
@@ -84,6 +93,16 @@ class UnraidWebSocketManager:
         # _handle_array_updates for why this matters for spun-down disks).
         self._last_array_state: str | None = None
 
+    def _create_background_task(
+        self, coro: Coroutine[Any, Any, None], *, name: str
+    ) -> asyncio.Task[None]:
+        """Create a background task tied to the config entry when available."""
+        if self._hass is not None and self._config_entry is not None:
+            return self._config_entry.async_create_background_task(
+                self._hass, coro, name=name
+            )
+        return asyncio.create_task(coro, name=name)
+
     async def async_start(self) -> None:
         """Start all WebSocket subscriptions as background tasks."""
         if self._running:
@@ -92,27 +111,27 @@ class UnraidWebSocketManager:
         _LOGGER.info("Starting WebSocket subscriptions for %s", self._server_name)
 
         self._tasks = [
-            asyncio.create_task(
+            self._create_background_task(
                 self._run_subscription("container_stats", self._handle_container_stats),
                 name=f"unraid_ws_container_stats_{self._server_name}",
             ),
         ]
         if self._enable_ups_updates:
             self._tasks.append(
-                asyncio.create_task(
+                self._create_background_task(
                     self._run_subscription("ups_updates", self._handle_ups_updates),
                     name=f"unraid_ws_ups_updates_{self._server_name}",
                 )
             )
         self._tasks += [
-            asyncio.create_task(
+            self._create_background_task(
                 self._run_subscription(
                     "notification_added",
                     self._handle_notification_added,
                 ),
                 name=f"unraid_ws_notification_added_{self._server_name}",
             ),
-            asyncio.create_task(
+            self._create_background_task(
                 self._run_subscription("array_updates", self._handle_array_updates),
                 name=f"unraid_ws_array_updates_{self._server_name}",
             ),
@@ -138,7 +157,7 @@ class UnraidWebSocketManager:
         handler: Any,
     ) -> None:
         """Run a subscription with automatic reconnection and backoff."""
-        retry_delay = WS_INITIAL_RETRY_DELAY
+        retry_delay: float = WS_INITIAL_RETRY_DELAY
 
         while self._running:
             try:
@@ -196,6 +215,13 @@ class UnraidWebSocketManager:
         """Return True if enough time has elapsed since the last refresh."""
         return time.monotonic() - last_refresh_time >= WS_REFRESH_DEBOUNCE_SECONDS
 
+    def _max_container_stats_entries(self) -> int:
+        """Return cache capacity sized to keep all live containers plus headroom."""
+        data = getattr(self._system_coordinator, "data", None)
+        containers = getattr(data, "containers", None)
+        live_count = len(containers) if isinstance(containers, list) else 0
+        return max(WS_MAX_CONTAINER_STATS_ENTRIES, live_count)
+
     async def _handle_container_stats(self) -> None:
         """Process container stats subscription and update coordinator."""
         async for stats in self._api_client.subscribe_container_stats():
@@ -204,7 +230,13 @@ class UnraidWebSocketManager:
             if stats.id is None:
                 continue
             container_id = _ANSI_ESCAPE_RE.sub("", stats.id)
-            self.container_stats.stats[container_id] = stats
+            stats_map = self.container_stats.stats
+            # Refresh insertion order (LRU) and cap size to prevent unbounded growth.
+            stats_map.pop(container_id, None)
+            stats_map[container_id] = stats
+            max_entries = self._max_container_stats_entries()
+            while len(stats_map) > max_entries:
+                stats_map.pop(next(iter(stats_map)))
 
     async def _handle_ups_updates(self) -> None:
         """Process UPS state subscription and trigger system refresh."""

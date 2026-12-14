@@ -310,3 +310,20 @@ async def test_diagnostics_vm_summary_without_data(mock_hass, mock_config_entry)
     """An unavailable coordinator has an empty VM summary."""
     result = await async_get_config_entry_diagnostics(mock_hass, mock_config_entry)
     assert result["system_coordinator"]["vms"] == []
+
+
+def test_diagnostics_redaction_constants() -> None:
+    """TO_REDACT and ISSUE_KEYS_TO_REDACT cover sensitive identifiers."""
+    from homeassistant.const import CONF_API_KEY, CONF_HOST
+
+    from custom_components.unraid.diagnostics import ISSUE_KEYS_TO_REDACT, TO_REDACT
+
+    assert {CONF_API_KEY, CONF_HOST, "hostname", "uuid"} <= ISSUE_KEYS_TO_REDACT
+    assert {
+        CONF_API_KEY,
+        CONF_HOST,
+        "hostname",
+        "lan_ip",
+        "serial_number",
+        "uuid",
+    } <= TO_REDACT

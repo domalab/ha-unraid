@@ -7,6 +7,15 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Changed
+
+- Align integration metadata, diagnostics, config flows, and runtime handling with Home Assistant 2026.12 and later ([#479](https://github.com/tinkerologie/ha-unraid/issues/479)):
+  - Add `connectivity` (`network`), `integration_type` (`device`), and `loggers` (`unraid_api`) to `manifest.json`. Align `quality_scale.yaml` with Core 2026.12 rule tiers.
+  - Define `ISSUE_KEYS_TO_REDACT` and `TO_REDACT` in `diagnostics.py` for Home Assistant 2027.1 repair-issue redaction. Use canonical `async_redact_data` and `StaticPathConfig` imports.
+  - Mask API key fields with a password text selector. Strip whitespace from saved host and API key values. Reject blank API keys during reauthentication.
+  - Guard entity description names against the Home Assistant `Undefined` sentinel. Validate container icon URLs to accept only `http` and `https` links.
+  - Index container and VM lookups per refresh on `UnraidSystemData`. Tie WebSocket subscription tasks to the config entry. Cap the cached container statistics map.
+
 ### Fixed
 
 - Keep share usage sensors while the array is stopped. The Unraid API returns no shares while the array is stopped. Before, the integration removed all share usage sensors after 3 refreshes. The sensors returned only after an integration reload. Now the sensors stay until the array starts ([#477](https://github.com/tinkerologie/ha-unraid/issues/477)).

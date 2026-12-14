@@ -1,5 +1,5 @@
 # Quality Scale for Unraid Integration
-# https://developers.home-assistant.io/docs/core/integration-quality-scale/
+# https://contributors.home-assistant.io/core/quality-scale/
 
 rules:
   # ============================================================================
@@ -33,6 +33,11 @@ rules:
   # Dependency transparency
   dependency-transparency: done
 
+  # The documentation describes the provided service actions that can be used
+  docs-actions:
+    status: exempt
+    comment: Integration does not provide custom service actions.
+
   # The documentation describes the conditions the integration provides
   docs-conditions:
     status: exempt
@@ -52,17 +57,19 @@ rules:
     status: exempt
     comment: Integration does not provide custom triggers.
 
+  # Entity events are subscribed in the correct lifecycle methods
+  entity-event-setup:
+    status: done
+    comment: |
+      UnraidNotificationsEventEntity subscribes in async_added_to_hass,
+      unsubscribes via async_on_remove, and implements async_entity_id_changed.
+      All other entities use DataUpdateCoordinator listeners.
+
   # Entities have a unique ID
   entity-unique-id: done
 
-  # Mark entity unavailable if appropriate
-  entity-unavailable: done
-
   # Entities use has_entity_name = True
   has-entity-name: done
-
-  # Has an integration owner
-  integration-owner: done
 
   # Use ConfigEntry.runtime_data to store runtime data
   runtime-data: done
@@ -88,21 +95,17 @@ rules:
   # Support config entry unloading
   config-entry-unloading: done
 
-  # The documentation describes the provided service actions that can be used
-  docs-actions:
-    status: exempt
-    comment: Integration does not provide custom service actions.
-
   # The documentation describes all integration configuration options
   docs-configuration-parameters: done
 
   # The documentation describes all integration installation parameters
   docs-installation-parameters: done
 
-  # Entity events are subscribed in the correct lifecycle methods
-  entity-event-setup:
-    status: exempt
-    comment: Integration uses coordinators for data updates, no direct event subscriptions.
+  # Mark entity unavailable if appropriate
+  entity-unavailable: done
+
+  # Has an integration owner
+  integration-owner: done
 
   # Log once when unavailable and once when back connected
   log-when-unavailable: done
@@ -152,7 +155,7 @@ rules:
   # The documentation describes known supported / unsupported devices
   docs-supported-devices:
     status: exempt
-    comment: Integration supports all Unraid 7.2+ servers uniformly.
+    comment: Integration supports all Unraid servers running GraphQL API v4.31.1+ uniformly.
 
   # The documentation describes the supported functionality
   docs-supported-functions: done

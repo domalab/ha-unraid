@@ -2548,3 +2548,98 @@ async def test_options_flow_keeps_ups_values_when_no_ups_detected(
     assert result2["type"] is FlowResultType.CREATE_ENTRY
     for key in (CONF_UPS_CAPACITY_VA, CONF_UPS_NOMINAL_POWER):
         assert entry.options.get(key) == expected_ups_options.get(key)
+
+
+async def test_api_key_fields_use_password_selector(hass: HomeAssistant) -> None:
+    """User, reauth, and reconfigure forms mask API key inputs as passwords."""
+    from homeassistant.helpers.selector import TextSelector, TextSelectorType
+
+    user_result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": config_entries.SOURCE_USER}
+    )
+    user_validator = user_result["data_schema"].schema[CONF_API_KEY]
+    assert isinstance(user_validator, TextSelector)
+    assert user_validator.config["type"] == TextSelectorType.PASSWORD
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower",
+        data={CONF_HOST: "unraid.local", CONF_API_KEY: "old-key"},
+        unique_id="test-uuid",
+    )
+    entry.add_to_hass(hass)
+
+    for source in ("reauth", "reconfigure"):
+        form = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": source, "entry_id": entry.entry_id},
+            data=dict(entry.data) if source == "reauth" else None,
+        )
+        validator = form["data_schema"].schema[CONF_API_KEY]
+        assert isinstance(validator, TextSelector)
+        assert validator.config["type"] == TextSelectorType.PASSWORD
+
+
+async def test_user_reauth_and_reconfigure_strip_saved_credentials(
+    hass: HomeAssistant, mock_setup_entry: None, mock_api_client: MagicMock
+) -> None:
+    """Saved host and API key values are stripped of surrounding whitespace."""
+    with (
+        patch(
+            "custom_components.unraid.config_flow.UnraidClient",
+            return_value=mock_api_client,
+        ),
+        patch("custom_components.unraid.async_unload_entry", return_value=True),
+    ):
+        user_result = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={"source": config_entries.SOURCE_USER},
+            data={"host": "  unraid.local  ", "api_key": "  valid-key  "},
+        )
+        await hass.async_block_till_done()
+        assert user_result["type"] is FlowResultType.CREATE_ENTRY
+        assert user_result["data"][CONF_HOST] == "unraid.local"
+        assert user_result["data"][CONF_API_KEY] == "valid-key"
+        entry = user_result["result"]
+
+        reauth_init = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": config_entries.SOURCE_REAUTH,
+                "entry_id": entry.entry_id,
+            },
+            data=dict(entry.data),
+        )
+        blank_reauth = await hass.config_entries.flow.async_configure(
+            reauth_init["flow_id"], {CONF_API_KEY: "   "}
+        )
+        assert blank_reauth["type"] is FlowResultType.FORM
+        assert blank_reauth["errors"] == {CONF_API_KEY: "required"}
+
+        reauth_ok = await hass.config_entries.flow.async_configure(
+            blank_reauth["flow_id"], {CONF_API_KEY: "  new-key  "}
+        )
+        await hass.async_block_till_done()
+        assert reauth_ok["type"] is FlowResultType.ABORT
+        assert reauth_ok["reason"] == "reauth_successful"
+        assert entry.data[CONF_API_KEY] == "new-key"
+
+        reconfig_init = await hass.config_entries.flow.async_init(
+            DOMAIN,
+            context={
+                "source": config_entries.SOURCE_RECONFIGURE,
+                "entry_id": entry.entry_id,
+            },
+        )
+        reconfig_ok = await hass.config_entries.flow.async_configure(
+            reconfig_init["flow_id"],
+            {
+                CONF_HOST: "  nas.local  ",
+                CONF_PORT: 443,
+                CONF_API_KEY: "  reconfig-key  ",
+            },
+        )
+        await hass.async_block_till_done()
+        assert reconfig_ok["type"] is FlowResultType.ABORT
+        assert entry.data[CONF_HOST] == "nas.local"
+        assert entry.data[CONF_API_KEY] == "reconfig-key"
