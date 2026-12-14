@@ -7,6 +7,8 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+## [2026.12.1] - 2026-12-14
+
 ### Changed
 
 - Align integration metadata, diagnostics, config flows, and runtime handling with Home Assistant 2026.12 and later ([#479](https://github.com/tinkerologie/ha-unraid/issues/479)):
