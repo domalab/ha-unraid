@@ -219,6 +219,15 @@ def test_entity_picture_validates_http_url(icon_url: str, expected: str | None) 
     assert entity.entity_picture == expected
 
 
+def test_resolve_container_id_falls_back_when_missing_from_data() -> None:
+    """Fallback to initial container ID when coordinator data omits the container."""
+    container = DockerContainer(id="ct:orig", name="/web", state="RUNNING")
+    entity = _make_update_entity(container)
+    entity.coordinator.data = make_system_data(containers=[])
+
+    assert entity._resolve_container_id() == "ct:orig"
+
+
 @pytest.mark.parametrize(
     ("image", "expected"),
     [

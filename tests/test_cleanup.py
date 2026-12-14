@@ -391,14 +391,20 @@ class TestBuildExpectedDynamicUniqueIds:
     def test_network_interface_ids(self) -> None:
         iface = MagicMock()
         iface.name = "eth0"
+        unnamed = MagicMock()
+        unnamed.name = None
 
         sys_data = make_system_data()
-        sys_data.network_metrics = [iface]  # type: ignore[assignment]
+        sys_data.network_metrics = [iface, unnamed]  # type: ignore[assignment]
+        sys_data.network_interfaces = [iface, unnamed]  # type: ignore[assignment]
         stor_data = make_storage_data()
         result = build_expected_dynamic_unique_ids(_UUID, sys_data, stor_data)
 
         assert f"{_UUID}_network_eth0_rx" in result
         assert f"{_UUID}_network_eth0_tx" in result
+        assert f"{_UUID}_network_eth0_link" in result
+        assert f"{_UUID}_network_eth0_speed" in result
+        assert f"{_UUID}_network_eth0_ip" in result
 
 
 # =============================================================================

@@ -857,9 +857,34 @@ class TestSubscriptionEdgeCases:
         manager._running = True
 
         with patch(
-            "custom_components.unraid.websocket._MAX_CONTAINER_STATS_ENTRIES", 2
+            "custom_components.unraid.websocket.WS_MAX_CONTAINER_STATS_ENTRIES", 2
         ):
             await manager._handle_container_stats()
 
         assert list(manager.container_stats.stats) == ["c1", "c3"]
         assert manager.container_stats.stats["c1"].cpuPercent == 1.5
+
+    @pytest.mark.asyncio
+    async def test_container_stats_expands_cap_for_large_live_inventory(self) -> None:
+        """Servers with more live containers than the base cap keep all live samples."""
+
+        async def mock_subscribe() -> Any:
+            yield _make_container_stats("stale-0", cpu_percent=0.5)
+            yield _make_container_stats("live-1", cpu_percent=1.0)
+            yield _make_container_stats("live-2", cpu_percent=2.0)
+            yield _make_container_stats("live-3", cpu_percent=3.0)
+
+        api = AsyncMock()
+        api.subscribe_container_stats = mock_subscribe
+        system_coordinator = MagicMock()
+        system_coordinator.data = MagicMock()
+        system_coordinator.data.containers = [MagicMock(), MagicMock(), MagicMock()]
+        manager = _make_manager(api_client=api, system_coordinator=system_coordinator)
+        manager._running = True
+
+        with patch(
+            "custom_components.unraid.websocket.WS_MAX_CONTAINER_STATS_ENTRIES", 2
+        ):
+            await manager._handle_container_stats()
+
+        assert list(manager.container_stats.stats) == ["live-1", "live-2", "live-3"]

@@ -7,7 +7,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any
 
 from unraid_api.exceptions import (
     UnraidAPIError,
@@ -19,6 +19,7 @@ from unraid_api.models import DockerContainerStats
 
 from .const import (
     WS_INITIAL_RETRY_DELAY,
+    WS_MAX_CONTAINER_STATS_ENTRIES,
     WS_MAX_RETRY_DELAY,
     WS_REFRESH_DEBOUNCE_SECONDS,
     WS_RETRY_BACKOFF_FACTOR,
@@ -34,10 +35,6 @@ if TYPE_CHECKING:
     from .coordinator import UnraidStorageCoordinator, UnraidSystemCoordinator
 
 _LOGGER = logging.getLogger(__name__)
-
-# Upper bound on cached container stats entries to prevent unbounded memory
-# growth as containers are recreated with new IDs over long uptimes.
-_MAX_CONTAINER_STATS_ENTRIES: Final = 500
 
 # The container stats subscription streams raw `docker stats` terminal output;
 # the first row of each sample cycle carries ANSI control sequences (clear
@@ -218,6 +215,13 @@ class UnraidWebSocketManager:
         """Return True if enough time has elapsed since the last refresh."""
         return time.monotonic() - last_refresh_time >= WS_REFRESH_DEBOUNCE_SECONDS
 
+    def _max_container_stats_entries(self) -> int:
+        """Return cache capacity sized to keep all live containers plus headroom."""
+        data = getattr(self._system_coordinator, "data", None)
+        containers = getattr(data, "containers", None)
+        live_count = len(containers) if isinstance(containers, list) else 0
+        return max(WS_MAX_CONTAINER_STATS_ENTRIES, live_count)
+
     async def _handle_container_stats(self) -> None:
         """Process container stats subscription and update coordinator."""
         async for stats in self._api_client.subscribe_container_stats():
@@ -230,7 +234,8 @@ class UnraidWebSocketManager:
             # Refresh insertion order (LRU) and cap size to prevent unbounded growth.
             stats_map.pop(container_id, None)
             stats_map[container_id] = stats
-            while len(stats_map) > _MAX_CONTAINER_STATS_ENTRIES:
+            max_entries = self._max_container_stats_entries()
+            while len(stats_map) > max_entries:
                 stats_map.pop(next(iter(stats_map)))
 
     async def _handle_ups_updates(self) -> None:

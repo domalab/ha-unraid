@@ -147,6 +147,9 @@ WS_RETRY_BACKOFF_FACTOR: Final = 2.0
 # Leading-edge debounce: first WS event triggers refresh, subsequent events
 # within this window are suppressed to prevent refresh storms.
 WS_REFRESH_DEBOUNCE_SECONDS: Final = 10  # seconds
+# Minimum LRU capacity for cached container stats entries to prevent unbounded
+# memory growth as containers are recreated with new IDs over long uptimes.
+WS_MAX_CONTAINER_STATS_ENTRIES: Final = 500
 
 # =============================================================================
 # Repair Issue IDs

@@ -55,7 +55,11 @@ _LOGGER = logging.getLogger(__name__)
 MAX_HOSTNAME_LEN = 253
 MIN_PORT = 1
 MAX_PORT = 65535
-_API_KEY_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
+
+
+def _api_key_selector() -> TextSelector:
+    """Return the password text selector used for API key inputs."""
+    return TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
 
 class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -166,7 +170,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 vol.Required(CONF_PORT, default=DEFAULT_PORT): vol.All(
                     vol.Coerce(int), vol.Range(min=MIN_PORT, max=MAX_PORT)
                 ),
-                vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
+                vol.Required(CONF_API_KEY): _api_key_selector(),
             }
         )
 
@@ -445,7 +449,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="reauth_confirm",
-            data_schema=vol.Schema({vol.Required(CONF_API_KEY): _API_KEY_SELECTOR}),
+            data_schema=vol.Schema({vol.Required(CONF_API_KEY): _api_key_selector()}),
             errors=errors,
             description_placeholders={"host": reauth_entry.data[CONF_HOST]},
         )
@@ -499,7 +503,7 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_PORT,
                         default=reconfigure_entry.data.get(CONF_PORT, DEFAULT_PORT),
                     ): vol.All(vol.Coerce(int), vol.Range(min=MIN_PORT, max=MAX_PORT)),
-                    vol.Required(CONF_API_KEY): _API_KEY_SELECTOR,
+                    vol.Required(CONF_API_KEY): _api_key_selector(),
                 }
             ),
             errors=errors,
