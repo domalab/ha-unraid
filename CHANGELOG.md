@@ -7,6 +7,12 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+## [2026.12.2] - 2026-12-16
+
+### Changed
+
+- Require `unraid-api>=1.16.2` so array queries request `status` and I/O error counters for boot disks ([unraid-api#193](https://github.com/tinkerologie/unraid-api/issues/193)).
+
 ## [2026.12.1] - 2026-12-14
 
 ### Changed
