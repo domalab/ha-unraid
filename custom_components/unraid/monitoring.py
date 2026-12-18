@@ -19,11 +19,13 @@ from .const import (
     CONF_ENABLE_CONTAINER_UPDATES,
     CONF_ENABLE_DOCKER_MONITORING,
     CONF_ENABLE_NETWORK_MONITORING,
+    CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING,
     CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     DEFAULT_ENABLE_CONTAINER_UPDATES,
     DEFAULT_ENABLE_DOCKER_MONITORING,
     DEFAULT_ENABLE_NETWORK_MONITORING,
+    DEFAULT_ENABLE_SYSTEM_TEMPERATURE_MONITORING,
     DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
 )
@@ -68,6 +70,27 @@ def is_network_resource_id(resource_id: str, platform: str | None = None) -> boo
             NETWORK_METRICS_RESOURCE_ID_RE.match(resource_id)
             or NETWORK_INTERFACE_RESOURCE_ID_RE.match(resource_id)
         )
+    )
+
+
+# The average over all system temperature sensors.
+TEMPERATURE_AVERAGE_RESOURCE_ID: Final = "temperature_average"
+
+
+def is_system_temperature_resource_id(
+    resource_id: str, platform: str | None = None
+) -> bool:
+    """
+    Recognize system temperature sensor resource IDs.
+
+    Matches ``temp_<sensor id>`` and ``temperature_average``. The CPU package
+    temperature (``cpu_temp``) and disk temperatures (``disk_<id>_temp``) are
+    not system temperature sensors.
+    """
+    if platform not in (None, "sensor"):
+        return False
+    return resource_id == TEMPERATURE_AVERAGE_RESOURCE_ID or resource_id.startswith(
+        "temp_"
     )
 
 
@@ -144,6 +167,16 @@ NETWORK_MONITORING: Final = MonitoringOption(
     ),
 )
 
+SYSTEM_TEMPERATURE_MONITORING: Final = MonitoringOption(
+    key=CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING,
+    default=DEFAULT_ENABLE_SYSTEM_TEMPERATURE_MONITORING,
+    cleanup=DisabledEntityCleanup(
+        resource_label="system temperature",
+        matches=is_system_temperature_resource_id,
+        manual_filter_hint="temperature sensor name",
+    ),
+)
+
 # Every monitoring option, in options-flow order. Setup saves each default,
 # and removes the disabled records of each option in this order.
 MONITORING_OPTIONS: Final[tuple[MonitoringOption, ...]] = (
@@ -152,4 +185,5 @@ MONITORING_OPTIONS: Final[tuple[MonitoringOption, ...]] = (
     VM_MONITORING,
     UPS_MONITORING,
     NETWORK_MONITORING,
+    SYSTEM_TEMPERATURE_MONITORING,
 )
