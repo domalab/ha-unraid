@@ -2531,3 +2531,101 @@ describe("card form editor", () => {
     expect(editor.shadowRoot!.querySelector("ha-form")).toBeNull();
   });
 });
+
+describe("Docker container icons (#487)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  it.each(["grid", "list"] as const)(
+    "renders validated container icon with corner status dot in %s view and dims stopped icons",
+    async (mode) => {
+      const hass = dockerPauseHass();
+      hass.states["switch.cube_docker_container_plex"]!.attributes.entity_picture =
+        "https://cdn.example.com/plex.png";
+      hass.states["switch.cube_docker_container_sleeping"]!.attributes.icon_url =
+        "https://cdn.example.com/paused.png";
+      hass.states["update.cube_docker_container_update_sleeping"]!.attributes.entity_picture =
+        "https://cdn.example.com/update-fallback.png";
+      // Stopped container falls back to update entity's entity_picture when switch has none
+      hass.states["update.cube_docker_container_update_backup"] = {
+        entity_id: "update.cube_docker_container_update_backup",
+        state: "off",
+        attributes: { entity_picture: "https://cdn.example.com/backup.png" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = await renderDockerPause(mode, hass);
+      const selector = mode === "grid" ? ".container-tile" : ".list-row";
+      const items = [...card.shadowRoot!.querySelectorAll(selector)];
+
+      const plex = items.find((el) => el.textContent!.includes("Web"))!;
+      const plexImg = plex.querySelector<HTMLImageElement>(".workload-avatar img")!;
+      expect(plexImg).not.toBeNull();
+      expect(plexImg.getAttribute("src")).toBe("https://cdn.example.com/plex.png");
+      expect(plexImg.getAttribute("alt")).toBe("");
+      expect(plexImg.getAttribute("loading")).toBe("lazy");
+      expect(plexImg.getAttribute("decoding")).toBe("async");
+      expect(plexImg.getAttribute("referrerpolicy")).toBe("no-referrer");
+      expect(plex.querySelector(".workload-avatar .status-dot.online")).not.toBeNull();
+      expect(plex.querySelector(".workload-avatar")!.classList.contains("stopped")).toBe(false);
+
+      const paused = items.find((el) => el.textContent!.includes("Paused app"))!;
+      expect(
+        paused.querySelector<HTMLImageElement>(".workload-avatar img")!.getAttribute("src")
+      ).toBe("https://cdn.example.com/paused.png");
+      expect(paused.querySelector(".workload-avatar .status-dot.paused")).not.toBeNull();
+      expect(paused.querySelector(".workload-avatar")!.classList.contains("stopped")).toBe(false);
+
+      const backup = items.find((el) => el.textContent!.includes("Backup"))!;
+      expect(
+        backup.querySelector<HTMLImageElement>(".workload-avatar img")!.getAttribute("src")
+      ).toBe("https://cdn.example.com/backup.png");
+      expect(backup.querySelector(".workload-avatar .status-dot.offline")).not.toBeNull();
+      expect(backup.querySelector(".workload-avatar")!.classList.contains("stopped")).toBe(true);
+    }
+  );
+
+  it.each([
+    "/boot/config/plugins/compose.manager/projects/app/icon.svg",
+    "javascript:alert(1)",
+    "data:image/svg+xml,<svg/>",
+    "ftp://cdn.example.com/icon.png",
+    "",
+  ])("rejects unsafe or non-HTTP(S) icon URL %j and renders fallback icon", async (badUrl) => {
+    const hass = dockerPauseHass();
+    hass.states["switch.cube_docker_container_plex"]!.attributes.icon_url = badUrl;
+    hass.states["switch.cube_docker_container_plex"]!.attributes.entity_picture = badUrl;
+
+    const card = await renderDockerPause("grid", hass);
+    const tile = [...card.shadowRoot!.querySelectorAll(".container-tile")].find((el) =>
+      el.textContent!.includes("Web")
+    )!;
+    expect(tile.querySelector(".workload-avatar img")).toBeNull();
+    expect(tile.querySelector(".workload-avatar svg")).not.toBeNull();
+    expect(tile.querySelector(".workload-avatar .status-dot.online")).not.toBeNull();
+  });
+
+  it("falls back to mdiDocker icon when an icon image fails to load", async () => {
+    const hass = dockerPauseHass();
+    hass.states["switch.cube_docker_container_plex"]!.attributes.entity_picture =
+      "https://cdn.example.com/broken.png";
+
+    const card = await renderDockerPause("grid", hass);
+    const tile = () =>
+      [...card.shadowRoot!.querySelectorAll(".container-tile")].find((el) =>
+        el.textContent!.includes("Web")
+      )!;
+    const img = tile().querySelector<HTMLImageElement>(".workload-avatar img")!;
+    expect(img).not.toBeNull();
+
+    img.dispatchEvent(new Event("error"));
+    await card.updateComplete;
+
+    expect(tile().querySelector(".workload-avatar img")).toBeNull();
+    expect(tile().querySelector(".workload-avatar svg")).not.toBeNull();
+    expect(tile().querySelector(".workload-avatar .status-dot.online")).not.toBeNull();
+  });
+});

@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import re
 from typing import TYPE_CHECKING, Any, Final
-from urllib.parse import quote, urlsplit
+from urllib.parse import quote
 
 from homeassistant.components.update import UpdateEntity, UpdateEntityFeature
 from homeassistant.exceptions import HomeAssistantError
@@ -29,7 +29,7 @@ from .coordinator import (
     UnraidSystemCoordinator,
     find_container,
 )
-from .docker_entities import DockerEntityKind
+from .docker_entities import DockerEntityKind, validated_http_url
 from .entity import (
     UnraidBaseEntity,
 )
@@ -97,24 +97,9 @@ def _markdown_code(value: str) -> str:
     return f"{delimiter} {value} {delimiter}"
 
 
-def _validated_http_url(value: str | None) -> str | None:
-    """Return stripped URL if it uses http(s) with a valid host and port."""
-    if not value:
-        return None
-    cleaned = value.strip()
-    try:
-        parsed = urlsplit(cleaned)
-        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
-            return None
-        _ = parsed.port  # Access validates numeric range and syntax.
-    except ValueError:
-        return None
-    return cleaned
-
-
 def _release_note_url(value: str | None) -> str | None:
     """Accept web links and encode Markdown delimiters from template metadata."""
-    cleaned = _validated_http_url(value)
+    cleaned = validated_http_url(value)
     if cleaned is None:
         return None
     return quote(cleaned, safe=":/?#[]@!$&'*+,;=%")
@@ -283,7 +268,7 @@ class DockerContainerUpdateEntity(
         container = self._get_container()
         if container is None:
             return None
-        return _validated_http_url(container.iconUrl)
+        return validated_http_url(container.iconUrl)
 
     @property
     def in_progress(self) -> bool:

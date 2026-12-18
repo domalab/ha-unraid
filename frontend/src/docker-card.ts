@@ -35,6 +35,27 @@ interface ContainerItem {
   memoryUsage?: string;
   hasUpdate?: boolean;
   updateEntityId?: string;
+  iconUrl?: string;
+}
+
+const MAX_FAILED_ICON_URLS = 256;
+
+function validatedIconUrl(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (
+      (parsed.protocol !== "http:" && parsed.protocol !== "https:") ||
+      !parsed.hostname
+    ) {
+      return undefined;
+    }
+    return trimmed;
+  } catch {
+    return undefined;
+  }
 }
 
 function extractEntityContainerSlug(entityId: string): string {
@@ -67,15 +88,58 @@ export class UnraidDockerCard extends BaseUnraidCard {
     ...BaseUnraidCard.properties,
     _filter: { state: true },
     _viewMode: { state: true },
+    _failedIconUrls: { state: true },
   };
 
   declare _filter: "all" | "running" | "paused" | "stopped" | "updates";
   declare _viewMode: "grid" | "list";
+  declare _failedIconUrls: Set<string>;
 
   constructor() {
     super();
     this._filter = "all";
     this._viewMode = "grid";
+    this._failedIconUrls = new Set();
+  }
+
+  private markIconFailed(url: string): void {
+    if (this._failedIconUrls.has(url)) return;
+    const next = new Set(this._failedIconUrls);
+    if (next.size >= MAX_FAILED_ICON_URLS) {
+      const oldest = next.values().next().value;
+      if (oldest !== undefined) next.delete(oldest);
+    }
+    next.add(url);
+    this._failedIconUrls = next;
+  }
+
+  private renderContainerIcon(c: ContainerItem): TemplateResult {
+    const statusClass = c.isRunning
+      ? "online"
+      : c.isPaused
+        ? "paused"
+        : "offline";
+    const showImage = Boolean(c.iconUrl && !this._failedIconUrls.has(c.iconUrl));
+    return html`
+      <span
+        aria-hidden="true"
+        class="workload-avatar ${c.isStopped ? "stopped" : ""}"
+      >
+        ${
+          showImage
+            ? html`<img
+                src=${c.iconUrl!}
+                alt=""
+                loading="lazy"
+                decoding="async"
+                referrerpolicy="no-referrer"
+                @error=${() => this.markIconFailed(c.iconUrl!)}
+              />`
+            : iconTemplate(mdiDocker, 18)
+        }
+        <span class="status-dot ${statusClass}"></span>
+      </span>
+    `;
   }
 
   override willUpdate(changedProperties: PropertyValues<this>): void {
@@ -202,6 +266,10 @@ export class UnraidDockerCard extends BaseUnraidCard {
             : undefined,
         hasUpdate: update?.state === "on",
         updateEntityId: update?.entity_id,
+        iconUrl:
+          validatedIconUrl(sw.attributes.entity_picture) ??
+          validatedIconUrl(sw.attributes.icon_url) ??
+          validatedIconUrl(update?.attributes.entity_picture),
       });
     }
 
@@ -360,10 +428,7 @@ export class UnraidDockerCard extends BaseUnraidCard {
                           aria-label="Show details for ${c.name}, ${c.status}"
                           @click=${() => this.openMoreInfo(c.switchEntityId)}
                         >
-                          <span
-                            aria-hidden="true"
-                            class="status-dot ${c.isRunning ? "online" : c.isPaused ? "paused" : "offline"}"
-                          ></span>
+                          ${this.renderContainerIcon(c)}
                           <span class="workload-label">
                             <span class="tile-name" title="${c.rawName}"
                               >${c.name}</span
@@ -433,10 +498,7 @@ export class UnraidDockerCard extends BaseUnraidCard {
                             aria-label="Show details for ${c.name}, ${c.status}"
                             @click=${() => this.openMoreInfo(c.switchEntityId)}
                           >
-                            <span
-                              aria-hidden="true"
-                              class="status-dot ${c.isRunning ? "online" : c.isPaused ? "paused" : "offline"}"
-                            ></span>
+                            ${this.renderContainerIcon(c)}
                             <span class="workload-label">
                               <span class="tile-name" title="${c.rawName}"
                                 >${c.name}</span

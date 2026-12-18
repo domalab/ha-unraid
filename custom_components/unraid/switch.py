@@ -29,7 +29,7 @@ from .coordinator import (
     find_container,
     find_vm,
 )
-from .docker_entities import DockerEntityKind
+from .docker_entities import DockerEntityKind, validated_http_url
 from .entity import (
     UnraidBaseEntity,
     UnraidCoordinator,
@@ -148,6 +148,14 @@ class DockerContainerSwitch(UnraidSwitchEntity[UnraidSystemCoordinator]):
             self._container_id = self._cached_container.id
 
         return self._cached_container
+
+    @property
+    def entity_picture(self) -> str | None:
+        """Return validated container icon URL if available."""
+        container = self._get_container()
+        if container is None:
+            return None
+        return validated_http_url(container.iconUrl)
 
     @property
     def is_on(self) -> bool:
