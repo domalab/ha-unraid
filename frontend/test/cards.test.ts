@@ -1131,7 +1131,9 @@ describe("VM status filters", () => {
     delete hass.states["switch.cube_virtual_machine_ha"];
     card.hass = hass;
     await card.updateComplete;
-    expect(card.shadowRoot!.textContent).toContain("No virtual machines configured");
+    expect(card.shadowRoot!.textContent).toContain(
+      "No virtual machines found. VM monitoring can be off in the integration options."
+    );
   });
 });
 
@@ -1299,7 +1301,12 @@ describe("empty Docker inventory and status filters", () => {
   afterEach(() => document.body.replaceChildren());
   for (const view_mode of ["grid", "list"] as const) {
     it.each([
-      { filter: "all", state: null, message: "No Docker containers configured" },
+      {
+        filter: "all",
+        state: null,
+        message:
+          "No Docker containers found. Docker monitoring can be off in the integration options.",
+      },
       { filter: "running", state: "off", message: "No running containers" },
       { filter: "stopped", state: "on", message: "No stopped containers" },
     ] as const)(
@@ -1955,6 +1962,16 @@ describe("network ownership and displayed rate units", () => {
       expect(names.join()).toContain(name);
     const server = await renderMetricCard(UnraidServerCard, hass);
     expect(server.shadowRoot!.textContent).toContain("↓ 12.40 MB/s • ↑ 5.80 MB/s");
+  });
+  it("hints that network monitoring can be off when no interfaces exist", async () => {
+    const hass = createMockHass();
+    for (const entity_id of Object.keys(hass.states))
+      if (entity_id.includes("_network_")) delete hass.states[entity_id];
+    const card = await renderNetwork(hass);
+    expect(card.shadowRoot!.querySelectorAll(".network-row")).toHaveLength(0);
+    expect(card.shadowRoot!.textContent).toContain(
+      "No network interfaces found. Network monitoring can be off in the integration options."
+    );
   });
   it("applies platform filtering without a selected server device", async () => {
     const hass = createMockHass();

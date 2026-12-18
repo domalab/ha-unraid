@@ -195,8 +195,8 @@ export class UnraidNetworkCard extends BaseUnraidCard {
                   `;
                 })
               : html`
-                  <div class="empty-state">
-                    No network interfaces discovered for this server.
+                  <div class="empty-state" role="status">
+                    No network interfaces found. Network monitoring can be off in the integration options.
                   </div>
                 `
           }
