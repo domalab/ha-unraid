@@ -75,7 +75,7 @@
         "data_description": {
           "enable_docker_monitoring": "When disabled, the integration creates no per-container switches, buttons, sensors, binary sensors, or update entities and removes existing per-container entities. Server-level Docker summary sensors and buttons remain.",
           "enable_container_updates": "Applies only when Docker container monitoring is enabled. When enabled, creates an update entity for each Docker container to track available image updates.",
-          "enable_vm_monitoring": "When disabled, the integration creates no per-VM switches, buttons, or status sensors and removes existing per-VM entities.",
+          "enable_vm_monitoring": "When disabled, the integration does not query virtual machines. It creates no per-VM switches, buttons, or status sensors and removes existing per-VM entities.",
           "enable_ups_monitoring": "When disabled, the integration does not query UPS devices or subscribe to UPS updates, creates no UPS entities, and removes existing UPS entities. Use this when another integration, such as NUT, supplies the UPS data.",
           "enable_network_monitoring": "When disabled, the integration does not query per-interface network metrics or interface details. It creates no per-interface network sensors or link binary sensors and removes existing ones. Server-level network information remains. Turning this off can lower the load on the Unraid server, especially with many Docker network interfaces.",
           "ups_capacity_va": "Optional. Your UPS VA rating (e.g., 1000 for a 1000VA UPS). Shown in sensor attributes for reference.",

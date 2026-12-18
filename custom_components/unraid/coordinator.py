@@ -301,9 +301,9 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         # optional queries.
         self._cached_vms: list[VmDomain] = []
         self._vm_inventory_generation = 0
-        self.vm_entities = VmEntityLifecycle(
-            enabled=VM_MONITORING.is_enabled(config_entry.options)
-        )
+        # When VM monitoring is off, the VM query never runs (#497).
+        self.vm_monitoring_enabled = VM_MONITORING.is_enabled(config_entry.options)
+        self.vm_entities = VmEntityLifecycle(enabled=self.vm_monitoring_enabled)
         # Cached UPS device list to keep the last known-good value across
         # failed optional queries.
         self._cached_ups_devices: list[UPSDevice] = []
@@ -398,6 +398,10 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
             or None if the query failed.
 
         """
+        if not self.vm_monitoring_enabled:
+            # A successful empty inventory. Setup already removed the per-VM
+            # entities (async_cleanup_disabled_vm_entities).
+            return []
         try:
             return await self.api_client.typed_get_vms()
         except UnraidAuthenticationError:

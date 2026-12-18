@@ -364,7 +364,7 @@ async def test_disabled_vm_lifecycle_skips_registration_while_docker_discovers()
 async def test_vm_monitoring_option_full_transition(
     hass: HomeAssistant, mock_unraid_client: MagicMock
 ) -> None:
-    """Test disabling and re-enabling VM monitoring across all platforms."""
+    """Disabling VM monitoring stops the VM query and removes per-VM entities."""
     ubuntu = VmDomain(id="vm:1", name="ubuntu", state="RUNNING")
     win11 = VmDomain(id="vm:2", name="win11", state="SHUTOFF")
     debian = VmDomain(id="vm:3", name="debian", state="RUNNING")
@@ -423,10 +423,16 @@ async def test_vm_monitoring_option_full_transition(
             assert registry.async_get(eid) is not None
             assert hass.states.get(eid) is not None
 
-        # Adding a VM while disabled creates no entities
+        # With the option off, a refresh does not request VMs. The skipped
+        # request is a successful empty inventory.
+        mock_unraid_client.typed_get_vms.reset_mock()
         mock_unraid_client.typed_get_vms.return_value = [ubuntu, win11]
-        await entry.runtime_data.system_coordinator.async_refresh()
+        coordinator = entry.runtime_data.system_coordinator
+        await coordinator.async_refresh()
         await hass.async_block_till_done()
+        mock_unraid_client.typed_get_vms.assert_not_awaited()
+        assert coordinator.data.vms == []
+        assert coordinator.optional_query_status["vms"] is True
         assert vm_entries() == []
 
         # Save True via options flow -> reload restores current VM inventory
@@ -438,6 +444,7 @@ async def test_vm_monitoring_option_full_transition(
         assert opt_done2["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
 
+        mock_unraid_client.typed_get_vms.assert_awaited()
         for vname in ("ubuntu", "win11"):
             assert (
                 registry.async_get_entity_id(
