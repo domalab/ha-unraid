@@ -173,6 +173,71 @@ def test_container_switch_attributes() -> None:
     assert attrs["auto_start"] is True
     assert attrs["web_ui_url"] == "https://tower/apps/web"
     assert attrs["icon_url"] == "https://cdn/icons/web.png"
+    assert switch.entity_picture == "https://cdn/icons/web.png"
+
+
+@pytest.mark.parametrize(
+    ("icon_url", "expected"),
+    [
+        (
+            "https://cdn.example.com/icons/web.png",
+            "https://cdn.example.com/icons/web.png",
+        ),
+        ("http://192.168.1.10:8080/icon.png", "http://192.168.1.10:8080/icon.png"),
+        (
+            "  https://cdn.example.com/trimmed.png  ",
+            "https://cdn.example.com/trimmed.png",
+        ),
+        ("/boot/config/plugins/compose.manager/projects/app/icon.svg", None),
+        ("javascript:alert(1)", None),
+        ("data:image/svg+xml,<svg/>", None),
+        ("ftp://cdn.example.com/icon.png", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_container_switch_entity_picture_validates_http_url(
+    icon_url: str | None, expected: str | None
+) -> None:
+    """Test DockerContainerSwitch.entity_picture allows only valid http(s) URLs."""
+    container = DockerContainer(
+        id="ct:1",
+        name="/web",
+        state="RUNNING",
+        iconUrl=icon_url,
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.data = make_system_data(containers=[container])
+
+    switch = DockerContainerSwitch(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        container=container,
+    )
+
+    assert switch.entity_picture == expected
+
+
+def test_container_switch_entity_picture_no_data() -> None:
+    """Test entity_picture returns None when coordinator has no data."""
+    container = DockerContainer(
+        id="ct:1",
+        name="/web",
+        state="RUNNING",
+        iconUrl="https://cdn.example.com/icon.png",
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.data = None
+
+    switch = DockerContainerSwitch(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        container=container,
+    )
+
+    assert switch.entity_picture is None
 
 
 def test_container_switch_attributes_v170_fields() -> None:

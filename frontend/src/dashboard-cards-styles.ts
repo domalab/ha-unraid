@@ -393,6 +393,37 @@ export const dashboardCardStyles = [
       background: var(--unraid-standby);
       border-radius: 2px;
     }
+    .workload-avatar {
+      position: relative;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      flex: none;
+      border-radius: 6px;
+      background: color-mix(in srgb, var(--unraid-text) 8%, var(--unraid-card-bg));
+      padding: 2px;
+      box-sizing: border-box;
+      color: var(--unraid-subtext);
+    }
+    .workload-avatar img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      border-radius: 4px;
+      display: block;
+    }
+    .workload-avatar.stopped img,
+    .workload-avatar.stopped svg {
+      opacity: 0.6;
+    }
+    .workload-avatar .status-dot {
+      position: absolute;
+      inset-inline-end: -2px;
+      inset-block-end: -2px;
+      box-shadow: 0 0 0 2px var(--unraid-card-bg);
+    }
     .divider {
       height: 1px;
       background: var(--unraid-border);

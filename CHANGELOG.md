@@ -7,6 +7,13 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Added
+
+- Show Docker container icons on the Docker Containers dashboard card in grid and list views ([#487](https://github.com/tinkerologie/ha-unraid/issues/487)):
+  - Put the container status dot on the bottom-right corner of each icon. Reduce the opacity of stopped container icons.
+  - Accept only HTTP and HTTPS icon URLs. Show a Docker icon when an icon URL is missing, not valid, or does not load.
+- Add `entity_picture` to `DockerContainerSwitch` for valid HTTP and HTTPS icon URLs so Home Assistant entity views show Docker container icons ([#487](https://github.com/tinkerologie/ha-unraid/issues/487)).
+
 ### Fixed
 
 - Separate disk health from disk temperature on the Storage & Disks dashboard card ([#485](https://github.com/tinkerologie/ha-unraid/issues/485)):

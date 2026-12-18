@@ -1,9 +1,10 @@
-"""Stable Docker entity identities and inventory selection."""
+"""Stable Docker entity identities, inventory selection, and URL validation."""
 
 from __future__ import annotations
 
 from enum import Enum
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 from unraid_api.models import DockerContainer
 
@@ -21,6 +22,21 @@ if TYPE_CHECKING:
 def container_name(name: str) -> str:
     """Return the stable Docker entity key."""
     return name.lstrip("/")
+
+
+def validated_http_url(value: str | None) -> str | None:
+    """Return stripped URL if it uses http(s) with a valid host and port."""
+    if not value:
+        return None
+    cleaned = value.strip()
+    try:
+        parsed = urlsplit(cleaned)
+        if parsed.scheme not in {"http", "https"} or not parsed.hostname:
+            return None
+        _ = parsed.port  # Access validates numeric range and syntax.
+    except ValueError:
+        return None
+    return cleaned
 
 
 class DockerEntityKind(Enum):
