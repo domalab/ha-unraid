@@ -7,6 +7,8 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+## [2026.12.3] - 2026-12-18
+
 ### Added
 
 - Show Docker container icons on the Docker Containers dashboard card in grid and list views ([#487](https://github.com/tinkerologie/ha-unraid/issues/487)):
