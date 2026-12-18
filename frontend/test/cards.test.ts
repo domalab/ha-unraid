@@ -2608,24 +2608,48 @@ describe("Docker container icons (#487)", () => {
     expect(tile.querySelector(".workload-avatar .status-dot.online")).not.toBeNull();
   });
 
-  it("falls back to mdiDocker icon when an icon image fails to load", async () => {
-    const hass = dockerPauseHass();
-    hass.states["switch.cube_docker_container_plex"]!.attributes.entity_picture =
-      "https://cdn.example.com/broken.png";
+  it("falls back to mdiDocker icon on load error and retries after cooldown", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-12-18T00:00:00Z"));
+      const hass = dockerPauseHass();
+      hass.states["switch.cube_docker_container_plex"]!.attributes.entity_picture =
+        "https://cdn.example.com/transient.png";
 
-    const card = await renderDockerPause("grid", hass);
-    const tile = () =>
-      [...card.shadowRoot!.querySelectorAll(".container-tile")].find((el) =>
-        el.textContent!.includes("Web")
-      )!;
-    const img = tile().querySelector<HTMLImageElement>(".workload-avatar img")!;
-    expect(img).not.toBeNull();
+      const card = await renderDockerPause("grid", hass);
+      const tile = () =>
+        [...card.shadowRoot!.querySelectorAll(".container-tile")].find((el) =>
+          el.textContent!.includes("Web")
+        )!;
+      const img = tile().querySelector<HTMLImageElement>(".workload-avatar img")!;
+      expect(img).not.toBeNull();
 
-    img.dispatchEvent(new Event("error"));
-    await card.updateComplete;
+      img.dispatchEvent(new Event("error"));
+      await card.updateComplete;
 
-    expect(tile().querySelector(".workload-avatar img")).toBeNull();
-    expect(tile().querySelector(".workload-avatar svg")).not.toBeNull();
-    expect(tile().querySelector(".workload-avatar .status-dot.online")).not.toBeNull();
+      expect(tile().querySelector(".workload-avatar img")).toBeNull();
+      expect(tile().querySelector(".workload-avatar svg")).not.toBeNull();
+      expect(tile().querySelector(".workload-avatar .status-dot.online")).not.toBeNull();
+
+      // Still suppressed during cooldown window
+      vi.advanceTimersByTime(4 * 60 * 1000);
+      card.hass = { ...hass };
+      await card.updateComplete;
+      expect(tile().querySelector(".workload-avatar img")).toBeNull();
+
+      // Retries after cooldown expires and recovers on load
+      vi.advanceTimersByTime(2 * 60 * 1000);
+      card.hass = { ...hass };
+      await card.updateComplete;
+      const retriedImg = tile().querySelector<HTMLImageElement>(".workload-avatar img")!;
+      expect(retriedImg).not.toBeNull();
+      expect(retriedImg.getAttribute("src")).toBe("https://cdn.example.com/transient.png");
+
+      retriedImg.dispatchEvent(new Event("load"));
+      await card.updateComplete;
+      expect(tile().querySelector(".workload-avatar img")).not.toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
