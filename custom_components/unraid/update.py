@@ -14,8 +14,6 @@ from unraid_api.exceptions import UnraidAPIError
 from unraid_api.models import DockerContainer
 
 from .const import (
-    CONF_ENABLE_CONTAINER_UPDATES,
-    DEFAULT_ENABLE_CONTAINER_UPDATES,
     DOCKER_UPDATE_NO_UPDATE,
     DOCKER_UPDATE_NOTE_LINKS,
     DOCKER_UPDATE_NOTES,
@@ -331,17 +329,15 @@ async def async_setup_entry(
     """Set up update entities."""
     _LOGGER.debug("Setting up Unraid update platform")
 
+    runtime_data = entry.runtime_data
+    system_coordinator = runtime_data.system_coordinator
+
     # Allow users to opt out of per-container update entities. The options flow
     # reloads the entry on change, so toggling this re-runs platform setup.
-    if not entry.options.get(
-        CONF_ENABLE_CONTAINER_UPDATES, DEFAULT_ENABLE_CONTAINER_UPDATES
-    ):
+    if not system_coordinator.docker_entities.updates_enabled:
         _LOGGER.debug("Container update sensors disabled via options")
         async_add_entities([])
         return
-
-    runtime_data = entry.runtime_data
-    system_coordinator = runtime_data.system_coordinator
     server_info = runtime_data.server_info
 
     server_uuid = server_info.get("uuid", "unknown")

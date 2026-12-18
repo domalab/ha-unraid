@@ -80,6 +80,9 @@ CONF_ENABLE_CONTAINER_UPDATES: Final = "enable_container_updates"
 CONF_ENABLE_VM_MONITORING: Final = "enable_vm_monitoring"
 CONF_ENABLE_UPS_MONITORING: Final = "enable_ups_monitoring"
 CONF_ENABLE_NETWORK_MONITORING: Final = "enable_network_monitoring"
+CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING: Final = (
+    "enable_system_temperature_monitoring"
+)
 
 # =============================================================================
 # Default Values
@@ -87,12 +90,19 @@ CONF_ENABLE_NETWORK_MONITORING: Final = "enable_network_monitoring"
 DEFAULT_PORT: Final = 80  # HTTP port for Unraid GraphQL API
 DEFAULT_UPS_CAPACITY_VA: Final = 0  # 0 = informational only
 DEFAULT_UPS_NOMINAL_POWER: Final = 0  # 0 = disabled, user must set for UPS Power sensor
-DEFAULT_ENABLE_DOCKER_MONITORING: Final = True  # create per-container Docker entities
-DEFAULT_ENABLE_CONTAINER_UPDATES: Final = True  # create container update entities
-DEFAULT_ENABLE_VM_MONITORING: Final = True  # create per-VM entities
-DEFAULT_ENABLE_UPS_MONITORING: Final = True  # query UPS devices, create UPS entities
+# Each monitoring option below, when off, also stops its queries (ADR 0006).
+# Query Docker containers and statistics, create Docker entities.
+DEFAULT_ENABLE_DOCKER_MONITORING: Final = True
+# Query container update statuses, create container update entities.
+DEFAULT_ENABLE_CONTAINER_UPDATES: Final = True
+# Query VMs, create per-VM entities.
+DEFAULT_ENABLE_VM_MONITORING: Final = True
+# Query UPS devices, create UPS entities.
+DEFAULT_ENABLE_UPS_MONITORING: Final = True
 # Query per-interface network metrics and details, create per-interface entities.
 DEFAULT_ENABLE_NETWORK_MONITORING: Final = True
+# Query system temperature sensors (standby-safe APIs only), create their entities.
+DEFAULT_ENABLE_SYSTEM_TEMPERATURE_MONITORING: Final = True
 
 # Docker update dialog text uses only cached, currently installed image metadata.
 DOCKER_UPDATE_SUMMARY: Final = (

@@ -76,15 +76,10 @@ class DockerEntityKind(Enum):
         )
 
 
-def is_docker_resource_id(resource_id: str, platform: str | None = None) -> bool:
-    """Recognize Docker resource IDs without matching aggregate entities."""
-    return any(kind.matches(resource_id, platform) for kind in DockerEntityKind)
-
-
 class DockerEntityLifecycle(EntityLifecycle[DockerContainer]):
     """Select inventory and name keys for Docker resources."""
 
-    def __init__(self, enabled: bool = True) -> None:
+    def __init__(self, enabled: bool = True, *, updates_enabled: bool = True) -> None:
         """Track Docker names without their leading slash."""
         super().__init__(
             "Docker",
@@ -92,6 +87,17 @@ class DockerEntityLifecycle(EntityLifecycle[DockerContainer]):
             lambda container: container_name(container.name),
         )
         self._enabled = enabled
+        self._updates_enabled = updates_enabled
+
+    @property
+    def enabled(self) -> bool:
+        """Return whether Docker monitoring is on."""
+        return self._enabled
+
+    @property
+    def updates_enabled(self) -> bool:
+        """Return whether Docker monitoring and container updates are both on."""
+        return self._enabled and self._updates_enabled
 
     def async_register_platform(
         self,

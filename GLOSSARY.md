@@ -44,6 +44,10 @@ _Avoid_: device when referring to a server resource
 A server resource that can appear, disappear, or return with the same name while the integration operates.
 _Avoid_: temporary entity
 
+**Monitoring option**:
+A user setting that turns one resource category on or off for an Unraid server. When it is off, the integration neither requests data for that category from the server nor keeps entities for it.
+_Avoid_: entity filter, hide option
+
 **Docker container**:
 A workload that the Docker engine controls. A new container can have the same name and a different ID.
 _Avoid_: Docker image
@@ -79,6 +83,10 @@ _Avoid_: current parity status
 **Disk standby**:
 The low-power condition of a disk when the disk does not rotate.
 _Avoid_: disk removed, disk unavailable
+
+**System temperature sensor**:
+A board or chassis temperature reading that the Unraid server reports, separate from the CPU package temperature and disk temperatures.
+_Avoid_: CPU temperature, disk temperature, motherboard temperature when the location of the reading is unknown
 
 **Disk health**:
 The operational condition of an array disk from its status and error count. Disk health is separate from disk temperature.

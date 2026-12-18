@@ -27,7 +27,6 @@ Design principles
 from __future__ import annotations
 
 import logging
-import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Final
 
@@ -36,8 +35,14 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import ARRAY_STATE_STARTED, DOMAIN
 from .coordinator import UnraidStorageData, UnraidSystemData
-from .docker_entities import DockerEntityKind, is_docker_resource_id
-from .vm_entities import VmEntityKind, is_vm_resource_id
+from .docker_entities import DockerEntityKind
+from .monitoring import (
+    NETWORK_METRICS_RESOURCE_ID_RE,
+    is_docker_resource_id,
+    is_network_resource_id,
+    is_vm_resource_id,
+)
+from .vm_entities import VmEntityKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -51,6 +56,7 @@ if TYPE_CHECKING:
     )
     from .docker_entities import DockerEntityLifecycle
     from .entity_lifecycle import RegistryKey
+    from .monitoring import MonitoringOption
     from .vm_entities import VmEntityLifecycle
 
 _LOGGER = logging.getLogger(__name__)
@@ -110,20 +116,6 @@ _DYNAMIC_RESOURCE_ID_PREFIXES: Final[tuple[str, ...]] = (
     "ups_",  # all UPS sensor / binary_sensor entities
 )
 
-# Static resource ids that start with "network_" (and must not be cleaned up)
-_STATIC_NETWORK_RESOURCE_IDS: Final[frozenset[str]] = frozenset({"network_access"})
-
-# Network-metrics throughput sensors use resource_id = "network_{name}_{rx|tx}".
-_NETWORK_METRICS_RESOURCE_ID_RE: Final = re.compile(
-    r"^network_(?P<name>.+?)_(?:rx|tx)$"
-)
-
-# Network-interface state/speed/ip entities use "network_{name}_{link|speed|ip}".
-# This pattern distinguishes them from the static "network_access" sensor.
-_NETWORK_INTERFACE_RESOURCE_ID_RE: Final = re.compile(
-    r"^network_(?P<name>.+?)_(?:link|speed|ip)$"
-)
-
 
 def _is_dynamic_resource_id(resource_id: str) -> bool:
     """
@@ -147,25 +139,6 @@ def _is_dynamic_resource_id(resource_id: str) -> bool:
     return is_network_resource_id(resource_id)
 
 
-def is_network_resource_id(resource_id: str, platform: str | None = None) -> bool:
-    """
-    Recognize per-interface network resource IDs.
-
-    Matches ``network_<iface>_<rx|tx>`` (metrics) and
-    ``network_<iface>_<link|speed|ip>`` (interface details), but never the
-    static server-level network entities such as ``network_access``.
-    """
-    del platform  # Network resource IDs are the same on each platform.
-    return (
-        resource_id.startswith("network_")
-        and resource_id not in _STATIC_NETWORK_RESOURCE_IDS
-        and bool(
-            _NETWORK_METRICS_RESOURCE_ID_RE.match(resource_id)
-            or _NETWORK_INTERFACE_RESOURCE_ID_RE.match(resource_id)
-        )
-    )
-
-
 def _get_dynamic_resource_category(resource_id: str) -> str | None:
     """Return the resource category for dynamic entities, or None."""
     if is_docker_resource_id(resource_id):
@@ -175,7 +148,7 @@ def _get_dynamic_resource_category(resource_id: str) -> str | None:
     if resource_id.startswith(("ups_", "share_")):
         return "ups_devices" if resource_id.startswith("ups_") else "shares"
     if is_network_resource_id(resource_id):
-        if _NETWORK_METRICS_RESOURCE_ID_RE.match(resource_id):
+        if NETWORK_METRICS_RESOURCE_ID_RE.match(resource_id):
             return "network_metrics"
         return "network_interfaces"
     return None
@@ -640,23 +613,25 @@ def async_cleanup_stale_entities(
     _async_remove_orphaned_devices(hass, entry_id)
 
 
-def _async_cleanup_disabled_resource_entities(
+def async_cleanup_disabled_monitoring_entities(
     hass: HomeAssistant,
     entry: ConfigEntry,
     server_uuid: str | None,
+    option: MonitoringOption,
     *,
-    raw_uuid: str | None,
-    resource_label: str,
-    matches: Callable[[str, str | None], bool],
-    manual_filter_hint: str,
+    raw_uuid: str | None = None,
 ) -> int:
     """
-    Remove all per-resource entity records for a disabled monitoring category.
+    Remove the entity records of a monitoring option that is off.
 
-    Matches only records belonging to *entry*, ``DOMAIN``, and *server_uuid*
-    whose resource ID satisfies *matches* for the record's entity domain.
-    Never removes devices or raw legacy placeholder-prefix records.
+    The option's ``cleanup`` definition selects the records. Matches only
+    records belonging to *entry*, ``DOMAIN``, and *server_uuid* whose resource
+    ID satisfies the definition for the record's entity domain. Never removes
+    devices or raw legacy placeholder-prefix records.
     """
+    spec = option.cleanup
+    resource_label = spec.resource_label
+    matches = spec.matches
     ent_reg = er.async_get(hass)
     registered = er.async_entries_for_config_entry(ent_reg, entry.entry_id)
     server_prefix = f"{server_uuid}_"
@@ -699,92 +674,10 @@ def _async_cleanup_disabled_resource_entities(
             resource_label,
             "entity" if legacy_remaining == 1 else "entities",
             entry.entry_id,
-            manual_filter_hint,
+            spec.manual_filter_hint,
         )
 
     return removed
-
-
-def async_cleanup_disabled_docker_entities(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    server_uuid: str | None,
-    *,
-    raw_uuid: str | None = None,
-) -> int:
-    """Remove all per-container Docker entity records when Docker monitoring is off."""
-    return _async_cleanup_disabled_resource_entities(
-        hass,
-        entry,
-        server_uuid,
-        raw_uuid=raw_uuid,
-        resource_label="per-container Docker",
-        matches=is_docker_resource_id,
-        manual_filter_hint="container name",
-    )
-
-
-def async_cleanup_disabled_vm_entities(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    server_uuid: str | None,
-    *,
-    raw_uuid: str | None = None,
-) -> int:
-    """Remove all per-VM entity records when VM monitoring is off."""
-    return _async_cleanup_disabled_resource_entities(
-        hass,
-        entry,
-        server_uuid,
-        raw_uuid=raw_uuid,
-        resource_label="per-VM",
-        matches=is_vm_resource_id,
-        manual_filter_hint="VM name",
-    )
-
-
-def is_ups_resource_id(resource_id: str, platform: str | None = None) -> bool:
-    """Recognize resource IDs used by UPS entities (``ups_<id>_<kind>``)."""
-    del platform  # UPS resource IDs are the same on each platform.
-    return resource_id.startswith("ups_")
-
-
-def async_cleanup_disabled_ups_entities(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    server_uuid: str | None,
-    *,
-    raw_uuid: str | None = None,
-) -> int:
-    """Remove all UPS entity records when UPS monitoring is off."""
-    return _async_cleanup_disabled_resource_entities(
-        hass,
-        entry,
-        server_uuid,
-        raw_uuid=raw_uuid,
-        resource_label="UPS",
-        matches=is_ups_resource_id,
-        manual_filter_hint="UPS",
-    )
-
-
-def async_cleanup_disabled_network_entities(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    server_uuid: str | None,
-    *,
-    raw_uuid: str | None = None,
-) -> int:
-    """Remove all per-interface network entity records when monitoring is off."""
-    return _async_cleanup_disabled_resource_entities(
-        hass,
-        entry,
-        server_uuid,
-        raw_uuid=raw_uuid,
-        resource_label="network",
-        matches=is_network_resource_id,
-        manual_filter_hint="network interface name",
-    )
 
 
 def _async_remove_orphaned_devices(hass: HomeAssistant, entry_id: str) -> None:

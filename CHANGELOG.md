@@ -10,6 +10,20 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 ### Added
 
 - Add an **Enable network monitoring** option in the integration options flow ([#491](https://github.com/tinkerologie/ha-unraid/issues/491)). It is on by default. When it is off, the integration does not query per-interface network metrics or interface details. It does not create per-interface network sensors or link binary sensors, and it removes existing ones. Use it to lower the load on Unraid servers with many Docker network interfaces.
+- Add an **Enable system temperature monitoring** option in the integration options flow ([#498](https://github.com/tinkerologie/ha-unraid/issues/498)). It is on by default. When it is off, the integration requests system metrics without board and chassis temperatures. It removes the system temperature sensors and the average temperature sensor. CPU and disk temperatures remain. On API versions earlier than 4.37.6, the option has no effect.
+
+### Changed
+
+- The Docker, VM and Network dashboard cards now say that a monitoring option can be off when they find no resources ([#495](https://github.com/tinkerologie/ha-unraid/issues/495)). Filtered empty lists keep their current messages.
+- When **Enable virtual machine monitoring** is off, the integration no longer queries virtual machines on the Unraid server ([#497](https://github.com/tinkerologie/ha-unraid/issues/497)). Diagnostics then report 0 VMs.
+- Turning off **Enable Docker container monitoring** now stops all Docker requests to the Unraid server ([#496](https://github.com/tinkerologie/ha-unraid/issues/496)):
+  - The integration no longer queries containers or container update statuses, or subscribes to container statistics.
+  - It also removes the **Docker total CPU**, **Docker total memory %** and **Docker total memory used** sensors, and the **Container updates available** sensor.
+  - It also removes the **Check container updates** and **Update all containers** buttons. Turn the option on again to restore them.
+- Turning off **Enable container update sensors** now stops the container update-status request to the Unraid server ([#499](https://github.com/tinkerologie/ha-unraid/issues/499)):
+  - It removes the per-container update entities, the update-available binary sensors and the **Container updates available** sensor.
+  - It also removes the **Check container updates** and **Update all containers** buttons. Turn the option on again to restore them.
+  - Container switches, Docker totals and container statistics continue. With Docker monitoring off, the option has no further effect.
 
 ## [2026.12.4] - 2026-12-18
 

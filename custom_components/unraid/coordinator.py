@@ -57,14 +57,6 @@ from unraid_api.models import (
 
 from .array_operation import ArrayOperation
 from .const import (
-    CONF_ENABLE_DOCKER_MONITORING,
-    CONF_ENABLE_NETWORK_MONITORING,
-    CONF_ENABLE_UPS_MONITORING,
-    CONF_ENABLE_VM_MONITORING,
-    DEFAULT_ENABLE_DOCKER_MONITORING,
-    DEFAULT_ENABLE_NETWORK_MONITORING,
-    DEFAULT_ENABLE_UPS_MONITORING,
-    DEFAULT_ENABLE_VM_MONITORING,
     DOCKER_POLL_INTERVAL,
     DOCKER_UPDATE_STATUS_UNKNOWN,
     DOMAIN,
@@ -75,6 +67,14 @@ from .const import (
     UPS_BACKOFF_INTERVAL,
 )
 from .docker_entities import DockerEntityLifecycle, container_name
+from .monitoring import (
+    CONTAINER_UPDATES,
+    DOCKER_MONITORING,
+    NETWORK_MONITORING,
+    SYSTEM_TEMPERATURE_MONITORING,
+    UPS_MONITORING,
+    VM_MONITORING,
+)
 from .notification_events import NotificationEventDelivery
 from .vm_entities import VmEntityLifecycle
 
@@ -275,17 +275,26 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         # Static server info captured at setup; never re-queried on the hot path.
         self._server_info = server_info
         # Temperature collection is safe for sleeping disks only after the API
-        # switched to standby-aware SMART reads. Decide once from setup data.
+        # switched to standby-aware SMART reads (ADR 0005). Decide once from
+        # setup data. The system temperature monitoring option can also turn
+        # it off; the request without temperatures still has the CPU package
+        # temperature.
         try:
-            self._use_temperature_metrics = Version(
-                server_info.api_version or ""
-            ) >= Version(MIN_STANDBY_SAFE_TEMPERATURE_API_VERSION)
+            standby_safe = Version(server_info.api_version or "") >= Version(
+                MIN_STANDBY_SAFE_TEMPERATURE_API_VERSION
+            )
         except InvalidVersion:
-            self._use_temperature_metrics = False
+            standby_safe = False
+        temperature_option_on = SYSTEM_TEMPERATURE_MONITORING.is_enabled(
+            config_entry.options
+        )
+        self._use_temperature_metrics = standby_safe and temperature_option_on
         _LOGGER.debug(
-            "System metrics temperature collection %s for API version %s",
+            "System metrics temperature collection %s for API version %s "
+            "(system temperature monitoring option %s)",
             "enabled" if self._use_temperature_metrics else "disabled",
             server_info.api_version,
+            "on" if temperature_option_on else "off",
         )
         # Docker container list is polled at DOCKER_POLL_INTERVAL rather than on
         # every system poll. Between fetches the last result is reused so docker
@@ -297,32 +306,22 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         self._force_docker_refresh: bool = True
         self._docker_inventory_generation = 0
         self.docker_entities = DockerEntityLifecycle(
-            enabled=bool(
-                config_entry.options.get(
-                    CONF_ENABLE_DOCKER_MONITORING, DEFAULT_ENABLE_DOCKER_MONITORING
-                )
-            )
+            enabled=DOCKER_MONITORING.is_enabled(config_entry.options),
+            updates_enabled=CONTAINER_UPDATES.is_enabled(config_entry.options),
         )
         # Cached VM list to keep the last known-good value across failed
         # optional queries.
         self._cached_vms: list[VmDomain] = []
         self._vm_inventory_generation = 0
+        # When VM monitoring is off, the VM query never runs (#497).
         self.vm_entities = VmEntityLifecycle(
-            enabled=bool(
-                config_entry.options.get(
-                    CONF_ENABLE_VM_MONITORING, DEFAULT_ENABLE_VM_MONITORING
-                )
-            )
+            enabled=VM_MONITORING.is_enabled(config_entry.options)
         )
         # Cached UPS device list to keep the last known-good value across
         # failed optional queries.
         self._cached_ups_devices: list[UPSDevice] = []
         # When UPS monitoring is off, the UPS query never runs (#469).
-        self.ups_monitoring_enabled = bool(
-            config_entry.options.get(
-                CONF_ENABLE_UPS_MONITORING, DEFAULT_ENABLE_UPS_MONITORING
-            )
-        )
+        self.ups_monitoring_enabled = UPS_MONITORING.is_enabled(config_entry.options)
         # UPS query backoff state (see _query_ups_if_due).
         self._ups_seen = False
         self._ups_consecutive_failures = 0
@@ -330,10 +329,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         # When network monitoring is off, neither per-interface network query
         # runs (#491). On the server each one enumerates every interface,
         # which is expensive on hosts with many Docker veth/bridge interfaces.
-        self.network_monitoring_enabled = bool(
-            config_entry.options.get(
-                CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
-            )
+        self.network_monitoring_enabled = NETWORK_MONITORING.is_enabled(
+            config_entry.options
         )
         # Cached network metrics list to keep the last known-good value across
         # failed optional queries.
@@ -384,7 +381,14 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         spikes on the Unraid server (#237). The safe variant returns every
         field this integration consumes.
 
+        When Docker monitoring is off, no query runs and the result is [].
+
         """
+        if not self.docker_entities.enabled:
+            # A successful empty inventory (ADR 0004). Setup already removed
+            # the Docker entities (DOCKER_MONITORING, through
+            # async_cleanup_disabled_monitoring_entities).
+            return []
         try:
             return await self.api_client.typed_get_containers_safe()
         except UnraidAuthenticationError:
@@ -396,7 +400,14 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
     async def _query_optional_container_update_statuses(
         self,
     ) -> list[ContainerUpdateStatus] | None:
-        """Fetch WebGUI update statuses when the optional API field is available."""
+        """
+        Fetch WebGUI update statuses when the optional API field is available.
+
+        When Docker monitoring or container updates are off, no query runs
+        and the result is [] (a successful empty inventory, ADR 0004).
+        """
+        if not self.docker_entities.updates_enabled:
+            return []
         try:
             return await self.api_client.get_container_update_statuses()
         except UnraidAuthenticationError:
@@ -414,6 +425,11 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
             or None if the query failed.
 
         """
+        if not self.vm_entities.enabled:
+            # A successful empty inventory. Setup already removed the per-VM
+            # entities (VM_MONITORING, through
+            # async_cleanup_disabled_monitoring_entities).
+            return []
         try:
             return await self.api_client.typed_get_vms()
         except UnraidAuthenticationError:
@@ -492,7 +508,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         """
         if not self.ups_monitoring_enabled:
             # A successful empty inventory. Setup already removed the UPS
-            # entities (async_cleanup_disabled_ups_entities), so stale-entity
+            # entities (UPS_MONITORING, through
+            # async_cleanup_disabled_monitoring_entities), so stale-entity
             # cleanup has nothing to remove for UPS.
             return []
 
@@ -524,7 +541,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         """
         if not self.network_monitoring_enabled:
             # A successful empty inventory. Setup already removed the network
-            # entities (async_cleanup_disabled_network_entities).
+            # entities (NETWORK_MONITORING, through
+            # async_cleanup_disabled_monitoring_entities).
             return []
         try:
             return await self.api_client.get_network_metrics()

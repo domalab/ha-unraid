@@ -51,6 +51,14 @@ from .entity import (
     async_delegate_entity_id_changed,
     deduplicate_disks,
 )
+from .monitoring import (
+    CONTAINER_UPDATES_COUNT_RESOURCE_ID,
+    DOCKER_TOTAL_CPU_RESOURCE_ID,
+    DOCKER_TOTAL_MEMORY_BYTES_RESOURCE_ID,
+    DOCKER_TOTAL_MEMORY_PCT_RESOURCE_ID,
+    TEMPERATURE_AVERAGE_RESOURCE_ID,
+    system_temperature_resource_id,
+)
 from .vm_entities import VmEntityKind
 
 if TYPE_CHECKING:
@@ -505,7 +513,7 @@ class SystemTemperatureSensor(UnraidSensorEntity[UnraidSystemCoordinator]):
             coordinator=coordinator,
             server_uuid=server_uuid,
             server_name=server_name,
-            resource_id=f"temp_{sensor.id}",
+            resource_id=system_temperature_resource_id(sensor.id),
             name=f"Temperature {sensor_name}",
         )
 
@@ -575,7 +583,7 @@ class TemperatureAverageSensor(UnraidSensorEntity[UnraidSystemCoordinator]):
             coordinator=coordinator,
             server_uuid=server_uuid,
             server_name=server_name,
-            resource_id="temperature_average",
+            resource_id=TEMPERATURE_AVERAGE_RESOURCE_ID,
             name="Temperature Average",
         )
 
@@ -969,7 +977,7 @@ class ContainerUpdatesCountSensor(UnraidSensorEntity[UnraidSystemCoordinator]):
             coordinator=coordinator,
             server_uuid=server_uuid,
             server_name=server_name,
-            resource_id="container_updates_count",
+            resource_id=CONTAINER_UPDATES_COUNT_RESOURCE_ID,
             name="Container Updates Available",
         )
 
@@ -2728,7 +2736,7 @@ class DockerTotalCpuSensor(UnraidBaseEntity[UnraidSystemCoordinator], SensorEnti
             coordinator=coordinator,
             server_uuid=server_uuid,
             server_name=server_name,
-            resource_id="docker_total_cpu",
+            resource_id=DOCKER_TOTAL_CPU_RESOURCE_ID,
             name="Docker Total CPU",
         )
 
@@ -2790,7 +2798,7 @@ class DockerTotalMemoryPercentSensor(
             coordinator=coordinator,
             server_uuid=server_uuid,
             server_name=server_name,
-            resource_id="docker_total_memory_pct",
+            resource_id=DOCKER_TOTAL_MEMORY_PCT_RESOURCE_ID,
             name="Docker Total Memory %",
         )
 
@@ -2842,7 +2850,7 @@ class DockerTotalMemoryBytesSensor(
             coordinator=coordinator,
             server_uuid=server_uuid,
             server_name=server_name,
-            resource_id="docker_total_memory_bytes",
+            resource_id=DOCKER_TOTAL_MEMORY_BYTES_RESOURCE_ID,
             name="Docker Total Memory Used",
         )
 
@@ -3764,7 +3772,6 @@ async def async_setup_entry(
             NotificationArchivedTotalSensor(
                 system_coordinator, server_uuid, server_name
             ),
-            ContainerUpdatesCountSensor(system_coordinator, server_uuid, server_name),
         ]
     )
 
@@ -3804,21 +3811,27 @@ async def async_setup_entry(
         ]
     )
 
-    # Docker aggregate sensors (total CPU/memory across all containers)
-    ws_manager = runtime_data.websocket_manager
-    entities.extend(
-        [
-            DockerTotalCpuSensor(
-                system_coordinator, server_uuid, server_name, ws_manager
-            ),
-            DockerTotalMemoryPercentSensor(
-                system_coordinator, server_uuid, server_name, ws_manager
-            ),
-            DockerTotalMemoryBytesSensor(
-                system_coordinator, server_uuid, server_name, ws_manager
-            ),
-        ]
-    )
+    # Server-level Docker totals exist only while Docker monitoring is on.
+    if system_coordinator.docker_entities.enabled:
+        ws_manager = runtime_data.websocket_manager
+        entities.extend(
+            [
+                DockerTotalCpuSensor(
+                    system_coordinator, server_uuid, server_name, ws_manager
+                ),
+                DockerTotalMemoryPercentSensor(
+                    system_coordinator, server_uuid, server_name, ws_manager
+                ),
+                DockerTotalMemoryBytesSensor(
+                    system_coordinator, server_uuid, server_name, ws_manager
+                ),
+            ]
+        )
+    # The update count exists only while container updates are on as well.
+    if system_coordinator.docker_entities.updates_enabled:
+        entities.append(
+            ContainerUpdatesCountSensor(system_coordinator, server_uuid, server_name)
+        )
 
     _LOGGER.debug("Adding %d sensor entities", len(entities))
     async_add_entities(entities)
@@ -3862,7 +3875,7 @@ async def async_setup_entry(
             coordinator=system_coordinator,
             async_add_entities=async_add_entities,
             get_resources=lambda: (
-                ["temperature_average"]
+                [TEMPERATURE_AVERAGE_RESOURCE_ID]
                 if system_coordinator.data
                 and _get_valid_temperature_sensors(system_coordinator.data)
                 else []

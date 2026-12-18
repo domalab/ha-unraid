@@ -37,22 +37,11 @@ from unraid_api.exceptions import (
 from yarl import URL
 
 from .cleanup import (
-    async_cleanup_disabled_docker_entities,
-    async_cleanup_disabled_network_entities,
-    async_cleanup_disabled_ups_entities,
-    async_cleanup_disabled_vm_entities,
+    async_cleanup_disabled_monitoring_entities,
     async_cleanup_stale_entities,
 )
 from .const import (
-    CONF_ENABLE_DOCKER_MONITORING,
-    CONF_ENABLE_NETWORK_MONITORING,
-    CONF_ENABLE_UPS_MONITORING,
-    CONF_ENABLE_VM_MONITORING,
     CONF_IGNORE_SSL,
-    DEFAULT_ENABLE_DOCKER_MONITORING,
-    DEFAULT_ENABLE_NETWORK_MONITORING,
-    DEFAULT_ENABLE_UPS_MONITORING,
-    DEFAULT_ENABLE_VM_MONITORING,
     DEFAULT_PORT,
     DOMAIN,
     LEGACY_REPAIR_AUTH_FAILED,
@@ -66,6 +55,7 @@ from .coordinator import (
     UnraidSystemCoordinator,
 )
 from .frontend import async_register_frontend
+from .monitoring import DOCKER_MONITORING, MONITORING_OPTIONS, UPS_MONITORING
 from .websocket import UnraidWebSocketManager
 
 if TYPE_CHECKING:
@@ -521,44 +511,16 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
     server_info["uuid"] = _resolve_server_identity(info.uuid, entry.unique_id)
     _async_migrate_registry_identity(hass, entry, info.uuid, server_info["uuid"])
 
-    if not entry.options.get(
-        CONF_ENABLE_DOCKER_MONITORING, DEFAULT_ENABLE_DOCKER_MONITORING
-    ):
-        async_cleanup_disabled_docker_entities(
-            hass,
-            entry,
-            server_info["uuid"],
-            raw_uuid=info.uuid,
-        )
-    if not entry.options.get(CONF_ENABLE_VM_MONITORING, DEFAULT_ENABLE_VM_MONITORING):
-        async_cleanup_disabled_vm_entities(
-            hass,
-            entry,
-            server_info["uuid"],
-            raw_uuid=info.uuid,
-        )
-    ups_monitoring = bool(
-        entry.options.get(CONF_ENABLE_UPS_MONITORING, DEFAULT_ENABLE_UPS_MONITORING)
-    )
-    if not ups_monitoring:
-        async_cleanup_disabled_ups_entities(
-            hass,
-            entry,
-            server_info["uuid"],
-            raw_uuid=info.uuid,
-        )
-    network_monitoring = bool(
-        entry.options.get(
-            CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
-        )
-    )
-    if not network_monitoring:
-        async_cleanup_disabled_network_entities(
-            hass,
-            entry,
-            server_info["uuid"],
-            raw_uuid=info.uuid,
-        )
+    # Remove the records of each monitoring option that is off (ADR 0006).
+    for option in MONITORING_OPTIONS:
+        if not option.is_enabled(entry.options):
+            async_cleanup_disabled_monitoring_entities(
+                hass,
+                entry,
+                server_info["uuid"],
+                option,
+                raw_uuid=info.uuid,
+            )
 
     (
         system_coordinator,
@@ -586,7 +548,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
         system_coordinator=system_coordinator,
         storage_coordinator=storage_coordinator,
         server_name=server_name,
-        enable_ups_updates=ups_monitoring,
+        enable_ups_updates=UPS_MONITORING.is_enabled(entry.options),
+        enable_container_stats=DOCKER_MONITORING.is_enabled(entry.options),
         hass=hass,
         config_entry=entry,
     )

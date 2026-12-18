@@ -13,6 +13,7 @@ from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 from unraid_api.exceptions import UnraidConnectionError, UnraidTimeoutError
 from unraid_api.models import (
+    ArrayDisk,
     DockerContainer,
     InfoNetworkInterface,
     NetworkMetrics,
@@ -24,12 +25,14 @@ from unraid_api.models import (
 
 from custom_components.unraid.const import (
     CONF_ENABLE_NETWORK_MONITORING,
+    CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING,
     CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     DOMAIN,
 )
 from custom_components.unraid.docker_entities import DockerEntityLifecycle
-from custom_components.unraid.vm_entities import VmEntityLifecycle, is_vm_resource_id
+from custom_components.unraid.monitoring import is_vm_resource_id
+from custom_components.unraid.vm_entities import VmEntityLifecycle
 from tests.conftest import create_mock_unraid_client, make_server_info, make_system_data
 
 if TYPE_CHECKING:
@@ -364,7 +367,7 @@ async def test_disabled_vm_lifecycle_skips_registration_while_docker_discovers()
 async def test_vm_monitoring_option_full_transition(
     hass: HomeAssistant, mock_unraid_client: MagicMock
 ) -> None:
-    """Test disabling and re-enabling VM monitoring across all platforms."""
+    """Disabling VM monitoring stops the VM query and removes per-VM entities."""
     ubuntu = VmDomain(id="vm:1", name="ubuntu", state="RUNNING")
     win11 = VmDomain(id="vm:2", name="win11", state="SHUTOFF")
     debian = VmDomain(id="vm:3", name="debian", state="RUNNING")
@@ -423,10 +426,16 @@ async def test_vm_monitoring_option_full_transition(
             assert registry.async_get(eid) is not None
             assert hass.states.get(eid) is not None
 
-        # Adding a VM while disabled creates no entities
+        # With the option off, a refresh does not request VMs. The skipped
+        # request is a successful empty inventory.
+        mock_unraid_client.typed_get_vms.reset_mock()
         mock_unraid_client.typed_get_vms.return_value = [ubuntu, win11]
-        await entry.runtime_data.system_coordinator.async_refresh()
+        coordinator = entry.runtime_data.system_coordinator
+        await coordinator.async_refresh()
         await hass.async_block_till_done()
+        mock_unraid_client.typed_get_vms.assert_not_awaited()
+        assert coordinator.data.vms == []
+        assert coordinator.optional_query_status["vms"] is True
         assert vm_entries() == []
 
         # Save True via options flow -> reload restores current VM inventory
@@ -438,6 +447,7 @@ async def test_vm_monitoring_option_full_transition(
         assert opt_done2["type"] is FlowResultType.CREATE_ENTRY
         await hass.async_block_till_done()
 
+        mock_unraid_client.typed_get_vms.assert_awaited()
         for vname in ("ubuntu", "win11"):
             assert (
                 registry.async_get_entity_id(
@@ -590,5 +600,136 @@ async def test_network_monitoring_option_full_transition(
         await hass.async_block_till_done()
 
         assert network_suffixes() == expected
+
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_system_temperature_option_on_older_api_never_requests_temperatures(
+    hass: HomeAssistant, mock_unraid_client: MagicMock
+) -> None:
+    """Before API 4.37.6 metrics never include temperatures, whatever the option."""
+    mock_unraid_client.get_server_info.return_value = make_server_info(
+        api_version="4.37.5"
+    )
+    entry = _entry(hass, "test-uuid-123", "tower")
+    registry = er.async_get(hass)
+    full = mock_unraid_client.get_system_metrics
+    safe = mock_unraid_client.get_system_metrics_safe
+
+    with _patch_optional_startup():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        prefix = f"{entry.runtime_data.server_info['uuid']}_"
+
+        def system_temperature_suffixes() -> set[str]:
+            return {
+                suffix
+                for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+                if (suffix := item.unique_id.removeprefix(prefix)).startswith(
+                    ("temp_", "temperature_average")
+                )
+            }
+
+        for enabled in (True, False, True):
+            opt_init = await hass.config_entries.options.async_init(entry.entry_id)
+            opt_done = await hass.config_entries.options.async_configure(
+                opt_init["flow_id"],
+                {CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING: enabled},
+            )
+            assert opt_done["type"] is FlowResultType.CREATE_ENTRY
+            await hass.async_block_till_done()
+
+            full.reset_mock()
+            safe.reset_mock()
+            await entry.runtime_data.system_coordinator.async_refresh()
+            await hass.async_block_till_done()
+            safe.assert_awaited_once_with()
+            full.assert_not_awaited()
+            assert system_temperature_suffixes() == set()
+
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_system_temperature_monitoring_option_full_transition(
+    hass: HomeAssistant, mock_unraid_client: MagicMock
+) -> None:
+    """Disabling system temperatures drops their query block and entities only."""
+    mock_unraid_client.get_server_info.return_value = make_server_info(
+        api_version="4.37.6"
+    )
+    for method in (
+        mock_unraid_client.get_system_metrics,
+        mock_unraid_client.get_system_metrics_safe,
+    ):
+        method.return_value = method.return_value.model_copy(
+            update={"cpu_temperatures": [52.0]}
+        )
+    mock_unraid_client.get_array.return_value = (
+        mock_unraid_client.get_array.return_value.model_copy(
+            update={"disks": [ArrayDisk(id="disk:1", name="Disk 1", temp=34)]}
+        )
+    )
+
+    entry = _entry(hass, "test-uuid-123", "tower")
+    registry = er.async_get(hass)
+    full = mock_unraid_client.get_system_metrics
+    safe = mock_unraid_client.get_system_metrics_safe
+
+    with _patch_optional_startup():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        prefix = f"{entry.runtime_data.server_info['uuid']}_"
+
+        def temperature_suffixes() -> set[str]:
+            return {
+                item.unique_id.removeprefix(prefix)
+                for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+                if "temp" in item.unique_id.removeprefix(prefix)
+            }
+
+        kept = {"cpu_temp", "disk_disk:1_temp"}
+        system = {"temp_board", "temp_chipset", "temperature_average"}
+        assert temperature_suffixes() == kept | system
+        cpu_id = registry.async_get_entity_id("sensor", DOMAIN, f"{prefix}cpu_temp")
+        assert cpu_id is not None
+        assert hass.states.get(cpu_id).state == "52.0"
+
+        # Save False via the options flow -> reload removes the system
+        # temperature sensors and requests metrics without the temperature block.
+        opt_init = await hass.config_entries.options.async_init(entry.entry_id)
+        opt_done = await hass.config_entries.options.async_configure(
+            opt_init["flow_id"],
+            {CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING: False},
+        )
+        assert opt_done["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        assert temperature_suffixes() == kept
+        full.reset_mock()
+        safe.reset_mock()
+        await entry.runtime_data.system_coordinator.async_refresh()
+        await hass.async_block_till_done()
+        safe.assert_awaited_once_with()
+        full.assert_not_awaited()
+        assert temperature_suffixes() == kept
+        assert hass.states.get(cpu_id).state == "52.0"
+
+        # Save True via the options flow -> reload restores the entities.
+        opt_init2 = await hass.config_entries.options.async_init(entry.entry_id)
+        opt_done2 = await hass.config_entries.options.async_configure(
+            opt_init2["flow_id"],
+            {CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING: True},
+        )
+        assert opt_done2["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        assert temperature_suffixes() == kept | system
+        full.reset_mock()
+        safe.reset_mock()
+        await entry.runtime_data.system_coordinator.async_refresh()
+        await hass.async_block_till_done()
+        full.assert_awaited_once_with()
+        safe.assert_not_awaited()
 
         assert await hass.config_entries.async_unload(entry.entry_id)

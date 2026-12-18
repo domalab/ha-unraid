@@ -14,3 +14,4 @@ The [domain glossary](../../GLOSSARY.md) gives the terms for these records.
 | 0003 | [Preserve server and resource identities in the Home Assistant registries](0003-server-and-resource-identity.md) |
 | 0004 | [Require successful resource observations before removing entities](0004-optional-inventory-and-cleanup.md) |
 | 0005 | [Gate temperature polling on standby-safe API support](0005-standby-aware-temperature-polling.md) |
+| 0006 | [Stop the queries when a monitoring option is off](0006-monitoring-options-stop-queries.md) |

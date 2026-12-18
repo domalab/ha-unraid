@@ -68,6 +68,7 @@ class UnraidWebSocketManager:
         storage_coordinator: UnraidStorageCoordinator | None = None,
         *,
         enable_ups_updates: bool = True,
+        enable_container_stats: bool = True,
         hass: HomeAssistant | None = None,
         config_entry: ConfigEntry | None = None,
     ) -> None:
@@ -75,6 +76,8 @@ class UnraidWebSocketManager:
         self._api_client = api_client
         # False when UPS monitoring is off: no ups_updates subscription (#469).
         self._enable_ups_updates = enable_ups_updates
+        # False when Docker monitoring is off: no container_stats subscription.
+        self._enable_container_stats = enable_container_stats
         self._system_coordinator = system_coordinator
         self._storage_coordinator = storage_coordinator
         self._server_name = server_name
@@ -110,12 +113,16 @@ class UnraidWebSocketManager:
         self._running = True
         _LOGGER.info("Starting WebSocket subscriptions for %s", self._server_name)
 
-        self._tasks = [
-            self._create_background_task(
-                self._run_subscription("container_stats", self._handle_container_stats),
-                name=f"unraid_ws_container_stats_{self._server_name}",
-            ),
-        ]
+        self._tasks = []
+        if self._enable_container_stats:
+            self._tasks.append(
+                self._create_background_task(
+                    self._run_subscription(
+                        "container_stats", self._handle_container_stats
+                    ),
+                    name=f"unraid_ws_container_stats_{self._server_name}",
+                )
+            )
         if self._enable_ups_updates:
             self._tasks.append(
                 self._create_background_task(
