@@ -7,6 +7,8 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+## [2026.12.4] - 2026-12-18
+
 ### Added
 
 - Add `entity_picture` to `ContainerUpdateAvailableBinarySensor` for valid HTTP and HTTPS icon URLs. Update binary sensors now show Docker container icons ([#489](https://github.com/tinkerologie/ha-unraid/issues/489)).
