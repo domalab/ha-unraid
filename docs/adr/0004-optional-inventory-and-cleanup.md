@@ -25,7 +25,15 @@ For other resource types, cleanup counts each applicable cleanup pass.
 The delay keeps entity settings during temporary outages.
 The integration can show old data until a query succeeds.
 
-Option-driven cleanup when **Enable Docker container monitoring**, **Enable virtual machine monitoring**, **Enable UPS monitoring**, or **Enable network monitoring** is disabled is separate from inventory reconciliation and does not create absence evidence.
+Disabling any of these options causes option-driven cleanup:
+
+- **Enable Docker container monitoring**
+- **Enable virtual machine monitoring**
+- **Enable UPS monitoring**
+- **Enable network monitoring**
+- **Enable system temperature monitoring**
+
+Option-driven cleanup is separate from inventory reconciliation and does not create absence evidence.
 Exceptions apply to UPS devices and network resources. When **Enable UPS monitoring** is disabled, the integration does not send the UPS query, and the UPS inventory is a successful empty result.
 When **Enable network monitoring** is disabled, the integration sends neither per-interface network query, and both network inventories (metrics and interface details) are successful empty results.
 These results do not remove entities, because setup cleanup already removed all UPS or per-interface network entities for the server.
