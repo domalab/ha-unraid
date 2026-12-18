@@ -987,21 +987,22 @@ async def async_setup_entry(
         )
     )
 
-    # Server-wide Docker update actions, created unconditionally — gating on
-    # the initial container snapshot would leave them permanently missing
-    # when the integration starts while no containers exist. They require
-    # Unraid API 4.35+; pressing them on older servers raises a translated
-    # error.
-    entities.append(
-        CheckContainerUpdatesButton(
-            system_coordinator, server_uuid, server_name, server_info
+    # Server-wide Docker update actions, created whenever Docker monitoring
+    # is on — gating on the initial container snapshot would leave them
+    # permanently missing when the integration starts while no containers
+    # exist. They require Unraid API 4.35+; pressing them on older servers
+    # raises a translated error.
+    if system_coordinator.docker_entities.enabled:
+        entities.append(
+            CheckContainerUpdatesButton(
+                system_coordinator, server_uuid, server_name, server_info
+            )
         )
-    )
-    entities.append(
-        UpdateAllContainersButton(
-            system_coordinator, server_uuid, server_name, server_info
+        entities.append(
+            UpdateAllContainersButton(
+                system_coordinator, server_uuid, server_name, server_info
+            )
         )
-    )
 
     _LOGGER.debug("Adding %d button entities", len(entities))
     async_add_entities(entities)

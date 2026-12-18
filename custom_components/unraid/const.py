@@ -87,7 +87,7 @@ CONF_ENABLE_NETWORK_MONITORING: Final = "enable_network_monitoring"
 DEFAULT_PORT: Final = 80  # HTTP port for Unraid GraphQL API
 DEFAULT_UPS_CAPACITY_VA: Final = 0  # 0 = informational only
 DEFAULT_UPS_NOMINAL_POWER: Final = 0  # 0 = disabled, user must set for UPS Power sensor
-DEFAULT_ENABLE_DOCKER_MONITORING: Final = True  # create per-container Docker entities
+DEFAULT_ENABLE_DOCKER_MONITORING: Final = True  # query Docker, create Docker entities
 DEFAULT_ENABLE_CONTAINER_UPDATES: Final = True  # create container update entities
 DEFAULT_ENABLE_VM_MONITORING: Final = True  # create per-VM entities
 DEFAULT_ENABLE_UPS_MONITORING: Final = True  # query UPS devices, create UPS entities

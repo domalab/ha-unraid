@@ -27,7 +27,7 @@ from .const import (
     DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
 )
-from .docker_entities import is_docker_resource_id
+from .docker_entities import is_docker_monitoring_resource_id
 from .vm_entities import is_vm_resource_id
 
 if TYPE_CHECKING:
@@ -103,8 +103,8 @@ DOCKER_MONITORING: Final = MonitoringOption(
     key=CONF_ENABLE_DOCKER_MONITORING,
     default=DEFAULT_ENABLE_DOCKER_MONITORING,
     cleanup=DisabledEntityCleanup(
-        resource_label="per-container Docker",
-        matches=is_docker_resource_id,
+        resource_label="Docker",
+        matches=is_docker_monitoring_resource_id,
         manual_filter_hint="container name",
     ),
 )

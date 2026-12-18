@@ -1392,7 +1392,7 @@ class TestAsyncCleanupDisabledDockerEntities:
     async def test_removes_all_per_container_kinds_and_keeps_others(
         self, hass: HomeAssistant
     ) -> None:
-        """Remove all 12 Docker kinds and disabled/stale records; keep others."""
+        """Remove per-container, server-level and stale Docker records only."""
         from homeassistant.helpers import device_registry as dr
         from homeassistant.helpers import entity_registry as er
         from pytest_homeassistant.common import MockConfigEntry
@@ -1443,29 +1443,27 @@ class TestAsyncCleanupDisabledDockerEntities:
             device_id=server_device.id,
         )
 
+        # Server-level Docker entities are removed too (#496)
+        server_level_entries = [
+            ent_reg.async_get_or_create(
+                domain,
+                DOMAIN,
+                f"{_UUID}_{resource_id}",
+                config_entry=entry,
+                device_id=server_device.id,
+            )
+            for domain, resource_id in (
+                ("sensor", "docker_total_cpu"),
+                ("sensor", "docker_total_memory_pct"),
+                ("sensor", "docker_total_memory_bytes"),
+                ("sensor", "container_updates_count"),
+                ("button", "update_all_containers"),
+                ("button", "check_container_updates"),
+            )
+        ]
+
         # Retained entities on the same entry
         retained_entries = [
-            ent_reg.async_get_or_create(
-                "sensor",
-                DOMAIN,
-                f"{_UUID}_container_updates_count",
-                config_entry=entry,
-                device_id=server_device.id,
-            ),
-            ent_reg.async_get_or_create(
-                "sensor",
-                DOMAIN,
-                f"{_UUID}_docker_total_cpu",
-                config_entry=entry,
-                device_id=server_device.id,
-            ),
-            ent_reg.async_get_or_create(
-                "button",
-                DOMAIN,
-                f"{_UUID}_update_all_containers",
-                config_entry=entry,
-                device_id=server_device.id,
-            ),
             ent_reg.async_get_or_create(
                 "switch",
                 DOMAIN,
@@ -1503,11 +1501,16 @@ class TestAsyncCleanupDisabledDockerEntities:
         ]
 
         removed = async_cleanup_disabled_docker_entities(hass, entry, _UUID)
-        assert removed == len(per_container_entries) + 2
+        assert removed == len(per_container_entries) + 2 + len(server_level_entries)
         # Repeating cleanup on a clean registry is an idempotent no-op.
         assert async_cleanup_disabled_docker_entities(hass, entry, _UUID) == 0
 
-        for removed_entry in [*per_container_entries, disabled_entry, stale_entry]:
+        for removed_entry in [
+            *per_container_entries,
+            disabled_entry,
+            stale_entry,
+            *server_level_entries,
+        ]:
             assert ent_reg.async_get(removed_entry.entity_id) is None
 
         for retained in retained_entries:
