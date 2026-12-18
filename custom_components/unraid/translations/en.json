@@ -75,7 +75,7 @@
         },
         "data_description": {
           "enable_docker_monitoring": "When disabled, the integration stops all Docker requests to the Unraid server. It creates no Docker entities and removes existing ones. This also removes the Docker totals and the Docker update buttons.",
-          "enable_container_updates": "Applies only when Docker container monitoring is enabled. When enabled, creates an update entity for each Docker container to track available image updates.",
+          "enable_container_updates": "Applies only when Docker container monitoring is enabled. When disabled, the integration stops requesting container update statuses from the Unraid server. It removes the per-container update entities and update binary sensors. It also removes the update count sensor and the Docker update buttons. Container switches and Docker totals remain.",
           "enable_vm_monitoring": "When disabled, the integration does not query virtual machines. It creates no per-VM switches, buttons, or status sensors and removes existing per-VM entities.",
           "enable_ups_monitoring": "When disabled, the integration does not query UPS devices or subscribe to UPS updates, creates no UPS entities, and removes existing UPS entities. Use this when another integration, such as NUT, supplies the UPS data.",
           "enable_network_monitoring": "When disabled, the integration does not query per-interface network metrics or interface details. It creates no per-interface network sensors or link binary sensors and removes existing ones. Server-level network information remains. Turning this off can lower the load on the Unraid server, especially with many Docker network interfaces.",

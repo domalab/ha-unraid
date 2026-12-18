@@ -29,7 +29,10 @@ from .const import (
     DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
 )
-from .docker_entities import is_docker_monitoring_resource_id
+from .docker_entities import (
+    is_container_update_resource_id,
+    is_docker_monitoring_resource_id,
+)
 from .vm_entities import is_vm_resource_id
 
 if TYPE_CHECKING:
@@ -135,6 +138,11 @@ DOCKER_MONITORING: Final = MonitoringOption(
 CONTAINER_UPDATES: Final = MonitoringOption(
     key=CONF_ENABLE_CONTAINER_UPDATES,
     default=DEFAULT_ENABLE_CONTAINER_UPDATES,
+    cleanup=DisabledEntityCleanup(
+        resource_label="container update",
+        matches=is_container_update_resource_id,
+        manual_filter_hint="container name",
+    ),
 )
 
 VM_MONITORING: Final = MonitoringOption(

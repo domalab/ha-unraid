@@ -46,6 +46,13 @@ SERVER_DOCKER_RESOURCE_IDS = (
     ("button", "check_container_updates"),
 )
 
+# Server-level entities that exist only while container updates are on.
+SERVER_CONTAINER_UPDATE_RESOURCE_IDS = (
+    ("sensor", "container_updates_count"),
+    ("button", "update_all_containers"),
+    ("button", "check_container_updates"),
+)
+
 
 async def test_docker_entities_use_fresh_observations_and_reappear(
     hass, mock_unraid_client
@@ -425,9 +432,15 @@ async def test_docker_monitoring_option_full_transition(
         assert mock_unraid_client.subscribe_container_stats.call_count == 1
 
         # Save False via options flow -> reload removes the per-container and
-        # server-level Docker entities and stops every Docker request.
+        # server-level Docker entities and stops every Docker request. Container
+        # updates stay on but have no effect while Docker monitoring is off.
         await _save_options(
-            hass, entry.entry_id, {CONF_ENABLE_DOCKER_MONITORING: False}
+            hass,
+            entry.entry_id,
+            {
+                CONF_ENABLE_DOCKER_MONITORING: False,
+                CONF_ENABLE_CONTAINER_UPDATES: True,
+            },
         )
 
         assert container_entries() == []
@@ -512,19 +525,19 @@ async def test_docker_monitoring_option_full_transition(
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
-async def test_docker_monitoring_enabled_with_container_updates_disabled(
+async def test_container_updates_option_full_transition(
     hass, mock_unraid_client
 ) -> None:
-    """With Docker monitoring on and updates off, only update entities are skipped."""
-    mock_unraid_client.typed_get_containers_safe.return_value = [
-        DockerContainer(
-            id="ct:1",
-            name="/web",
-            state="RUNNING",
-            image="nginx:1.25",
-            isUpdateAvailable=True,
-        )
-    ]
+    """Container updates off stops the update-status request and update entities."""
+    web = DockerContainer(
+        id="ct:1",
+        name="/web",
+        state="RUNNING",
+        image="nginx:1.25",
+        isUpdateAvailable=True,
+    )
+    mock_unraid_client.typed_get_containers_safe.return_value = [web]
+    _idle_subscriptions(mock_unraid_client)
     entry = MockConfigEntry(
         domain=DOMAIN,
         title="tower",
@@ -535,59 +548,94 @@ async def test_docker_monitoring_enabled_with_container_updates_disabled(
             CONF_PORT: 443,
             CONF_SSL: True,
         },
-        options={
-            CONF_ENABLE_DOCKER_MONITORING: True,
-            CONF_ENABLE_CONTAINER_UPDATES: False,
-        },
+        options={},
     )
     entry.add_to_hass(hass)
 
     with (
         patch("custom_components.unraid.async_register_frontend"),
-        patch("custom_components.unraid.websocket.UnraidWebSocketManager.async_start"),
-        patch("custom_components.unraid.websocket.UnraidWebSocketManager.async_stop"),
+        patch("custom_components.unraid.coordinator.DOCKER_POLL_INTERVAL", 0),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
         registry = er.async_get(hass)
         prefix = f"{entry.runtime_data.server_info['uuid']}_"
 
-        assert (
+        def update_ids() -> set[str | None]:
+            return {
+                registry.async_get_entity_id(
+                    "update",
+                    DOMAIN,
+                    f"{prefix}{DockerEntityKind.UPDATE.resource_id('web')}",
+                ),
+                registry.async_get_entity_id(
+                    "binary_sensor",
+                    DOMAIN,
+                    f"{prefix}{DockerEntityKind.LEGACY_UPDATE.resource_id('web')}",
+                ),
+                *(
+                    registry.async_get_entity_id(
+                        domain, DOMAIN, f"{prefix}{resource_id}"
+                    )
+                    for domain, resource_id in SERVER_CONTAINER_UPDATE_RESOURCE_IDS
+                ),
+            }
+
+        kept_ids = (
             registry.async_get_entity_id(
                 "switch",
                 DOMAIN,
                 f"{prefix}{DockerEntityKind.SWITCH.resource_id('web')}",
-            )
-            is not None
+            ),
+            *(
+                registry.async_get_entity_id("sensor", DOMAIN, f"{prefix}{rid}")
+                for rid in (
+                    "docker_total_cpu",
+                    "docker_total_memory_pct",
+                    "docker_total_memory_bytes",
+                )
+            ),
         )
-        assert (
-            registry.async_get_entity_id(
-                "sensor", DOMAIN, f"{prefix}{DockerEntityKind.CPU.resource_id('web')}"
-            )
-            is not None
+        assert None not in update_ids()
+        _assert_entities_active(hass, registry, kept_ids)
+
+        # Updates off: the update-status request stops, update entities go.
+        await _save_options(
+            hass,
+            entry.entry_id,
+            {
+                CONF_ENABLE_DOCKER_MONITORING: True,
+                CONF_ENABLE_CONTAINER_UPDATES: False,
+            },
         )
-        assert (
-            registry.async_get_entity_id(
-                "binary_sensor",
-                DOMAIN,
-                f"{prefix}{DockerEntityKind.LEGACY_UPDATE.resource_id('web')}",
-            )
-            is not None
+        assert update_ids() == {None}
+        _assert_entities_active(hass, registry, kept_ids)
+        # The container statistics subscription continues.
+        assert mock_unraid_client.subscribe_container_stats.call_count == 2
+
+        mock_unraid_client.typed_get_containers_safe.reset_mock()
+        mock_unraid_client.get_container_update_statuses.reset_mock()
+        await _trigger_docker_refresh(hass, entry, 1)
+        coordinator = entry.runtime_data.system_coordinator
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        mock_unraid_client.typed_get_containers_safe.assert_awaited()
+        mock_unraid_client.get_container_update_statuses.assert_not_awaited()
+        # A successful empty inventory, not a failure (ADR 0004).
+        assert coordinator.optional_query_status["container_update_statuses"] is True
+        assert [c.name for c in coordinator.data.containers] == ["/web"]
+        assert update_ids() == {None}
+
+        # Updates on again: the request and the entities return.
+        await _save_options(
+            hass,
+            entry.entry_id,
+            {
+                CONF_ENABLE_DOCKER_MONITORING: True,
+                CONF_ENABLE_CONTAINER_UPDATES: True,
+            },
         )
-        assert (
-            registry.async_get_entity_id(
-                "button",
-                DOMAIN,
-                f"{prefix}{DockerEntityKind.RESTART.resource_id('web')}",
-            )
-            is not None
-        )
-        assert (
-            registry.async_get_entity_id(
-                "update",
-                DOMAIN,
-                f"{prefix}{DockerEntityKind.UPDATE.resource_id('web')}",
-            )
-            is None
-        )
+        assert None not in update_ids()
+        _assert_entities_active(hass, registry, kept_ids)
+        mock_unraid_client.get_container_update_statuses.assert_awaited()
         assert await hass.config_entries.async_unload(entry.entry_id)

@@ -3803,15 +3803,11 @@ async def async_setup_entry(
         ]
     )
 
-    # Server-level Docker sensors (update count and totals across all
-    # containers) exist only while Docker monitoring is on.
+    # Server-level Docker totals exist only while Docker monitoring is on.
     if system_coordinator.docker_entities.enabled:
         ws_manager = runtime_data.websocket_manager
         entities.extend(
             [
-                ContainerUpdatesCountSensor(
-                    system_coordinator, server_uuid, server_name
-                ),
                 DockerTotalCpuSensor(
                     system_coordinator, server_uuid, server_name, ws_manager
                 ),
@@ -3822,6 +3818,11 @@ async def async_setup_entry(
                     system_coordinator, server_uuid, server_name, ws_manager
                 ),
             ]
+        )
+    # The update count exists only while container updates are on as well.
+    if system_coordinator.docker_entities.updates_enabled:
+        entities.append(
+            ContainerUpdatesCountSensor(system_coordinator, server_uuid, server_name)
         )
 
     _LOGGER.debug("Adding %d sensor entities", len(entities))

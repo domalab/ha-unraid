@@ -68,6 +68,7 @@ from .const import (
 )
 from .docker_entities import DockerEntityLifecycle, container_name
 from .monitoring import (
+    CONTAINER_UPDATES,
     DOCKER_MONITORING,
     NETWORK_MONITORING,
     SYSTEM_TEMPERATURE_MONITORING,
@@ -305,7 +306,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         self._force_docker_refresh: bool = True
         self._docker_inventory_generation = 0
         self.docker_entities = DockerEntityLifecycle(
-            enabled=DOCKER_MONITORING.is_enabled(config_entry.options)
+            enabled=DOCKER_MONITORING.is_enabled(config_entry.options),
+            updates_enabled=CONTAINER_UPDATES.is_enabled(config_entry.options),
         )
         # Cached VM list to keep the last known-good value across failed
         # optional queries.
@@ -399,9 +401,10 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         """
         Fetch WebGUI update statuses when the optional API field is available.
 
-        When Docker monitoring is off, no query runs and the result is [].
+        When Docker monitoring or container updates are off, no query runs
+        and the result is [] (a successful empty inventory, ADR 0004).
         """
-        if not self.docker_entities.enabled:
+        if not self.docker_entities.updates_enabled:
             return []
         try:
             return await self.api_client.get_container_update_statuses()
