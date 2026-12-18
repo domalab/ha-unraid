@@ -57,14 +57,6 @@ from unraid_api.models import (
 
 from .array_operation import ArrayOperation
 from .const import (
-    CONF_ENABLE_DOCKER_MONITORING,
-    CONF_ENABLE_NETWORK_MONITORING,
-    CONF_ENABLE_UPS_MONITORING,
-    CONF_ENABLE_VM_MONITORING,
-    DEFAULT_ENABLE_DOCKER_MONITORING,
-    DEFAULT_ENABLE_NETWORK_MONITORING,
-    DEFAULT_ENABLE_UPS_MONITORING,
-    DEFAULT_ENABLE_VM_MONITORING,
     DOCKER_POLL_INTERVAL,
     DOCKER_UPDATE_STATUS_UNKNOWN,
     DOMAIN,
@@ -75,6 +67,12 @@ from .const import (
     UPS_BACKOFF_INTERVAL,
 )
 from .docker_entities import DockerEntityLifecycle, container_name
+from .monitoring import (
+    DOCKER_MONITORING,
+    NETWORK_MONITORING,
+    UPS_MONITORING,
+    VM_MONITORING,
+)
 from .notification_events import NotificationEventDelivery
 from .vm_entities import VmEntityLifecycle
 
@@ -297,32 +295,20 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         self._force_docker_refresh: bool = True
         self._docker_inventory_generation = 0
         self.docker_entities = DockerEntityLifecycle(
-            enabled=bool(
-                config_entry.options.get(
-                    CONF_ENABLE_DOCKER_MONITORING, DEFAULT_ENABLE_DOCKER_MONITORING
-                )
-            )
+            enabled=DOCKER_MONITORING.is_enabled(config_entry.options)
         )
         # Cached VM list to keep the last known-good value across failed
         # optional queries.
         self._cached_vms: list[VmDomain] = []
         self._vm_inventory_generation = 0
         self.vm_entities = VmEntityLifecycle(
-            enabled=bool(
-                config_entry.options.get(
-                    CONF_ENABLE_VM_MONITORING, DEFAULT_ENABLE_VM_MONITORING
-                )
-            )
+            enabled=VM_MONITORING.is_enabled(config_entry.options)
         )
         # Cached UPS device list to keep the last known-good value across
         # failed optional queries.
         self._cached_ups_devices: list[UPSDevice] = []
         # When UPS monitoring is off, the UPS query never runs (#469).
-        self.ups_monitoring_enabled = bool(
-            config_entry.options.get(
-                CONF_ENABLE_UPS_MONITORING, DEFAULT_ENABLE_UPS_MONITORING
-            )
-        )
+        self.ups_monitoring_enabled = UPS_MONITORING.is_enabled(config_entry.options)
         # UPS query backoff state (see _query_ups_if_due).
         self._ups_seen = False
         self._ups_consecutive_failures = 0
@@ -330,10 +316,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         # When network monitoring is off, neither per-interface network query
         # runs (#491). On the server each one enumerates every interface,
         # which is expensive on hosts with many Docker veth/bridge interfaces.
-        self.network_monitoring_enabled = bool(
-            config_entry.options.get(
-                CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
-            )
+        self.network_monitoring_enabled = NETWORK_MONITORING.is_enabled(
+            config_entry.options
         )
         # Cached network metrics list to keep the last known-good value across
         # failed optional queries.

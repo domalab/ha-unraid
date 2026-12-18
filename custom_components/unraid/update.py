@@ -14,8 +14,6 @@ from unraid_api.exceptions import UnraidAPIError
 from unraid_api.models import DockerContainer
 
 from .const import (
-    CONF_ENABLE_CONTAINER_UPDATES,
-    DEFAULT_ENABLE_CONTAINER_UPDATES,
     DOCKER_UPDATE_NO_UPDATE,
     DOCKER_UPDATE_NOTE_LINKS,
     DOCKER_UPDATE_NOTES,
@@ -33,6 +31,7 @@ from .docker_entities import DockerEntityKind, validated_http_url
 from .entity import (
     UnraidBaseEntity,
 )
+from .monitoring import CONTAINER_UPDATES
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
@@ -333,9 +332,7 @@ async def async_setup_entry(
 
     # Allow users to opt out of per-container update entities. The options flow
     # reloads the entry on change, so toggling this re-runs platform setup.
-    if not entry.options.get(
-        CONF_ENABLE_CONTAINER_UPDATES, DEFAULT_ENABLE_CONTAINER_UPDATES
-    ):
+    if not CONTAINER_UPDATES.is_enabled(entry.options):
         _LOGGER.debug("Container update sensors disabled via options")
         async_add_entities([])
         return
