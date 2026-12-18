@@ -58,9 +58,11 @@ from unraid_api.models import (
 from .array_operation import ArrayOperation
 from .const import (
     CONF_ENABLE_DOCKER_MONITORING,
+    CONF_ENABLE_NETWORK_MONITORING,
     CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     DEFAULT_ENABLE_DOCKER_MONITORING,
+    DEFAULT_ENABLE_NETWORK_MONITORING,
     DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
     DOCKER_POLL_INTERVAL,
@@ -325,6 +327,14 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         self._ups_seen = False
         self._ups_consecutive_failures = 0
         self._last_ups_query: float | None = None
+        # When network monitoring is off, neither per-interface network query
+        # runs (#491). On the server each one enumerates every interface,
+        # which is expensive on hosts with many Docker veth/bridge interfaces.
+        self.network_monitoring_enabled = bool(
+            config_entry.options.get(
+                CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
+            )
+        )
         # Cached network metrics list to keep the last known-good value across
         # failed optional queries.
         self._cached_network_metrics: list[NetworkMetrics] = []
@@ -509,7 +519,13 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         UnraidAPIError from the library's capability check, which is cheap
         after the first call because capabilities are cached.
 
+        When network monitoring is off, no query runs and the result is [].
+
         """
+        if not self.network_monitoring_enabled:
+            # A successful empty inventory. Setup already removed the network
+            # entities (async_cleanup_disabled_network_entities).
+            return []
         try:
             return await self.api_client.get_network_metrics()
         except UnraidAuthenticationError:
@@ -526,8 +542,11 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
 
         Returns:
             list[InfoNetworkInterface] on success, or None if the query failed.
+            [] when network monitoring is off; no query runs then.
 
         """
+        if not self.network_monitoring_enabled:
+            return []
         try:
             return await self.api_client.typed_get_network_interfaces()
         except UnraidAuthenticationError:

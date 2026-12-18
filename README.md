@@ -144,10 +144,11 @@ You can change integration options at any time after setup. Saving changes reloa
    - **Enable container update sensors**: Enabled by default. Applies only when Docker container monitoring is enabled.
    - **Enable virtual machine monitoring**: Enabled by default. When disabled, Home Assistant does not create per-VM switches, buttons, or status sensors. It also removes existing per-VM entities for that server.
    - **Enable UPS monitoring**: Enabled by default. When disabled, the integration does not query UPS devices or subscribe to UPS updates. Home Assistant does not create UPS entities, and it removes existing UPS entities for that server. Use this when another integration, such as NUT, supplies the UPS data.
+   - **Enable network monitoring**: Enabled by default. When disabled, the integration does not query per-interface network metrics or interface details. Home Assistant does not create per-interface network sensors or link binary sensors, and it removes existing ones for that server. These sensors show receive and transmit rates, link speed, and IP address. Server-level network information, such as access URLs, remains. Disabling this option can lower load on the Unraid server, especially on servers with many Docker network interfaces. The Network Interfaces card then shows no interfaces.
    - **UPS capacity (VA)**: Optional. Your UPS VA rating for reference. Shown when UPS monitoring is enabled and the server reports a UPS.
    - **UPS nominal power (W)**: Required for the UPS Power sensor in the Energy Dashboard. Shown when UPS monitoring is enabled and the server reports a UPS.
 
-> **Important**: Disabling Docker, VM, or UPS monitoring removes only Home Assistant entity records. It does not touch containers, VMs, or UPS settings on your Unraid server.
+> **Important**: Disabling Docker, VM, UPS, or network monitoring removes only Home Assistant entity records. It does not touch containers, VMs, UPS settings, or network settings on your Unraid server.
 >
 > Removing records discards entity customisations and can break dashboards or automations. When you enable an option again, Home Assistant recreates entities with default settings.
 >
@@ -267,7 +268,7 @@ The integration only creates entities for available services:
 - **No VMs defined** → No VM switches created
 - **No shares** → No share sensors created
 
-Entities are automatically created when services become available. Per-container Docker discovery pauses while **Enable Docker container monitoring** is off. Per-VM discovery pauses while **Enable virtual machine monitoring** is off. UPS queries stop while **Enable UPS monitoring** is off.
+Entities are automatically created when services become available. Per-container Docker discovery pauses while **Enable Docker container monitoring** is off. Per-VM discovery pauses while **Enable virtual machine monitoring** is off. UPS queries stop while **Enable UPS monitoring** is off. Per-interface network queries stop while **Enable network monitoring** is off.
 
 ## Custom Dashboard Cards
 

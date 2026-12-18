@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -32,6 +33,7 @@ from unraid_api.models import (
 )
 
 from custom_components.unraid.const import (
+    CONF_ENABLE_NETWORK_MONITORING,
     CONF_ENABLE_UPS_MONITORING,
     DOCKER_POLL_INTERVAL,
     SYSTEM_POLL_INTERVAL,
@@ -685,6 +687,89 @@ async def test_system_coordinator_skips_ups_query_when_monitoring_disabled(
     mock_api_client.typed_get_ups_devices.assert_not_called()
     assert data.ups_devices == []
     assert coordinator.ups_monitoring_enabled is False
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_skips_network_queries_when_monitoring_disabled(
+    hass, mock_api_client, mock_config_entry, monkeypatch
+):
+    """With network monitoring off, no network query runs on any path (#491)."""
+    fake_time = {"now": 1000.0}
+    monkeypatch.setattr(
+        "custom_components.unraid.coordinator.time.monotonic",
+        lambda: fake_time["now"],
+    )
+    mock_config_entry.options = {CONF_ENABLE_NETWORK_MONITORING: False}
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+
+    # First poll takes the Docker-refresh path, the second (within the Docker
+    # interval) the plain system path.
+    await coordinator._async_update_data()
+    fake_time["now"] += SYSTEM_POLL_INTERVAL
+    data = await coordinator._async_update_data()
+    assert mock_api_client.typed_get_containers_safe.call_count == 1
+
+    mock_api_client.get_network_metrics.assert_not_awaited()
+    mock_api_client.typed_get_network_interfaces.assert_not_awaited()
+    assert coordinator.network_monitoring_enabled is False
+    assert data.network_metrics == []
+    assert data.network_interfaces == []
+    # A skipped query is a successful empty inventory, not a failure.
+    assert coordinator.optional_query_status["network_metrics"] is True
+    assert coordinator.optional_query_status["network_interfaces"] is True
+    # Other optional queries still run.
+    mock_api_client.typed_get_vms.assert_awaited()
+    mock_api_client.typed_get_ups_devices.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_skips_network_and_ups_when_both_disabled(
+    hass, mock_api_client, mock_config_entry, caplog
+):
+    """UPS and network toggles are independent; both off skips both (#491)."""
+    mock_config_entry.options = {
+        CONF_ENABLE_NETWORK_MONITORING: False,
+        CONF_ENABLE_UPS_MONITORING: False,
+    }
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+
+    with caplog.at_level(logging.DEBUG, logger="custom_components.unraid"):
+        data = await coordinator._async_update_data()
+
+    mock_api_client.get_network_metrics.assert_not_awaited()
+    mock_api_client.typed_get_network_interfaces.assert_not_awaited()
+    mock_api_client.typed_get_ups_devices.assert_not_awaited()
+    assert data.network_metrics == []
+    assert data.network_interfaces == []
+    assert data.ups_devices == []
+    # Docker, VM and system metrics still update.
+    mock_api_client.typed_get_containers_safe.assert_awaited()
+    mock_api_client.typed_get_vms.assert_awaited()
+    mock_api_client.get_system_metrics_safe.assert_awaited()
+    assert all(coordinator.optional_query_status.values())
+    # Disabled monitoring is not a failure, so nothing about the network is logged.
+    assert not [r for r in caplog.records if "etwork" in r.getMessage()]
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_queries_network_when_monitoring_enabled(
+    hass, mock_api_client, mock_config_entry
+):
+    """Network monitoring defaults to on and queries both network inventories."""
+    mock_config_entry.options = {}
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+
+    await coordinator._async_update_data()
+
+    assert coordinator.network_monitoring_enabled is True
+    mock_api_client.get_network_metrics.assert_awaited_once()
+    mock_api_client.typed_get_network_interfaces.assert_awaited_once()
 
 
 @pytest.mark.asyncio

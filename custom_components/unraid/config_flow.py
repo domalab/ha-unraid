@@ -29,6 +29,7 @@ from unraid_api.exceptions import (
 from .const import (
     CONF_ENABLE_CONTAINER_UPDATES,
     CONF_ENABLE_DOCKER_MONITORING,
+    CONF_ENABLE_NETWORK_MONITORING,
     CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     CONF_IGNORE_SSL,
@@ -36,6 +37,7 @@ from .const import (
     CONF_UPS_NOMINAL_POWER,
     DEFAULT_ENABLE_CONTAINER_UPDATES,
     DEFAULT_ENABLE_DOCKER_MONITORING,
+    DEFAULT_ENABLE_NETWORK_MONITORING,
     DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
     DEFAULT_PORT,
@@ -158,6 +160,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         ),
                         CONF_ENABLE_VM_MONITORING: DEFAULT_ENABLE_VM_MONITORING,
                         CONF_ENABLE_UPS_MONITORING: DEFAULT_ENABLE_UPS_MONITORING,
+                        CONF_ENABLE_NETWORK_MONITORING: (
+                            DEFAULT_ENABLE_NETWORK_MONITORING
+                        ),
                         CONF_UPS_CAPACITY_VA: DEFAULT_UPS_CAPACITY_VA,
                         CONF_UPS_NOMINAL_POWER: DEFAULT_UPS_NOMINAL_POWER,
                     },
@@ -573,6 +578,14 @@ class UnraidOptionsFlowHandler(OptionsFlowWithReload):
         )
         schema_dict[
             vol.Optional(CONF_ENABLE_UPS_MONITORING, default=ups_monitoring)
+        ] = bool
+        network_monitoring = bool(
+            options.get(
+                CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
+            )
+        )
+        schema_dict[
+            vol.Optional(CONF_ENABLE_NETWORK_MONITORING, default=network_monitoring)
         ] = bool
 
         # UPS options only shown if UPS monitoring is on and a UPS is detected
