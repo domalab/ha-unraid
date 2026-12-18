@@ -339,6 +339,36 @@ def test_disk_health_extra_state_attributes_minimal(mock_storage_coordinator):
     assert "smart_status" not in attrs
     assert "standby" not in attrs
     assert "spinning" not in attrs
+    assert "rotational" not in attrs
+    assert "transport" not in attrs
+
+
+def test_disk_health_extra_state_attributes_drive_type(mock_storage_coordinator):
+    """Test rotational and transport are exposed on DiskHealthBinarySensor."""
+    ssd = ArrayDisk(
+        id="cache:1",
+        name="ssd",
+        type="CACHE",
+        status="DISK_OK",
+        device="nvme0n1",
+        temp=50,
+        isSpinning=True,
+        rotational=False,
+        transport="nvme",
+    )
+    mock_storage_coordinator.data = make_storage_data(
+        array_state="STARTED",
+        caches=[ssd],
+    )
+    sensor = DiskHealthBinarySensor(
+        coordinator=mock_storage_coordinator,
+        server_uuid="test-uuid",
+        server_name="tower",
+        disk=ssd,
+    )
+    attrs = sensor.extra_state_attributes
+    assert attrs["rotational"] is False
+    assert attrs["transport"] == "nvme"
 
 
 def test_disk_health_extra_state_attributes_no_data(

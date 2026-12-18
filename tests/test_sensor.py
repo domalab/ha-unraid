@@ -7325,6 +7325,33 @@ def test_disk_temperature_sensor_threshold_attributes() -> None:
     assert attrs["critical_temp"] == 60
 
 
+def test_disk_temperature_sensor_drive_type_attributes() -> None:
+    """Rotational and transport are exposed on DiskTemperatureSensor when present."""
+    ssd = ArrayDisk(
+        id="cache1",
+        name="ssd",
+        temp=50,
+        isSpinning=True,
+        rotational=False,
+        transport="nvme",
+    )
+    coordinator = MagicMock(spec=UnraidStorageCoordinator)
+    coordinator.last_update_success = True
+    coordinator.data = make_storage_data(caches=[ssd])
+    sensor = DiskTemperatureSensor(coordinator, "test-uuid", "tower", ssd)
+
+    attrs = sensor.extra_state_attributes
+    assert attrs["rotational"] is False
+    assert attrs["transport"] == "nvme"
+
+    minimal = ArrayDisk(id="disk2", name="disk2", temp=35, isSpinning=True)
+    coordinator.data = make_storage_data(disks=[minimal])
+    minimal_sensor = DiskTemperatureSensor(coordinator, "test-uuid", "tower", minimal)
+    minimal_attrs = minimal_sensor.extra_state_attributes
+    assert "rotational" not in minimal_attrs
+    assert "transport" not in minimal_attrs
+
+
 def test_disk_usage_percent_fallback_from_fs_free() -> None:
     """Usage falls back to (fsSize - fsFree) / fsSize when fsUsed is zero."""
     disk = ArrayDisk(

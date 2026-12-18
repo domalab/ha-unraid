@@ -1558,6 +1558,10 @@ class DiskTemperatureSensor(UnraidSensorEntity[UnraidStorageCoordinator]):
             attrs["warning_temp"] = disk.warning
         if disk.critical is not None:
             attrs["critical_temp"] = disk.critical
+        if disk.rotational is not None:
+            attrs["rotational"] = disk.rotational
+        if disk.transport is not None:
+            attrs["transport"] = disk.transport
         return attrs
 
 

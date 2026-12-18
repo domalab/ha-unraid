@@ -7,6 +7,14 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Fixed
+
+- Separate disk health from disk temperature on the Storage & Disks dashboard card ([#485](https://github.com/tinkerologie/ha-unraid/issues/485)):
+  - Use Unraid default temperature thresholds by disk type. HDDs warn above 45 °C and reach critical above 55 °C. SSDs and NVMe disks warn above 60 °C and reach critical above 70 °C.
+  - Keep healthy SSDs at normal temperatures free of Warning badges and critical temperature colors.
+  - Convert Fahrenheit disk temperature readings to Celsius before threshold comparison. Keep the sensor unit for display.
+- Expose `rotational` and `transport` attributes on `DiskTemperatureSensor` and `DiskHealthBinarySensor` when available ([#485](https://github.com/tinkerologie/ha-unraid/issues/485)).
+
 ## [2026.12.2] - 2026-12-16
 
 ### Changed
