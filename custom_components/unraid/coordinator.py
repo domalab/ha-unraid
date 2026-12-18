@@ -70,6 +70,7 @@ from .docker_entities import DockerEntityLifecycle, container_name
 from .monitoring import (
     DOCKER_MONITORING,
     NETWORK_MONITORING,
+    SYSTEM_TEMPERATURE_MONITORING,
     UPS_MONITORING,
     VM_MONITORING,
 )
@@ -273,17 +274,26 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         # Static server info captured at setup; never re-queried on the hot path.
         self._server_info = server_info
         # Temperature collection is safe for sleeping disks only after the API
-        # switched to standby-aware SMART reads. Decide once from setup data.
+        # switched to standby-aware SMART reads (ADR 0005). Decide once from
+        # setup data. The system temperature monitoring option can also turn
+        # it off; the request without temperatures still has the CPU package
+        # temperature.
         try:
-            self._use_temperature_metrics = Version(
-                server_info.api_version or ""
-            ) >= Version(MIN_STANDBY_SAFE_TEMPERATURE_API_VERSION)
+            standby_safe = Version(server_info.api_version or "") >= Version(
+                MIN_STANDBY_SAFE_TEMPERATURE_API_VERSION
+            )
         except InvalidVersion:
-            self._use_temperature_metrics = False
+            standby_safe = False
+        temperature_option_on = SYSTEM_TEMPERATURE_MONITORING.is_enabled(
+            config_entry.options
+        )
+        self._use_temperature_metrics = standby_safe and temperature_option_on
         _LOGGER.debug(
-            "System metrics temperature collection %s for API version %s",
+            "System metrics temperature collection %s for API version %s "
+            "(system temperature monitoring option %s)",
             "enabled" if self._use_temperature_metrics else "disabled",
             server_info.api_version,
+            "on" if temperature_option_on else "off",
         )
         # Docker container list is polled at DOCKER_POLL_INTERVAL rather than on
         # every system poll. Between fetches the last result is reused so docker
