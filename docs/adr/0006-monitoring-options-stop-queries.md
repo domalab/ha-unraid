@@ -6,7 +6,8 @@ status: accepted
 
 A monitoring option controls one resource category, for example Docker, container updates, VMs, UPS, network interfaces, or system temperatures.
 When the option is off, the integration does not request data for the category and does not keep entities for it.
-This rule applies to per-resource entities and also to server-level entities that use the category data, for example Docker totals and the **Update all containers** button.
+This rule applies to per-resource entities.
+It also applies to server-level entities that use the category data, for example Docker totals and the **Update all containers** button.
 The option also stops the subscriptions for the category, for example container statistics.
 
 At first, the Docker, container update, and VM options removed only entities.

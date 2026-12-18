@@ -17,11 +17,11 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 - When **Enable virtual machine monitoring** is off, the integration no longer queries virtual machines on the Unraid server ([#497](https://github.com/tinkerologie/ha-unraid/issues/497)). Diagnostics then report 0 VMs.
 - Turning off **Enable Docker container monitoring** now stops all Docker requests to the Unraid server ([#496](https://github.com/tinkerologie/ha-unraid/issues/496)):
   - The integration no longer queries containers or container update statuses, or subscribes to container statistics.
-  - It also removes the Docker Total CPU, Docker Total Memory % and Docker Total Memory Used sensors, and the Container Updates Available sensor.
-  - It also removes the **Check Container Updates** and **Update All Containers** buttons. Turn the option on again to restore them.
+  - It also removes the **Docker total CPU**, **Docker total memory %** and **Docker total memory used** sensors, and the **Container updates available** sensor.
+  - It also removes the **Check container updates** and **Update all containers** buttons. Turn the option on again to restore them.
 - Turning off **Enable container update sensors** now stops the container update-status request to the Unraid server ([#499](https://github.com/tinkerologie/ha-unraid/issues/499)):
-  - It removes the per-container update entities, the update-available binary sensors and the Container Updates Available sensor.
-  - It also removes the **Check Container Updates** and **Update All Containers** buttons. Turn the option on again to restore them.
+  - It removes the per-container update entities, the update-available binary sensors and the **Container updates available** sensor.
+  - It also removes the **Check container updates** and **Update all containers** buttons. Turn the option on again to restore them.
   - Container switches, Docker totals and container statistics continue. With Docker monitoring off, the option has no further effect.
 
 ## [2026.12.4] - 2026-12-18
