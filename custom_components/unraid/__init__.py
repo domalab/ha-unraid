@@ -547,9 +547,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
             server_info["uuid"],
             raw_uuid=info.uuid,
         )
-    if not entry.options.get(
-        CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
-    ):
+    network_monitoring = bool(
+        entry.options.get(
+            CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
+        )
+    )
+    if not network_monitoring:
         async_cleanup_disabled_network_entities(
             hass,
             entry,

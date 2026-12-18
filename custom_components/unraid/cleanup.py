@@ -174,14 +174,10 @@ def _get_dynamic_resource_category(resource_id: str) -> str | None:
         return "vms"
     if resource_id.startswith(("ups_", "share_")):
         return "ups_devices" if resource_id.startswith("ups_") else "shares"
-    if (
-        resource_id.startswith("network_")
-        and resource_id not in _STATIC_NETWORK_RESOURCE_IDS
-    ):
-        if bool(_NETWORK_METRICS_RESOURCE_ID_RE.match(resource_id)):
+    if is_network_resource_id(resource_id):
+        if _NETWORK_METRICS_RESOURCE_ID_RE.match(resource_id):
             return "network_metrics"
-        if bool(_NETWORK_INTERFACE_RESOURCE_ID_RE.match(resource_id)):
-            return "network_interfaces"
+        return "network_interfaces"
     return None
 
 

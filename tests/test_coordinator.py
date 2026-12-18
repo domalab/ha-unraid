@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import timedelta
 from typing import TYPE_CHECKING, Any
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -721,6 +722,37 @@ async def test_system_coordinator_skips_network_queries_when_monitoring_disabled
     # Other optional queries still run.
     mock_api_client.typed_get_vms.assert_awaited()
     mock_api_client.typed_get_ups_devices.assert_awaited()
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_skips_network_and_ups_when_both_disabled(
+    hass, mock_api_client, mock_config_entry, caplog
+):
+    """UPS and network toggles are independent; both off skips both (#491)."""
+    mock_config_entry.options = {
+        CONF_ENABLE_NETWORK_MONITORING: False,
+        CONF_ENABLE_UPS_MONITORING: False,
+    }
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+
+    with caplog.at_level(logging.DEBUG, logger="custom_components.unraid"):
+        data = await coordinator._async_update_data()
+
+    mock_api_client.get_network_metrics.assert_not_awaited()
+    mock_api_client.typed_get_network_interfaces.assert_not_awaited()
+    mock_api_client.typed_get_ups_devices.assert_not_awaited()
+    assert data.network_metrics == []
+    assert data.network_interfaces == []
+    assert data.ups_devices == []
+    # Docker, VM and system metrics still update.
+    mock_api_client.typed_get_containers_safe.assert_awaited()
+    mock_api_client.typed_get_vms.assert_awaited()
+    mock_api_client.get_system_metrics_safe.assert_awaited()
+    assert all(coordinator.optional_query_status.values())
+    # Disabled monitoring is not a failure, so nothing about the network is logged.
+    assert not [r for r in caplog.records if "etwork" in r.getMessage()]
 
 
 @pytest.mark.asyncio

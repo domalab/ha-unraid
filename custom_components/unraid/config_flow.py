@@ -579,16 +579,13 @@ class UnraidOptionsFlowHandler(OptionsFlowWithReload):
         schema_dict[
             vol.Optional(CONF_ENABLE_UPS_MONITORING, default=ups_monitoring)
         ] = bool
-        schema_dict[
-            vol.Optional(
-                CONF_ENABLE_NETWORK_MONITORING,
-                default=bool(
-                    options.get(
-                        CONF_ENABLE_NETWORK_MONITORING,
-                        DEFAULT_ENABLE_NETWORK_MONITORING,
-                    )
-                ),
+        network_monitoring = bool(
+            options.get(
+                CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
             )
+        )
+        schema_dict[
+            vol.Optional(CONF_ENABLE_NETWORK_MONITORING, default=network_monitoring)
         ] = bool
 
         # UPS options only shown if UPS monitoring is on and a UPS is detected
