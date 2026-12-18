@@ -425,7 +425,7 @@ export class UnraidDockerCard extends BaseUnraidCard {
             ? html`<div class="empty-state" role="status">
                 ${
                   containers.length === 0
-                    ? "No Docker containers configured"
+                    ? "No Docker containers found. Docker monitoring can be off in the integration options."
                     : this._filter === "updates"
                       ? "No container updates available"
                       : `No ${this._filter} containers`

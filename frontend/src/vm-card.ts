@@ -223,7 +223,9 @@ export class UnraidVmCard extends BaseUnraidCard {
                   `
                 )
               : html`<div class="empty-state" role="status">
-                  ${vms.length === 0 ? "No virtual machines configured" : `No ${this._filter} virtual machines`}
+                  ${vms.length === 0
+                    ? "No virtual machines found. VM monitoring can be off in the integration options."
+                    : `No ${this._filter} virtual machines`}
                 </div>`
           }
         </div>
