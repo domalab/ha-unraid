@@ -28,8 +28,9 @@ from .coordinator import (
     UnraidInfraCoordinator,
     UnraidStorageCoordinator,
     UnraidSystemCoordinator,
+    find_container,
 )
-from .docker_entities import DockerEntityKind
+from .docker_entities import DockerEntityKind, validated_http_url
 from .entity import (
     UnraidBaseEntity,
     UnraidCoordinator,
@@ -763,13 +764,15 @@ class ContainerUpdateAvailableBinarySensor(
 
     def _get_container(self) -> DockerContainer | None:
         """Get current container from coordinator data."""
-        data: UnraidSystemData | None = self.coordinator.data
-        if data is None:
+        return find_container(self.coordinator.data, self._container_name)
+
+    @property
+    def entity_picture(self) -> str | None:
+        """Return validated container icon URL if available."""
+        container = self._get_container()
+        if container is None:
             return None
-        for c in data.containers:
-            if c.name.lstrip("/") == self._container_name:
-                return c
-        return None
+        return validated_http_url(container.iconUrl)
 
     @property
     def is_on(self) -> bool | None:
