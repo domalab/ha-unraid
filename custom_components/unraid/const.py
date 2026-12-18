@@ -79,6 +79,7 @@ CONF_ENABLE_DOCKER_MONITORING: Final = "enable_docker_monitoring"
 CONF_ENABLE_CONTAINER_UPDATES: Final = "enable_container_updates"
 CONF_ENABLE_VM_MONITORING: Final = "enable_vm_monitoring"
 CONF_ENABLE_UPS_MONITORING: Final = "enable_ups_monitoring"
+CONF_ENABLE_NETWORK_MONITORING: Final = "enable_network_monitoring"
 
 # =============================================================================
 # Default Values
@@ -90,6 +91,8 @@ DEFAULT_ENABLE_DOCKER_MONITORING: Final = True  # create per-container Docker en
 DEFAULT_ENABLE_CONTAINER_UPDATES: Final = True  # create container update entities
 DEFAULT_ENABLE_VM_MONITORING: Final = True  # create per-VM entities
 DEFAULT_ENABLE_UPS_MONITORING: Final = True  # query UPS devices, create UPS entities
+# Query per-interface network metrics and details, create per-interface entities.
+DEFAULT_ENABLE_NETWORK_MONITORING: Final = True
 
 # Docker update dialog text uses only cached, currently installed image metadata.
 DOCKER_UPDATE_SUMMARY: Final = (

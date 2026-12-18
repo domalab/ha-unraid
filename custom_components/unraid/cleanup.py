@@ -144,6 +144,18 @@ def _is_dynamic_resource_id(resource_id: str) -> bool:
 
     # Network-interface throughput and state sensors
     # Only those NOT in the static allow-list count as dynamic.
+    return is_network_resource_id(resource_id)
+
+
+def is_network_resource_id(resource_id: str, platform: str | None = None) -> bool:
+    """
+    Recognize per-interface network resource IDs.
+
+    Matches ``network_<iface>_<rx|tx>`` (metrics) and
+    ``network_<iface>_<link|speed|ip>`` (interface details), but never the
+    static server-level network entities such as ``network_access``.
+    """
+    del platform  # Network resource IDs are the same on each platform.
     return (
         resource_id.startswith("network_")
         and resource_id not in _STATIC_NETWORK_RESOURCE_IDS
@@ -757,6 +769,25 @@ def async_cleanup_disabled_ups_entities(
         resource_label="UPS",
         matches=is_ups_resource_id,
         manual_filter_hint="UPS",
+    )
+
+
+def async_cleanup_disabled_network_entities(
+    hass: HomeAssistant,
+    entry: ConfigEntry,
+    server_uuid: str | None,
+    *,
+    raw_uuid: str | None = None,
+) -> int:
+    """Remove all per-interface network entity records when monitoring is off."""
+    return _async_cleanup_disabled_resource_entities(
+        hass,
+        entry,
+        server_uuid,
+        raw_uuid=raw_uuid,
+        resource_label="network",
+        matches=is_network_resource_id,
+        manual_filter_hint="network interface name",
     )
 
 

@@ -12,9 +12,18 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from pytest_homeassistant.common import MockConfigEntry
 from unraid_api.exceptions import UnraidConnectionError, UnraidTimeoutError
-from unraid_api.models import DockerContainer, ParityCheck, UPSDevice, Vars, VmDomain
+from unraid_api.models import (
+    DockerContainer,
+    InfoNetworkInterface,
+    NetworkMetrics,
+    ParityCheck,
+    UPSDevice,
+    Vars,
+    VmDomain,
+)
 
 from custom_components.unraid.const import (
+    CONF_ENABLE_NETWORK_MONITORING,
     CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     DOMAIN,
@@ -508,5 +517,78 @@ async def test_ups_monitoring_option_full_transition(
 
         assert ups_entries()
         assert entry.runtime_data.websocket_manager._enable_ups_updates is True
+
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
+async def test_network_monitoring_option_full_transition(
+    hass: HomeAssistant, mock_unraid_client: MagicMock
+) -> None:
+    """Disabling network monitoring stops network queries and removes entities."""
+    mock_unraid_client.get_network_metrics.return_value = [NetworkMetrics(name="eth0")]
+    mock_unraid_client.typed_get_network_interfaces.return_value = [
+        InfoNetworkInterface(id="eth0", name="eth0", operstate="up")
+    ]
+
+    entry = _entry(hass, "test-uuid-123", "tower")
+    registry = er.async_get(hass)
+
+    with _patch_optional_startup():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+
+        prefix = f"{entry.runtime_data.server_info['uuid']}_"
+
+        def network_suffixes() -> set[str]:
+            return {
+                item.unique_id.removeprefix(prefix)
+                for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+                if item.unique_id.startswith(f"{prefix}network_eth0_")
+            }
+
+        expected = {
+            "network_eth0_rx",
+            "network_eth0_tx",
+            "network_eth0_link",
+            "network_eth0_speed",
+            "network_eth0_ip",
+        }
+        assert network_suffixes() == expected
+        cpu_id = registry.async_get_entity_id("sensor", DOMAIN, f"{prefix}cpu_usage")
+        assert cpu_id is not None
+
+        # Save False via the options flow -> reload removes the per-interface
+        # network entities and stops both network queries.
+        opt_init = await hass.config_entries.options.async_init(entry.entry_id)
+        opt_done = await hass.config_entries.options.async_configure(
+            opt_init["flow_id"],
+            {CONF_ENABLE_NETWORK_MONITORING: False},
+        )
+        assert opt_done["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        assert network_suffixes() == set()
+        assert registry.async_get(cpu_id) is not None
+        mock_unraid_client.get_network_metrics.reset_mock()
+        mock_unraid_client.typed_get_network_interfaces.reset_mock()
+        coordinator = entry.runtime_data.system_coordinator
+        await coordinator.async_refresh()
+        await hass.async_block_till_done()
+        mock_unraid_client.get_network_metrics.assert_not_awaited()
+        mock_unraid_client.typed_get_network_interfaces.assert_not_awaited()
+        assert coordinator.data.network_metrics == []
+        assert coordinator.data.network_interfaces == []
+        assert network_suffixes() == set()
+
+        # Save True via the options flow -> reload restores the entities.
+        opt_init2 = await hass.config_entries.options.async_init(entry.entry_id)
+        opt_done2 = await hass.config_entries.options.async_configure(
+            opt_init2["flow_id"],
+            {CONF_ENABLE_NETWORK_MONITORING: True},
+        )
+        assert opt_done2["type"] is FlowResultType.CREATE_ENTRY
+        await hass.async_block_till_done()
+
+        assert network_suffixes() == expected
 
         assert await hass.config_entries.async_unload(entry.entry_id)

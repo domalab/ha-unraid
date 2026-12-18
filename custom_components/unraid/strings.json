@@ -68,6 +68,7 @@
           "enable_container_updates": "Enable container update sensors",
           "enable_vm_monitoring": "Enable virtual machine monitoring",
           "enable_ups_monitoring": "Enable UPS monitoring",
+          "enable_network_monitoring": "Enable network monitoring",
           "ups_capacity_va": "UPS capacity (VA)",
           "ups_nominal_power": "UPS nominal power (W)"
         },
@@ -76,6 +77,7 @@
           "enable_container_updates": "Applies only when Docker container monitoring is enabled. When enabled, creates an update entity for each Docker container to track available image updates.",
           "enable_vm_monitoring": "When disabled, the integration creates no per-VM switches, buttons, or status sensors and removes existing per-VM entities.",
           "enable_ups_monitoring": "When disabled, the integration does not query UPS devices or subscribe to UPS updates, creates no UPS entities, and removes existing UPS entities. Use this when another integration, such as NUT, supplies the UPS data.",
+          "enable_network_monitoring": "When disabled, the integration does not query per-interface network metrics or interface details, creates no per-interface network sensors or link binary sensors, and removes existing ones. Server-level network information remains. Turning this off can lower load on the Unraid server, especially with many Docker network interfaces.",
           "ups_capacity_va": "Optional. Your UPS VA rating (e.g., 1000 for a 1000VA UPS). Shown in sensor attributes for reference.",
           "ups_nominal_power": "Required for UPS Power sensor. Enter the Watts value from your UPS specs. If Unraid only shows VA, check your UPS label or estimate using VA × 0.6."
         }

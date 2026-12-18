@@ -13,6 +13,7 @@ from custom_components.unraid.cleanup import (
     _get_dynamic_resource_category,
     _is_dynamic_resource_id,
     async_cleanup_disabled_docker_entities,
+    async_cleanup_disabled_network_entities,
     async_cleanup_disabled_ups_entities,
     async_cleanup_disabled_vm_entities,
     async_cleanup_stale_entities,
@@ -1799,6 +1800,76 @@ class TestAsyncCleanupDisabledUpsEntities:
             ups_entries
         )
         for removed in ups_entries:
+            assert ent_reg.async_get(removed.entity_id) is None
+        for retained in retained_entries:
+            assert ent_reg.async_get(retained.entity_id) is not None
+
+
+class TestAsyncCleanupDisabledNetworkEntities:
+    """Tests for removing per-interface network records when monitoring is off."""
+
+    async def test_removes_only_per_interface_network_records_of_this_server(
+        self, hass: HomeAssistant
+    ) -> None:
+        """Remove per-interface network records, keep static and other records."""
+        from homeassistant.helpers import entity_registry as er
+        from pytest_homeassistant.common import MockConfigEntry
+
+        entry = MockConfigEntry(domain=DOMAIN, unique_id=_UUID)
+        entry.add_to_hass(hass)
+        other_entry = MockConfigEntry(domain=DOMAIN, unique_id="other-server")
+        other_entry.add_to_hass(hass)
+        ent_reg = er.async_get(hass)
+
+        network_entries = [
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_network_eth0_rx", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_network_eth0_tx", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_network_br0_speed", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_network_br0_ip", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "binary_sensor",
+                DOMAIN,
+                f"{_UUID}_network_bond0_link",
+                config_entry=entry,
+            ),
+        ]
+        retained_entries = [
+            # Server-level network sensor from the infra coordinator.
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_network_access", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_cpu_usage", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "sensor", DOMAIN, f"{_UUID}_ups_ups:1_battery", config_entry=entry
+            ),
+            ent_reg.async_get_or_create(
+                "sensor",
+                "other_integration",
+                f"{_UUID}_network_eth0_rx",
+                config_entry=entry,
+            ),
+            ent_reg.async_get_or_create(
+                "sensor",
+                DOMAIN,
+                "other-server_network_eth0_rx",
+                config_entry=other_entry,
+            ),
+        ]
+
+        assert async_cleanup_disabled_network_entities(hass, entry, _UUID) == len(
+            network_entries
+        )
+        for removed in network_entries:
             assert ent_reg.async_get(removed.entity_id) is None
         for retained in retained_entries:
             assert ent_reg.async_get(retained.entity_id) is not None

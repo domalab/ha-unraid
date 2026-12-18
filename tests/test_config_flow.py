@@ -30,6 +30,7 @@ from custom_components.unraid.config_flow import (
 from custom_components.unraid.const import (
     CONF_ENABLE_CONTAINER_UPDATES,
     CONF_ENABLE_DOCKER_MONITORING,
+    CONF_ENABLE_NETWORK_MONITORING,
     CONF_ENABLE_UPS_MONITORING,
     CONF_ENABLE_VM_MONITORING,
     CONF_IGNORE_SSL,
@@ -2310,6 +2311,7 @@ async def test_user_step_omits_docker_monitoring_and_defaults_options(
     schema_keys = {str(k) for k in form_result["data_schema"].schema}
     assert CONF_ENABLE_DOCKER_MONITORING not in schema_keys
     assert CONF_ENABLE_VM_MONITORING not in schema_keys
+    assert CONF_ENABLE_NETWORK_MONITORING not in schema_keys
 
     with patch(
         "custom_components.unraid.config_flow.UnraidClient",
@@ -2326,8 +2328,10 @@ async def test_user_step_omits_docker_monitoring_and_defaults_options(
         DEFAULT_ENABLE_DOCKER_MONITORING
     )
     assert entry.options[CONF_ENABLE_VM_MONITORING] is DEFAULT_ENABLE_VM_MONITORING
+    assert entry.options[CONF_ENABLE_NETWORK_MONITORING] is True
     assert CONF_ENABLE_DOCKER_MONITORING not in entry.data
     assert CONF_ENABLE_VM_MONITORING not in entry.data
+    assert CONF_ENABLE_NETWORK_MONITORING not in entry.data
 
 
 async def test_options_flow_docker_monitoring_order_default_and_persistence(
@@ -2465,6 +2469,42 @@ async def test_options_flow_ups_monitoring_toggle_default_and_persistence(
     )
     assert result2["type"] is FlowResultType.CREATE_ENTRY
     assert entry.options[CONF_ENABLE_UPS_MONITORING] is False
+
+
+@pytest.mark.parametrize(
+    ("saved_options", "expected_default"),
+    [({}, True), ({CONF_ENABLE_NETWORK_MONITORING: False}, False)],
+)
+async def test_options_flow_network_monitoring_toggle(
+    hass: HomeAssistant,
+    mock_setup_entry: None,
+    saved_options: dict[str, bool],
+    expected_default: bool,
+) -> None:
+    """The network toggle follows the UPS toggle, shows the saved value, saves."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower",
+        data={CONF_HOST: "unraid.local", CONF_API_KEY: "key"},
+        options=saved_options,
+        unique_id="test-uuid",
+    )
+    entry.add_to_hass(hass)
+
+    result = await hass.config_entries.options.async_init(entry.entry_id)
+    schema_keys = list(result["data_schema"].schema)
+    schema_key_names = [str(k) for k in schema_keys]
+    assert schema_key_names.index(CONF_ENABLE_UPS_MONITORING) < (
+        schema_key_names.index(CONF_ENABLE_NETWORK_MONITORING)
+    )
+    marker = next(k for k in schema_keys if str(k) == CONF_ENABLE_NETWORK_MONITORING)
+    assert marker.default() is expected_default
+
+    result2 = await hass.config_entries.options.async_configure(
+        result["flow_id"], {CONF_ENABLE_NETWORK_MONITORING: not expected_default}
+    )
+    assert result2["type"] is FlowResultType.CREATE_ENTRY
+    assert entry.options[CONF_ENABLE_NETWORK_MONITORING] is (not expected_default)
 
 
 async def test_options_flow_hides_ups_fields_and_keeps_values_when_disabled(
