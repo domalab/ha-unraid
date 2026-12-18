@@ -225,7 +225,7 @@ DOCKER_MONITORING: Final = MonitoringOption(
     cleanup=DisabledEntityCleanup(
         resource_label="Docker",
         matches=is_docker_monitoring_resource_id,
-        manual_filter_hint="Docker",
+        manual_filter_hint='each of "container" and "Docker"',
     ),
 )
 
@@ -235,7 +235,7 @@ CONTAINER_UPDATES: Final = MonitoringOption(
     cleanup=DisabledEntityCleanup(
         resource_label="container update",
         matches=is_container_update_resource_id,
-        manual_filter_hint="update",
+        manual_filter_hint='"update"',
     ),
 )
 

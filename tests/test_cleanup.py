@@ -1564,6 +1564,9 @@ class TestAsyncCleanupDisabledDockerEntities:
         assert ent_reg.async_get(legacy_rec.entity_id) is not None
         assert "Settings → Devices & services → Unraid → Entities" in caplog.text
         assert "server device" in caplog.text
+        # Docker cleanup also matches server-level records, so the hint names
+        # words that find them, not a container name.
+        assert 'filter by each of "container" and "Docker"' in caplog.text
 
     async def test_cleans_up_when_server_uuid_is_none(
         self, hass: HomeAssistant
