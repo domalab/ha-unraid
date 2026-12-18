@@ -12,10 +12,7 @@ from custom_components.unraid.cleanup import (
     _MISSING_STREAK_THRESHOLD,
     _get_dynamic_resource_category,
     _is_dynamic_resource_id,
-    async_cleanup_disabled_docker_entities,
-    async_cleanup_disabled_network_entities,
-    async_cleanup_disabled_ups_entities,
-    async_cleanup_disabled_vm_entities,
+    async_cleanup_disabled_monitoring_entities,
     async_cleanup_stale_entities,
     build_expected_dynamic_unique_ids,
 )
@@ -23,6 +20,12 @@ from custom_components.unraid.const import CONF_ENABLE_CONTAINER_UPDATES, DOMAIN
 from custom_components.unraid.docker_entities import (
     DockerEntityKind,
     DockerEntityLifecycle,
+)
+from custom_components.unraid.monitoring import (
+    DOCKER_MONITORING,
+    NETWORK_MONITORING,
+    UPS_MONITORING,
+    VM_MONITORING,
 )
 from custom_components.unraid.vm_entities import VmEntityKind, VmEntityLifecycle
 from tests.conftest import make_storage_data, make_system_data
@@ -1500,10 +1503,17 @@ class TestAsyncCleanupDisabledDockerEntities:
             ),
         ]
 
-        removed = async_cleanup_disabled_docker_entities(hass, entry, _UUID)
+        removed = async_cleanup_disabled_monitoring_entities(
+            hass, entry, _UUID, DOCKER_MONITORING
+        )
         assert removed == len(per_container_entries) + 2 + len(server_level_entries)
         # Repeating cleanup on a clean registry is an idempotent no-op.
-        assert async_cleanup_disabled_docker_entities(hass, entry, _UUID) == 0
+        assert (
+            async_cleanup_disabled_monitoring_entities(
+                hass, entry, _UUID, DOCKER_MONITORING
+            )
+            == 0
+        )
 
         for removed_entry in [
             *per_container_entries,
@@ -1545,8 +1555,8 @@ class TestAsyncCleanupDisabledDockerEntities:
         )
 
         with caplog.at_level("WARNING"):
-            removed = async_cleanup_disabled_docker_entities(
-                hass, entry, resolved_uuid, raw_uuid=raw_uuid
+            removed = async_cleanup_disabled_monitoring_entities(
+                hass, entry, resolved_uuid, DOCKER_MONITORING, raw_uuid=raw_uuid
             )
 
         assert removed == 1
@@ -1579,8 +1589,16 @@ class TestAsyncCleanupDisabledDockerEntities:
             config_entry=entry,
         )
 
-        assert async_cleanup_disabled_docker_entities(hass, entry, None) == 1
-        assert async_cleanup_disabled_vm_entities(hass, entry, None) == 1
+        assert (
+            async_cleanup_disabled_monitoring_entities(
+                hass, entry, None, DOCKER_MONITORING
+            )
+            == 1
+        )
+        assert (
+            async_cleanup_disabled_monitoring_entities(hass, entry, None, VM_MONITORING)
+            == 1
+        )
         assert ent_reg.async_get(docker_rec.entity_id) is None
         assert ent_reg.async_get(vm_rec.entity_id) is None
 
@@ -1673,7 +1691,9 @@ class TestAsyncCleanupDisabledVmEntities:
             ),
         ]
 
-        removed = async_cleanup_disabled_vm_entities(hass, entry, _UUID)
+        removed = async_cleanup_disabled_monitoring_entities(
+            hass, entry, _UUID, VM_MONITORING
+        )
         assert removed == len(per_vm_entries) + 2
 
         for removed_entry in [*per_vm_entries, disabled_entry, stale_entry]:
@@ -1711,8 +1731,8 @@ class TestAsyncCleanupDisabledVmEntities:
         )
 
         with caplog.at_level("WARNING"):
-            removed = async_cleanup_disabled_vm_entities(
-                hass, entry, resolved_uuid, raw_uuid=raw_uuid
+            removed = async_cleanup_disabled_monitoring_entities(
+                hass, entry, resolved_uuid, VM_MONITORING, raw_uuid=raw_uuid
             )
 
         assert removed == 1
@@ -1745,8 +1765,16 @@ class TestAsyncCleanupDisabledVmEntities:
             config_entry=entry,
         )
 
-        assert async_cleanup_disabled_docker_entities(hass, entry, None) == 1
-        assert async_cleanup_disabled_vm_entities(hass, entry, None) == 1
+        assert (
+            async_cleanup_disabled_monitoring_entities(
+                hass, entry, None, DOCKER_MONITORING
+            )
+            == 1
+        )
+        assert (
+            async_cleanup_disabled_monitoring_entities(hass, entry, None, VM_MONITORING)
+            == 1
+        )
         assert ent_reg.async_get(docker_rec.entity_id) is None
         assert ent_reg.async_get(vm_rec.entity_id) is None
 
@@ -1799,9 +1827,9 @@ class TestAsyncCleanupDisabledUpsEntities:
             ),
         ]
 
-        assert async_cleanup_disabled_ups_entities(hass, entry, _UUID) == len(
-            ups_entries
-        )
+        assert async_cleanup_disabled_monitoring_entities(
+            hass, entry, _UUID, UPS_MONITORING
+        ) == len(ups_entries)
         for removed in ups_entries:
             assert ent_reg.async_get(removed.entity_id) is None
         for retained in retained_entries:
@@ -1869,9 +1897,9 @@ class TestAsyncCleanupDisabledNetworkEntities:
             ),
         ]
 
-        assert async_cleanup_disabled_network_entities(hass, entry, _UUID) == len(
-            network_entries
-        )
+        assert async_cleanup_disabled_monitoring_entities(
+            hass, entry, _UUID, NETWORK_MONITORING
+        ) == len(network_entries)
         for removed in network_entries:
             assert ent_reg.async_get(removed.entity_id) is None
         for retained in retained_entries:

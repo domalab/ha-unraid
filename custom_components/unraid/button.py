@@ -24,6 +24,10 @@ from .entity import (
     async_add_dynamic_resource_entities,
     deduplicate_disks,
 )
+from .monitoring import (
+    CHECK_CONTAINER_UPDATES_RESOURCE_ID,
+    UPDATE_ALL_CONTAINERS_RESOURCE_ID,
+)
 from .vm_entities import VmEntityKind
 
 if TYPE_CHECKING:
@@ -413,7 +417,7 @@ class UpdateAllContainersButton(UnraidButtonEntity[UnraidSystemCoordinator]):
             coordinator=coordinator,
             server_uuid=server_uuid,
             server_name=server_name,
-            resource_id="update_all_containers",
+            resource_id=UPDATE_ALL_CONTAINERS_RESOURCE_ID,
             name="Update All Containers",
             server_info=server_info,
         )
@@ -467,7 +471,7 @@ class CheckContainerUpdatesButton(UnraidButtonEntity[UnraidSystemCoordinator]):
             coordinator=coordinator,
             server_uuid=server_uuid,
             server_name=server_name,
-            resource_id="check_container_updates",
+            resource_id=CHECK_CONTAINER_UPDATES_RESOURCE_ID,
             name="Check Container Updates",
             server_info=server_info,
         )

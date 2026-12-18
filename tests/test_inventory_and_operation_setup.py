@@ -31,7 +31,8 @@ from custom_components.unraid.const import (
     DOMAIN,
 )
 from custom_components.unraid.docker_entities import DockerEntityLifecycle
-from custom_components.unraid.vm_entities import VmEntityLifecycle, is_vm_resource_id
+from custom_components.unraid.monitoring import is_vm_resource_id
+from custom_components.unraid.vm_entities import VmEntityLifecycle
 from tests.conftest import create_mock_unraid_client, make_server_info, make_system_data
 
 if TYPE_CHECKING:
