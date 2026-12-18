@@ -1710,6 +1710,72 @@ def test_container_update_available_attributes():
     assert attrs["state"] == "RUNNING"
 
 
+@pytest.mark.parametrize(
+    ("icon_url", "expected"),
+    [
+        (
+            "https://cdn.example.com/icons/nginx.png",
+            "https://cdn.example.com/icons/nginx.png",
+        ),
+        ("http://192.168.1.10:8080/icon.png", "http://192.168.1.10:8080/icon.png"),
+        (
+            "  https://cdn.example.com/trimmed.png  ",
+            "https://cdn.example.com/trimmed.png",
+        ),
+        ("/boot/config/plugins/compose.manager/projects/app/icon.svg", None),
+        ("javascript:alert(1)", None),
+        ("data:image/svg+xml,<svg/>", None),
+        ("ftp://cdn.example.com/icon.png", None),
+        ("", None),
+        (None, None),
+    ],
+)
+def test_container_update_available_entity_picture(
+    icon_url: str | None, expected: str | None
+) -> None:
+    """Test entity_picture allows only valid http(s) URLs."""
+    container = DockerContainer(
+        id="ct:1",
+        name="/nginx",
+        state="RUNNING",
+        iconUrl=icon_url,
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.data = make_system_data(containers=[container])
+
+    sensor = ContainerUpdateAvailableBinarySensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="tower",
+        container=container,
+    )
+
+    assert sensor.entity_picture == expected
+
+
+def test_container_update_available_entity_picture_no_data() -> None:
+    """Test entity_picture returns None when coordinator data or container is absent."""
+    container = DockerContainer(
+        id="ct:1",
+        name="/nginx",
+        state="RUNNING",
+        iconUrl="https://cdn.example.com/icons/nginx.png",
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.data = None
+
+    sensor = ContainerUpdateAvailableBinarySensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="tower",
+        container=container,
+    )
+    assert sensor.entity_picture is None
+
+    coordinator.data = make_system_data(containers=[])
+    assert sensor.entity_picture is None
+
+
 # =============================================================================
 # MoverActiveBinarySensor Tests
 # =============================================================================
