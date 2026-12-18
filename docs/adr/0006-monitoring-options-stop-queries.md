@@ -31,5 +31,6 @@ The integration adds a new option only when measurements show that the category 
 - [options flow](../../custom_components/unraid/config_flow.py)
 - [optional queries](../../custom_components/unraid/coordinator.py)
 - [subscriptions](../../custom_components/unraid/websocket.py)
+- [monitoring option definitions](../../custom_components/unraid/monitoring.py)
 - [option cleanup](../../custom_components/unraid/cleanup.py)
 - [inventory cleanup policy](0004-optional-inventory-and-cleanup.md)

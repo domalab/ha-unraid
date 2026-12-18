@@ -27,25 +27,16 @@ from unraid_api.exceptions import (
 )
 
 from .const import (
-    CONF_ENABLE_CONTAINER_UPDATES,
-    CONF_ENABLE_DOCKER_MONITORING,
-    CONF_ENABLE_NETWORK_MONITORING,
-    CONF_ENABLE_UPS_MONITORING,
-    CONF_ENABLE_VM_MONITORING,
     CONF_IGNORE_SSL,
     CONF_UPS_CAPACITY_VA,
     CONF_UPS_NOMINAL_POWER,
-    DEFAULT_ENABLE_CONTAINER_UPDATES,
-    DEFAULT_ENABLE_DOCKER_MONITORING,
-    DEFAULT_ENABLE_NETWORK_MONITORING,
-    DEFAULT_ENABLE_UPS_MONITORING,
-    DEFAULT_ENABLE_VM_MONITORING,
     DEFAULT_PORT,
     DEFAULT_UPS_CAPACITY_VA,
     DEFAULT_UPS_NOMINAL_POWER,
     DOMAIN,
     is_placeholder_uuid,
 )
+from .monitoring import MONITORING_OPTIONS, UPS_MONITORING
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -154,15 +145,9 @@ class ConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_IGNORE_SSL: self._ignore_ssl,
                     },
                     options={
-                        CONF_ENABLE_DOCKER_MONITORING: DEFAULT_ENABLE_DOCKER_MONITORING,
-                        CONF_ENABLE_CONTAINER_UPDATES: (
-                            DEFAULT_ENABLE_CONTAINER_UPDATES
-                        ),
-                        CONF_ENABLE_VM_MONITORING: DEFAULT_ENABLE_VM_MONITORING,
-                        CONF_ENABLE_UPS_MONITORING: DEFAULT_ENABLE_UPS_MONITORING,
-                        CONF_ENABLE_NETWORK_MONITORING: (
-                            DEFAULT_ENABLE_NETWORK_MONITORING
-                        ),
+                        # Save each monitoring option default; the user
+                        # form does not show them.
+                        **{option.key: option.default for option in MONITORING_OPTIONS},
                         CONF_UPS_CAPACITY_VA: DEFAULT_UPS_CAPACITY_VA,
                         CONF_UPS_NOMINAL_POWER: DEFAULT_UPS_NOMINAL_POWER,
                     },
@@ -548,45 +533,12 @@ class UnraidOptionsFlowHandler(OptionsFlowWithReload):
         # Users can use homeassistant.update_entity service for custom refresh rates
         schema_dict: dict[vol.Marker, Any] = {}
 
-        # General behavioural toggles (always shown, independent of hardware)
-        schema_dict[
-            vol.Optional(
-                CONF_ENABLE_DOCKER_MONITORING,
-                default=options.get(
-                    CONF_ENABLE_DOCKER_MONITORING, DEFAULT_ENABLE_DOCKER_MONITORING
-                ),
-            )
-        ] = bool
-        schema_dict[
-            vol.Optional(
-                CONF_ENABLE_CONTAINER_UPDATES,
-                default=options.get(
-                    CONF_ENABLE_CONTAINER_UPDATES, DEFAULT_ENABLE_CONTAINER_UPDATES
-                ),
-            )
-        ] = bool
-        schema_dict[
-            vol.Optional(
-                CONF_ENABLE_VM_MONITORING,
-                default=options.get(
-                    CONF_ENABLE_VM_MONITORING, DEFAULT_ENABLE_VM_MONITORING
-                ),
-            )
-        ] = bool
-        ups_monitoring = bool(
-            options.get(CONF_ENABLE_UPS_MONITORING, DEFAULT_ENABLE_UPS_MONITORING)
-        )
-        schema_dict[
-            vol.Optional(CONF_ENABLE_UPS_MONITORING, default=ups_monitoring)
-        ] = bool
-        network_monitoring = bool(
-            options.get(
-                CONF_ENABLE_NETWORK_MONITORING, DEFAULT_ENABLE_NETWORK_MONITORING
-            )
-        )
-        schema_dict[
-            vol.Optional(CONF_ENABLE_NETWORK_MONITORING, default=network_monitoring)
-        ] = bool
+        # Monitoring option toggles (always shown, independent of hardware)
+        for option in MONITORING_OPTIONS:
+            schema_dict[
+                vol.Optional(option.key, default=option.is_enabled(options))
+            ] = bool
+        ups_monitoring = UPS_MONITORING.is_enabled(options)
 
         # UPS options only shown if UPS monitoring is on and a UPS is detected
         if ups_monitoring and has_ups:

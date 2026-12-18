@@ -176,6 +176,7 @@ custom_components/unraid/
 ├── coordinator.py       # Triple coordinator pattern + data classes
 ├── diagnostics.py       # Diagnostic data for troubleshooting (UUID/hostname redacted)
 ├── entity.py            # UnraidBaseEntity, UnraidEntity, dynamic-resource entity helpers
+├── monitoring.py        # Monitoring option definitions: key, default, setup cleanup
 ├── event.py             # Event entities (notifications, plugin operations)
 ├── frontend.py          # Registers the bundled Lovelace cards as a static path / resource
 ├── frontend/            # Built card bundle (sources live in /frontend at repo root)
