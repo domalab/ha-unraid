@@ -1160,8 +1160,8 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                       </span>
                     </button>
                   `}):z`
-                  <div class="empty-state">
-                    No network interfaces discovered for this server.
+                  <div class="empty-state" role="status">
+                    No network interfaces found. Network monitoring can be off in the integration options.
                   </div>
                 `}
         </div>
@@ -1316,7 +1316,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           </div>
         </div>
         ${o.length===0?z`<div class="empty-state" role="status">
-                ${e.length===0?`No Docker containers configured`:this._filter===`updates`?`No container updates available`:`No ${this._filter} containers`}
+                ${e.length===0?`No Docker containers found. Docker monitoring can be off in the integration options.`:this._filter===`updates`?`No container updates available`:`No ${this._filter} containers`}
               </div>`:V}
         ${this._viewMode===`grid`?z`
                 <div class="container-grid">
@@ -1624,7 +1624,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                       </div>
                     </div>
                   `):z`<div class="empty-state" role="status">
-                  ${e.length===0?`No virtual machines configured`:`No ${this._filter} virtual machines`}
+                  ${e.length===0?`No virtual machines found. VM monitoring can be off in the integration options.`:`No ${this._filter} virtual machines`}
                 </div>`}
         </div>
       </ha-card>
