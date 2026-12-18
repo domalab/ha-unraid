@@ -604,6 +604,52 @@ async def test_network_monitoring_option_full_transition(
         assert await hass.config_entries.async_unload(entry.entry_id)
 
 
+async def test_system_temperature_option_on_older_api_never_requests_temperatures(
+    hass: HomeAssistant, mock_unraid_client: MagicMock
+) -> None:
+    """Before API 4.37.6 metrics never include temperatures, whatever the option."""
+    mock_unraid_client.get_server_info.return_value = make_server_info(
+        api_version="4.37.5"
+    )
+    entry = _entry(hass, "test-uuid-123", "tower")
+    registry = er.async_get(hass)
+    full = mock_unraid_client.get_system_metrics
+    safe = mock_unraid_client.get_system_metrics_safe
+
+    with _patch_optional_startup():
+        assert await hass.config_entries.async_setup(entry.entry_id)
+        await hass.async_block_till_done()
+        prefix = f"{entry.runtime_data.server_info['uuid']}_"
+
+        def system_temperature_suffixes() -> set[str]:
+            return {
+                suffix
+                for item in er.async_entries_for_config_entry(registry, entry.entry_id)
+                if (suffix := item.unique_id.removeprefix(prefix)).startswith(
+                    ("temp_", "temperature_average")
+                )
+            }
+
+        for enabled in (True, False, True):
+            opt_init = await hass.config_entries.options.async_init(entry.entry_id)
+            opt_done = await hass.config_entries.options.async_configure(
+                opt_init["flow_id"],
+                {CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING: enabled},
+            )
+            assert opt_done["type"] is FlowResultType.CREATE_ENTRY
+            await hass.async_block_till_done()
+
+            full.reset_mock()
+            safe.reset_mock()
+            await entry.runtime_data.system_coordinator.async_refresh()
+            await hass.async_block_till_done()
+            safe.assert_awaited_once_with()
+            full.assert_not_awaited()
+            assert system_temperature_suffixes() == set()
+
+        assert await hass.config_entries.async_unload(entry.entry_id)
+
+
 async def test_system_temperature_monitoring_option_full_transition(
     hass: HomeAssistant, mock_unraid_client: MagicMock
 ) -> None:
