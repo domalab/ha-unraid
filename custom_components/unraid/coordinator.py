@@ -378,7 +378,13 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         spikes on the Unraid server (#237). The safe variant returns every
         field this integration consumes.
 
+        When Docker monitoring is off, no query runs and the result is [].
+
         """
+        if not self.docker_entities.enabled:
+            # A successful empty inventory (ADR 0004). Setup already removed
+            # the Docker entities (async_cleanup_disabled_docker_entities).
+            return []
         try:
             return await self.api_client.typed_get_containers_safe()
         except UnraidAuthenticationError:
@@ -390,7 +396,13 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
     async def _query_optional_container_update_statuses(
         self,
     ) -> list[ContainerUpdateStatus] | None:
-        """Fetch WebGUI update statuses when the optional API field is available."""
+        """
+        Fetch WebGUI update statuses when the optional API field is available.
+
+        When Docker monitoring is off, no query runs and the result is [].
+        """
+        if not self.docker_entities.enabled:
+            return []
         try:
             return await self.api_client.get_container_update_statuses()
         except UnraidAuthenticationError:

@@ -3764,7 +3764,6 @@ async def async_setup_entry(
             NotificationArchivedTotalSensor(
                 system_coordinator, server_uuid, server_name
             ),
-            ContainerUpdatesCountSensor(system_coordinator, server_uuid, server_name),
         ]
     )
 
@@ -3804,21 +3803,26 @@ async def async_setup_entry(
         ]
     )
 
-    # Docker aggregate sensors (total CPU/memory across all containers)
-    ws_manager = runtime_data.websocket_manager
-    entities.extend(
-        [
-            DockerTotalCpuSensor(
-                system_coordinator, server_uuid, server_name, ws_manager
-            ),
-            DockerTotalMemoryPercentSensor(
-                system_coordinator, server_uuid, server_name, ws_manager
-            ),
-            DockerTotalMemoryBytesSensor(
-                system_coordinator, server_uuid, server_name, ws_manager
-            ),
-        ]
-    )
+    # Server-level Docker sensors (update count and totals across all
+    # containers) exist only while Docker monitoring is on.
+    if system_coordinator.docker_entities.enabled:
+        ws_manager = runtime_data.websocket_manager
+        entities.extend(
+            [
+                ContainerUpdatesCountSensor(
+                    system_coordinator, server_uuid, server_name
+                ),
+                DockerTotalCpuSensor(
+                    system_coordinator, server_uuid, server_name, ws_manager
+                ),
+                DockerTotalMemoryPercentSensor(
+                    system_coordinator, server_uuid, server_name, ws_manager
+                ),
+                DockerTotalMemoryBytesSensor(
+                    system_coordinator, server_uuid, server_name, ws_manager
+                ),
+            ]
+        )
 
     _LOGGER.debug("Adding %d sensor entities", len(entities))
     async_add_entities(entities)

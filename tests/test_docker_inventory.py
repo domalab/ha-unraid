@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
+from typing import TYPE_CHECKING
 from unittest.mock import MagicMock, patch
 
 from homeassistant.const import CONF_API_KEY, CONF_HOST, CONF_PORT, CONF_SSL
@@ -29,6 +31,19 @@ from custom_components.unraid.docker_entities import (
     DockerEntityKind,
     DockerEntityLifecycle,
     is_docker_resource_id,
+)
+
+if TYPE_CHECKING:
+    from collections.abc import AsyncIterator
+
+# Server-level Docker entities that exist only while Docker monitoring is on.
+SERVER_DOCKER_RESOURCE_IDS = (
+    ("sensor", "docker_total_cpu"),
+    ("sensor", "docker_total_memory_pct"),
+    ("sensor", "docker_total_memory_bytes"),
+    ("sensor", "container_updates_count"),
+    ("button", "update_all_containers"),
+    ("button", "check_container_updates"),
 )
 
 
@@ -281,10 +296,44 @@ async def _save_options(hass, entry_id: str, options: dict[str, bool]) -> None:
     await hass.async_block_till_done()
 
 
+def _idle_subscriptions(client: MagicMock) -> None:
+    """Make each WebSocket subscription wait until its task is cancelled."""
+
+    async def wait_forever(*_args: object, **_kwargs: object) -> AsyncIterator[None]:
+        await asyncio.Event().wait()
+        yield  # pragma: no cover
+
+    for name in (
+        "subscribe_container_stats",
+        "subscribe_ups_updates",
+        "subscribe_notification_added",
+        "subscribe_array_updates",
+    ):
+        setattr(client, name, MagicMock(side_effect=wait_forever))
+
+
+async def _assert_no_docker_requests(
+    hass, entry: MockConfigEntry, client: MagicMock
+) -> None:
+    """Assert neither a forced Docker refresh nor a routine poll requests Docker."""
+    client.typed_get_containers_safe.reset_mock()
+    client.get_container_update_statuses.reset_mock()
+    await _trigger_docker_refresh(hass, entry, 1)
+    coordinator = entry.runtime_data.system_coordinator
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    client.typed_get_containers_safe.assert_not_awaited()
+    client.get_container_update_statuses.assert_not_awaited()
+    # Successful empty inventories, not failures (ADR 0004).
+    assert coordinator.data.containers == []
+    assert coordinator.optional_query_status["containers"] is True
+    assert coordinator.optional_query_status["container_update_statuses"] is True
+
+
 async def test_docker_monitoring_option_full_transition(
     hass, mock_unraid_client
 ) -> None:
-    """Test disabling and re-enabling Docker monitoring across all platforms."""
+    """Disabling Docker monitoring stops Docker requests and removes Docker entities."""
     web = DockerContainer(
         id="ct:1",
         name="/web",
@@ -306,6 +355,8 @@ async def test_docker_monitoring_option_full_transition(
         disks=[ArrayDisk(id="disk:1", name="disk1", device="sda", size=1000)],
     )
 
+    _idle_subscriptions(mock_unraid_client)
+
     # Missing option key defaults to enabled.
     entry = MockConfigEntry(
         domain=DOMAIN,
@@ -324,8 +375,6 @@ async def test_docker_monitoring_option_full_transition(
     with (
         patch("custom_components.unraid.async_register_frontend"),
         patch("custom_components.unraid.coordinator.DOCKER_POLL_INTERVAL", 0),
-        patch("custom_components.unraid.websocket.UnraidWebSocketManager.async_start"),
-        patch("custom_components.unraid.websocket.UnraidWebSocketManager.async_stop"),
     ):
         assert await hass.config_entries.async_setup(entry.entry_id)
         await hass.async_block_till_done()
@@ -341,7 +390,12 @@ async def test_docker_monitoring_option_full_transition(
                 and is_docker_resource_id(item.unique_id[len(prefix) :], item.domain)
             ]
 
-        assert len(container_entries()) > 0
+        def server_docker_ids() -> set[str | None]:
+            return {
+                registry.async_get_entity_id(domain, DOMAIN, f"{prefix}{resource_id}")
+                for domain, resource_id in SERVER_DOCKER_RESOURCE_IDS
+            }
+
         assert (
             registry.async_get_entity_id(
                 "switch",
@@ -365,35 +419,31 @@ async def test_docker_monitoring_option_full_transition(
             registry.async_get_entity_id(
                 "sensor", DOMAIN, f"{prefix}ups_ups:1_battery"
             ),
-            registry.async_get_entity_id(
-                "sensor", DOMAIN, f"{prefix}container_updates_count"
-            ),
-            registry.async_get_entity_id("sensor", DOMAIN, f"{prefix}docker_total_cpu"),
-            registry.async_get_entity_id(
-                "button", DOMAIN, f"{prefix}check_container_updates"
-            ),
         )
-        update_all_id = registry.async_get_entity_id(
-            "button", DOMAIN, f"{prefix}update_all_containers"
-        )
-        assert update_all_id is not None
+        assert None not in server_docker_ids()
         _assert_entities_active(hass, registry, retained_ids)
+        assert mock_unraid_client.subscribe_container_stats.call_count == 1
 
-        # Save False via options flow -> reload removes per-container entities
+        # Save False via options flow -> reload removes the per-container and
+        # server-level Docker entities and stops every Docker request.
         await _save_options(
             hass, entry.entry_id, {CONF_ENABLE_DOCKER_MONITORING: False}
         )
 
         assert container_entries() == []
-        assert registry.async_get(update_all_id) is not None
+        assert server_docker_ids() == {None}
         _assert_entities_active(hass, registry, retained_ids)
+        # The reload started no container statistics subscription.
+        assert mock_unraid_client.subscribe_container_stats.call_count == 1
+        assert mock_unraid_client.subscribe_notification_added.call_count == 2
 
-        # Adding a container while disabled creates no new entities
         mock_unraid_client.typed_get_containers_safe.return_value = [web, db]
-        await _trigger_docker_refresh(hass, entry, 1)
+        await _assert_no_docker_requests(hass, entry, mock_unraid_client)
         assert container_entries() == []
+        assert server_docker_ids() == {None}
 
-        # Save True via options flow -> reload restores current inventory
+        # Save True via options flow -> reload restores current inventory,
+        # the server-level Docker entities and the subscription.
         await _save_options(hass, entry.entry_id, {CONF_ENABLE_DOCKER_MONITORING: True})
 
         for cname in ("web", "db"):
@@ -405,6 +455,10 @@ async def test_docker_monitoring_option_full_transition(
                 )
                 is not None
             )
+        assert None not in server_docker_ids()
+        mock_unraid_client.typed_get_containers_safe.assert_awaited()
+        mock_unraid_client.get_container_update_statuses.assert_awaited()
+        assert mock_unraid_client.subscribe_container_stats.call_count == 2
 
         # Later discovery works without another reload
         mock_unraid_client.typed_get_containers_safe.return_value = [web, db, cache]

@@ -55,7 +55,7 @@ from .coordinator import (
     UnraidSystemCoordinator,
 )
 from .frontend import async_register_frontend
-from .monitoring import MONITORING_OPTIONS, UPS_MONITORING
+from .monitoring import DOCKER_MONITORING, MONITORING_OPTIONS, UPS_MONITORING
 from .websocket import UnraidWebSocketManager
 
 if TYPE_CHECKING:
@@ -549,6 +549,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
         storage_coordinator=storage_coordinator,
         server_name=server_name,
         enable_ups_updates=UPS_MONITORING.is_enabled(entry.options),
+        enable_container_stats=DOCKER_MONITORING.is_enabled(entry.options),
         hass=hass,
         config_entry=entry,
     )

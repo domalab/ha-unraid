@@ -140,7 +140,7 @@ You can change integration options at any time after setup. Saving changes reloa
 1. Go to **Settings** → **Devices & Services**.
 2. Find the Unraid entry and select **Configure**.
 3. Adjust these options:
-   - **Enable Docker container monitoring**: Enabled by default. When disabled, Home Assistant does not create per-container switches, buttons, sensors, binary sensors, or update entities. It also removes existing per-container entities for that server. Docker data polling and server-level Docker summary sensors and buttons continue.
+   - **Enable Docker container monitoring**: Enabled by default. When disabled, the integration does not query containers or container update statuses, or subscribe to container statistics. Home Assistant does not create Docker entities, and it removes existing ones for that server. This includes the per-container entities, the Docker total sensors, the Container Updates Available sensor, and the **Check Container Updates** and **Update All Containers** buttons. The **CPU Usage** sensor remains.
    - **Enable container update sensors**: Enabled by default. Applies only when Docker container monitoring is enabled.
    - **Enable virtual machine monitoring**: Enabled by default. When disabled, the integration does not query virtual machines. Home Assistant does not create per-VM switches, buttons, or status sensors. It also removes existing per-VM entities for that server.
    - **Enable UPS monitoring**: Enabled by default. When disabled, the integration does not query UPS devices or subscribe to UPS updates. Home Assistant does not create UPS entities, and it removes existing UPS entities for that server. Use this when another integration, such as NUT, supplies the UPS data.
@@ -150,6 +150,8 @@ You can change integration options at any time after setup. Saving changes reloa
    - **UPS nominal power (W)**: Required for the UPS Power sensor in the Energy Dashboard. Shown when UPS monitoring is enabled and the server reports a UPS.
 
 > **Important**: Disabling Docker, VM, UPS, or network monitoring removes only Home Assistant entity records. It does not touch containers, VMs, UPS settings, or network settings on your Unraid server.
+>
+> Disabling Docker monitoring also stops the integration's Docker requests to the server. Your containers keep running.
 >
 > Removing records discards entity customisations and can break dashboards or automations. When you enable an option again, Home Assistant recreates entities with default settings.
 >

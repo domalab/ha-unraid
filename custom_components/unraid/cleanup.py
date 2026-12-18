@@ -692,7 +692,7 @@ def async_cleanup_disabled_docker_entities(
     *,
     raw_uuid: str | None = None,
 ) -> int:
-    """Remove all per-container Docker entity records when Docker monitoring is off."""
+    """Remove all Docker entity records when Docker monitoring is off."""
     return async_cleanup_disabled_monitoring_entities(
         hass, entry, server_uuid, DOCKER_MONITORING, raw_uuid=raw_uuid
     )
