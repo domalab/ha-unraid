@@ -142,9 +142,10 @@ You can change integration options at any time after setup. Saving changes reloa
 3. Adjust these options:
    - **Enable Docker container monitoring**: Enabled by default. When disabled, the integration does not query containers or container update statuses, or subscribe to container statistics. Home Assistant does not create Docker entities, and it removes existing ones for that server. This includes the per-container entities, the Docker total sensors, the Container Updates Available sensor, and the **Check Container Updates** and **Update All Containers** buttons. The **CPU Usage** sensor remains.
    - **Enable container update sensors**: Enabled by default. Applies only when Docker container monitoring is enabled.
-   - **Enable virtual machine monitoring**: Enabled by default. When disabled, Home Assistant does not create per-VM switches, buttons, or status sensors. It also removes existing per-VM entities for that server.
+   - **Enable virtual machine monitoring**: Enabled by default. When disabled, the integration does not query virtual machines. Home Assistant does not create per-VM switches, buttons, or status sensors. It also removes existing per-VM entities for that server.
    - **Enable UPS monitoring**: Enabled by default. When disabled, the integration does not query UPS devices or subscribe to UPS updates. Home Assistant does not create UPS entities, and it removes existing UPS entities for that server. Use this when another integration, such as NUT, supplies the UPS data.
    - **Enable network monitoring**: Enabled by default. When disabled, the integration does not query per-interface network metrics or interface details. Home Assistant does not create per-interface network sensors or link binary sensors, and it removes existing ones for that server. These sensors show receive and transmit rates, link speed, and IP address. Server-level network information, such as access URLs, remains. Disabling this option can lower load on the Unraid server, especially on servers with many Docker network interfaces. The Network Interfaces card then shows no interfaces.
+   - **Enable system temperature monitoring**: Enabled by default. When disabled, the integration does not query board and chassis temperature sensors. Home Assistant does not create system temperature sensors or the average temperature sensor, and it removes existing ones for that server. The CPU temperature sensor and disk temperature sensors remain. Disabling this option lowers load on the Unraid server. It has no effect on API versions earlier than 4.37.6, which never report these sensors.
    - **UPS capacity (VA)**: Optional. Your UPS VA rating for reference. Shown when UPS monitoring is enabled and the server reports a UPS.
    - **UPS nominal power (W)**: Required for the UPS Power sensor in the Energy Dashboard. Shown when UPS monitoring is enabled and the server reports a UPS.
 
@@ -270,7 +271,7 @@ The integration only creates entities for available services:
 - **No VMs defined** → No VM switches created
 - **No shares** → No share sensors created
 
-Entities are automatically created when services become available. Per-container Docker discovery pauses while **Enable Docker container monitoring** is off. Per-VM discovery pauses while **Enable virtual machine monitoring** is off. UPS queries stop while **Enable UPS monitoring** is off. Per-interface network queries stop while **Enable network monitoring** is off.
+Entities are automatically created when services become available. Per-container Docker discovery pauses while **Enable Docker container monitoring** is off. VM queries stop while **Enable virtual machine monitoring** is off. UPS queries stop while **Enable UPS monitoring** is off. Per-interface network queries stop while **Enable network monitoring** is off.
 
 ## Custom Dashboard Cards
 
@@ -288,6 +289,8 @@ The integration includes a suite of 8 modern custom Lovelace cards bundled direc
 | **Control Center** | `custom:unraid-dashboard-card` | All-in-one unified dashboard with instant tab switching across all Unraid subsystems. |
 
 The integration keeps known hardware temperature entities if readings stop. These entities show an unknown value until readings return. Hardware temperature entities require Unraid API 4.37.6 or later and supported sensors. Older or unknown API versions omit temperature queries to preserve disk standby. On supported servers, entities appear automatically when valid readings become available, including after setup. Reload the integration after upgrading the server API so capability detection runs again.
+
+When **Enable system temperature monitoring** is off, the integration does not query hardware temperatures and removes these entities. CPU and disk temperatures remain.
 
 Server memory subtitles use the native RAM-used sensor, matching the percentage gauge without counting cached memory as used. Storage capacities use the current entity attributes and keep unknown readings distinct from zero. Disk rows combine metrics by device identity when unambiguous, including entity IDs with Home Assistant collision suffixes. Network discovery excludes explicitly foreign registry ownership, and traffic labels respect Home Assistant display units and locale.
 

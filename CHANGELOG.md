@@ -7,9 +7,14 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Added
+
+- Add an **Enable system temperature monitoring** option in the integration options flow ([#498](https://github.com/tinkerologie/ha-unraid/issues/498)). It is on by default. When it is off, the integration requests system metrics without board and chassis temperatures. It removes the system temperature sensors and the average temperature sensor. CPU and disk temperatures remain. On API versions earlier than 4.37.6, the option has no effect.
+
 ### Changed
 
 - The Docker, VM and Network dashboard cards now say that a monitoring option can be off when they find no resources ([#495](https://github.com/tinkerologie/ha-unraid/issues/495)). Filtered empty lists keep their current messages.
+- When **Enable virtual machine monitoring** is off, the integration no longer queries virtual machines on the Unraid server ([#497](https://github.com/tinkerologie/ha-unraid/issues/497)). Diagnostics then report 0 VMs.
 - Turning off **Enable Docker container monitoring** now stops all Docker requests to the Unraid server ([#496](https://github.com/tinkerologie/ha-unraid/issues/496)):
   - The integration no longer queries containers or container update statuses, or subscribes to container statistics.
   - It also removes the Docker Total CPU, Docker Total Memory % and Docker Total Memory Used sensors, and the Container Updates Available sensor.
