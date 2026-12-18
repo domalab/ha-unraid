@@ -10,6 +10,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 ### Changed
 
 - The Docker, VM and Network dashboard cards now say that a monitoring option can be off when they find no resources ([#495](https://github.com/tinkerologie/ha-unraid/issues/495)). Filtered empty lists keep their current messages.
+- When **Enable virtual machine monitoring** is off, the integration no longer queries virtual machines on the Unraid server ([#497](https://github.com/tinkerologie/ha-unraid/issues/497)). Diagnostics then report 0 VMs.
 
 ## [2026.12.4] - 2026-12-18
 
