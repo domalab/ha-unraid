@@ -543,6 +543,7 @@ async def test_setup_entry_skips_entities_when_updates_disabled() -> None:
     ]
 
     system_coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    system_coordinator.docker_entities = DockerEntityLifecycle(updates_enabled=False)
     system_coordinator.data = make_system_data(containers=containers)
 
     runtime_data = MagicMock(spec=UnraidRuntimeData)

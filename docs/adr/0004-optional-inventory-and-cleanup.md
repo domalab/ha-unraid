@@ -28,6 +28,7 @@ The integration can show old data until a query succeeds.
 Disabling any of these options causes option-driven cleanup:
 
 - **Enable Docker container monitoring**
+- **Enable container update sensors**
 - **Enable virtual machine monitoring**
 - **Enable UPS monitoring**
 - **Enable network monitoring**

@@ -19,6 +19,10 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - The integration no longer queries containers or container update statuses, or subscribes to container statistics.
   - It also removes the Docker Total CPU, Docker Total Memory % and Docker Total Memory Used sensors, and the Container Updates Available sensor.
   - It also removes the **Check Container Updates** and **Update All Containers** buttons. Turn the option on again to restore them.
+- Turning off **Enable container update sensors** now stops the container update-status request to the Unraid server ([#499](https://github.com/tinkerologie/ha-unraid/issues/499)):
+  - It removes the per-container update entities, the update-available binary sensors and the Container Updates Available sensor.
+  - It also removes the **Check Container Updates** and **Update All Containers** buttons. Turn the option on again to restore them.
+  - Container switches, Docker totals and container statistics continue. With Docker monitoring off, the option has no further effect.
 
 ## [2026.12.4] - 2026-12-18
 

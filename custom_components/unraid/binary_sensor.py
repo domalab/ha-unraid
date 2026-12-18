@@ -1412,21 +1412,22 @@ async def async_setup_entry(
     _LOGGER.debug("Adding %d binary_sensor entities", len(entities))
     async_add_entities(entities)
 
-    # Container update-available binary sensors (enabled by default).
-    # Containers created after setup get sensors on the next coordinator
-    # refresh — no integration reload needed.
-    entry.async_on_unload(
-        system_coordinator.docker_entities.async_register_platform(
-            coordinator=system_coordinator,
-            platform="binary_sensor",
-            async_add_entities=async_add_entities,
-            create_entities=lambda container: [
-                ContainerUpdateAvailableBinarySensor(
-                    system_coordinator, server_uuid, server_name, container
-                )
-            ],
+    # Container update-available binary sensors (enabled by default), only
+    # while container updates are on. Containers created after setup get
+    # sensors on the next coordinator refresh — no integration reload needed.
+    if system_coordinator.docker_entities.updates_enabled:
+        entry.async_on_unload(
+            system_coordinator.docker_entities.async_register_platform(
+                coordinator=system_coordinator,
+                platform="binary_sensor",
+                async_add_entities=async_add_entities,
+                create_entities=lambda container: [
+                    ContainerUpdateAvailableBinarySensor(
+                        system_coordinator, server_uuid, server_name, container
+                    )
+                ],
+            )
         )
-    )
 
     # Network interface link status binary sensors (Unraid API 4.35+ / unraid-api 1.13+)
     entry.async_on_unload(
