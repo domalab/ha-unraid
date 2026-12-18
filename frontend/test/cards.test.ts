@@ -2092,6 +2092,208 @@ describe("storage name suffixes and fallback parity metadata", () => {
   });
 });
 
+describe("UnraidStorageCard disk health and thermal thresholds (#485)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  function diskRow(card: HTMLElement, name: string): Element {
+    const row = [...card.shadowRoot!.querySelectorAll(".item-list .list-row")].find(
+      (r) => r.textContent!.includes(name)
+    );
+    expect(row).toBeDefined();
+    return row!;
+  }
+
+  function tempBadge(row: Element): HTMLElement {
+    const badge = row.querySelector<HTMLElement>(
+      '.row-right .badge[title^="Temperature:"], .row-right .badge[title="Disk is in standby"]'
+    );
+    expect(badge).not.toBeNull();
+    return badge!;
+  }
+
+  function healthBadgeText(row: Element): string {
+    const badges = [...row.querySelectorAll<HTMLElement>(".row-right .badge")];
+    const health = badges.find((b) =>
+      /\b(Healthy|Warning|Error)\b/.test(b.textContent ?? "")
+    );
+    expect(health).toBeDefined();
+    return health!.textContent!.trim().replace(/\s+/g, " ");
+  }
+
+  it("renders a healthy SSD at 50°C as Healthy with normal temperature pill", async () => {
+    const hass = storageFixture(true);
+    hass.states["sensor.cube_disk_cache_pool_2_usage_2"]!.attributes = {
+      ...hass.states["sensor.cube_disk_cache_pool_2_usage_2"]!.attributes,
+      rotational: false,
+      transport: "nvme",
+      temperature_celsius: 50,
+      spin_state: "active",
+      warning_temp: 30,
+      critical_temp: 40,
+    };
+    hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.state = "50";
+    hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.attributes = {
+      device: "nvme0n1",
+      unit_of_measurement: "°C",
+      rotational: false,
+      transport: "nvme",
+      warning_temp: 30,
+      critical_temp: 40,
+    };
+
+    const card = await renderMetricCard(UnraidStorageCard, hass);
+    const row = diskRow(card, "Cache (POOL_2)");
+    expect(healthBadgeText(row)).toBe("Healthy");
+    expect(tempBadge(row).textContent!.trim()).toBe("50°C");
+    expect(tempBadge(row).getAttribute("style")).toContain("--unraid-online");
+  });
+
+  it.each([
+    [60, "--unraid-online"],
+    [61, "--unraid-warning"],
+    [70, "--unraid-warning"],
+    [71, "--unraid-error"],
+  ])(
+    "applies SSD/NVMe strict > thresholds at %i°C (%s) without degrading Health",
+    async (tempC, expectedVar) => {
+      const hass = storageFixture(true);
+      hass.states["sensor.cube_disk_cache_pool_2_usage_2"]!.attributes = {
+        ...hass.states["sensor.cube_disk_cache_pool_2_usage_2"]!.attributes,
+        rotational: false,
+        spin_state: "active",
+      };
+      hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.state = String(tempC);
+
+      const card = await renderMetricCard(UnraidStorageCard, hass);
+      const row = diskRow(card, "Cache (POOL_2)");
+      expect(healthBadgeText(row)).toBe("Healthy");
+      expect(tempBadge(row).textContent!.trim()).toBe(`${tempC}°C`);
+      expect(tempBadge(row).getAttribute("style")).toContain(expectedVar);
+    }
+  );
+
+  it("classifies transport 'NVMe' as SSD even when rotational is absent", async () => {
+    const hass = storageFixture(true);
+    hass.states["sensor.cube_disk_cache_pool_2_usage_2"]!.attributes = {
+      ...hass.states["sensor.cube_disk_cache_pool_2_usage_2"]!.attributes,
+      transport: "NVMe",
+      spin_state: "active",
+    };
+    hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.state = "60";
+
+    const card = await renderMetricCard(UnraidStorageCard, hass);
+    const row = diskRow(card, "Cache (POOL_2)");
+    expect(healthBadgeText(row)).toBe("Healthy");
+    expect(tempBadge(row).getAttribute("style")).toContain("--unraid-online");
+  });
+
+  it.each([
+    [45, "--unraid-online"],
+    [46, "--unraid-warning"],
+    [55, "--unraid-warning"],
+    [56, "--unraid-error"],
+  ])(
+    "applies HDD strict > thresholds at %i°C (%s) without degrading Health",
+    async (tempC, expectedVar) => {
+      const hass = storageFixture(true);
+      hass.states["sensor.cube_disk_disk1_usage_2"]!.attributes = {
+        ...hass.states["sensor.cube_disk_disk1_usage_2"]!.attributes,
+        rotational: true,
+        transport: "ata",
+        spin_state: "active",
+      };
+      hass.states["sensor.cube_disk_disk1_temp_2"]!.state = String(tempC);
+
+      const card = await renderMetricCard(UnraidStorageCard, hass);
+      const row = diskRow(card, "Disk 1");
+      expect(healthBadgeText(row)).toBe("Healthy");
+      expect(tempBadge(row).textContent!.trim()).toBe(`${tempC}°C`);
+      expect(tempBadge(row).getAttribute("style")).toContain(expectedVar);
+    }
+  );
+
+  it("falls back to HDD thresholds when rotational and transport are absent", async () => {
+    const hass = storageFixture(true);
+    hass.states["sensor.cube_disk_disk1_temp_2"]!.state = "46";
+
+    const card = await renderMetricCard(UnraidStorageCard, hass);
+    const row = diskRow(card, "Disk 1");
+    expect(healthBadgeText(row)).toBe("Healthy");
+    expect(tempBadge(row).getAttribute("style")).toContain("--unraid-warning");
+  });
+
+  it("merges rotational and transport from health-only disk entities", async () => {
+    const hass = storageFixture(true);
+    hass.states["binary_sensor.cube_disk_parity_health_3"]!.attributes = {
+      ...hass.states["binary_sensor.cube_disk_parity_health_3"]!.attributes,
+      spinning: true,
+      temperature: 50,
+      rotational: false,
+      transport: "nvme",
+    };
+
+    const card = await renderMetricCard(UnraidStorageCard, hass);
+    const row = diskRow(card, "Parity");
+    expect(healthBadgeText(row)).toBe("Healthy");
+    expect(tempBadge(row).textContent!.trim()).toBe("50°C");
+    expect(tempBadge(row).getAttribute("style")).toContain("--unraid-online");
+  });
+
+  it.each([
+    ["122", false, "--unraid-online"],
+    ["142", false, "--unraid-warning"],
+    ["160", false, "--unraid-error"],
+    ["115", true, "--unraid-warning"],
+  ])(
+    "displays %s°F and normalizes to °C for thresholds (rotational=%s → %s)",
+    async (tempF, rotational, expectedVar) => {
+      const hass = storageFixture(true);
+      hass.states["sensor.cube_disk_cache_pool_2_usage_2"]!.attributes = {
+        ...hass.states["sensor.cube_disk_cache_pool_2_usage_2"]!.attributes,
+        rotational,
+        spin_state: "active",
+      };
+      hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.state = tempF;
+      hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.attributes = {
+        device: "nvme0n1",
+        unit_of_measurement: "°F",
+      };
+
+      const card = await renderMetricCard(UnraidStorageCard, hass);
+      const row = diskRow(card, "Cache (POOL_2)");
+      expect(healthBadgeText(row)).toBe("Healthy");
+      expect(tempBadge(row).textContent!.trim()).toBe(`${tempF}°F`);
+      expect(tempBadge(row).getAttribute("style")).toContain(expectedVar);
+    }
+  );
+
+  it("preserves Health badge Warning and Error rules for errors, health sensor, and disk status", async () => {
+    const hass = storageFixture(true);
+    // 1..9 errors -> Warning (N)
+    hass.states["sensor.cube_disk_disk1_errors_2"]!.state = "3";
+    // disk_health on -> Error
+    hass.states["binary_sensor.cube_disk_disk2_health"]!.state = "on";
+    // error status string -> Error
+    hass.states["binary_sensor.cube_disk_cache_pool_2_health"]!.attributes = {
+      ...hass.states["binary_sensor.cube_disk_cache_pool_2_health"]!.attributes,
+      status: "DISK_DSBL",
+    };
+
+    const card = await renderMetricCard(UnraidStorageCard, hass);
+    expect(healthBadgeText(diskRow(card, "Disk 1"))).toBe("Warning (3)");
+    expect(healthBadgeText(diskRow(card, "Disk 2"))).toBe("Error");
+    expect(healthBadgeText(diskRow(card, "Cache (POOL_2)"))).toBe("Error");
+
+    // errors >= 10 -> Error (N)
+    hass.states["sensor.cube_disk_disk1_errors_2"]!.state = "10";
+    const card2 = await renderMetricCard(UnraidStorageCard, hass);
+    expect(healthBadgeText(diskRow(card2, "Disk 1"))).toBe("Error (10)");
+  });
+});
+
 function dockerPauseHass(): HomeAssistant {
   const hass = createMockHass();
   hass.states["switch.cube_docker_container_plex"]!.attributes.container_name = "Web";

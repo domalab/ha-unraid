@@ -25,7 +25,18 @@ const ARRAY_OPERATION_LABELS = new Map<string, string>([
   ["other", "Array Operation"],
 ]);
 
+// Unraid default.cfg disk temperature thresholds (°C, strict > matching exceed()).
+// Do not use ArrayDisk warning_temp/critical_temp attributes here: in Unraid's
+// GraphQL schema, ArrayDisk.warning and ArrayDisk.critical are disk space %
+// thresholds, not temperature thresholds.
+const HDD_TEMP_WARNING_C = 45;
+const HDD_TEMP_CRITICAL_C = 55;
+const SSD_TEMP_WARNING_C = 60;
+const SSD_TEMP_CRITICAL_C = 70;
+
 export type DiskHealthLevel = "healthy" | "warning" | "error";
+
+export type TemperatureUnit = "°C" | "°F";
 
 export interface DiskItem {
   id: string;
@@ -36,6 +47,10 @@ export interface DiskItem {
   usagePct: number | null;
   temp: string;
   tempNum?: number;
+  tempCelsius?: number;
+  tempUnit?: TemperatureUnit;
+  rotational?: boolean;
+  transport?: string;
   errors: number;
   health: DiskHealthLevel;
   statusText?: string;
@@ -43,6 +58,86 @@ export interface DiskItem {
   spinEntityId?: string;
   freeSpace?: string;
   totalSpace?: string;
+}
+
+interface TemperatureReading {
+  displayValue: number;
+  celsius: number;
+  unit: TemperatureUnit;
+}
+
+function parseTemperatureAttribute(value: unknown): number | undefined {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? value : undefined;
+  }
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed) return undefined;
+    const parsed = Number(trimmed);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function celsiusReading(value: unknown): TemperatureReading | undefined {
+  const celsius = parseTemperatureAttribute(value);
+  if (celsius === undefined) return undefined;
+  return { displayValue: celsius, celsius, unit: "°C" };
+}
+
+function parseTemperatureReading(
+  state: string,
+  unitAttr: unknown
+): TemperatureReading | undefined {
+  const displayValue = parseTemperatureAttribute(state);
+  if (displayValue === undefined) return undefined;
+  const rawUnit = typeof unitAttr === "string" ? unitAttr.trim() : "";
+  const isFahrenheit = rawUnit === "°F" || rawUnit.toUpperCase() === "F";
+  const unit: TemperatureUnit = isFahrenheit ? "°F" : "°C";
+  const celsius = isFahrenheit ? ((displayValue - 32) * 5) / 9 : displayValue;
+  return { displayValue, celsius, unit };
+}
+
+function applyTemperature(
+  disk: DiskItem,
+  reading: TemperatureReading | undefined
+): void {
+  if (!reading) return;
+  disk.temp = `${reading.displayValue}${reading.unit}`;
+  disk.tempNum = reading.displayValue;
+  disk.tempCelsius = reading.celsius;
+  disk.tempUnit = reading.unit;
+}
+
+function isSolidStateDisk(
+  rotational: boolean | undefined,
+  transport: string | undefined
+): boolean {
+  return rotational === false || transport?.trim().toLowerCase() === "nvme";
+}
+
+function diskTempColor(tempCelsius: number, isSsd: boolean): string {
+  const warning = isSsd ? SSD_TEMP_WARNING_C : HDD_TEMP_WARNING_C;
+  const critical = isSsd ? SSD_TEMP_CRITICAL_C : HDD_TEMP_CRITICAL_C;
+  if (tempCelsius > critical) return "var(--unraid-error)";
+  if (tempCelsius > warning) return "var(--unraid-warning)";
+  return "var(--unraid-online)";
+}
+
+function mergeDriveType(disk: DiskItem, entity: HassEntity): void {
+  if (
+    disk.rotational === undefined &&
+    typeof entity.attributes.rotational === "boolean"
+  ) {
+    disk.rotational = entity.attributes.rotational;
+  }
+  if (
+    disk.transport === undefined &&
+    typeof entity.attributes.transport === "string" &&
+    entity.attributes.transport.trim()
+  ) {
+    disk.transport = entity.attributes.transport.trim();
+  }
 }
 
 export function formatDiskName(rawName: string, id: string): string {
@@ -193,26 +288,30 @@ export class UnraidStorageCard extends BaseUnraidCard {
 
       const attrSpin =
         u.attributes.spin_state === "active" || u.attributes.spinning === true;
-      const attrTemp = u.attributes.temperature_celsius ?? u.attributes.temperature;
+      const attrTemp = celsiusReading(
+        u.attributes.temperature_celsius ?? u.attributes.temperature
+      );
       const attrErrors = Number(u.attributes.num_errors ?? 0);
       const attrStatus = (u.attributes.status as string) || "DISK_OK";
 
-      diskMap.set(diskKey, {
+      const item: DiskItem = {
         id: diskKey,
         name: cleanName,
         isParity,
         isCache,
         isBoot,
         usagePct: this.percentValue(u),
-        temp: attrTemp !== undefined && attrTemp !== null ? `${attrTemp}°C` : "*",
-        tempNum: typeof attrTemp === "number" ? attrTemp : undefined,
+        temp: "*",
         errors: attrErrors,
         health: "healthy",
         statusText: attrStatus,
         isSpinning: attrSpin,
         freeSpace: this.attributeText(u, ["free"]),
         totalSpace: this.attributeText(u, ["total"]),
-      });
+      };
+      applyTemperature(item, attrTemp);
+      mergeDriveType(item, u);
+      diskMap.set(diskKey, item);
     }
 
     // 2. Add any disks from healthEntities not yet in diskMap (e.g. Parity disk)
@@ -238,32 +337,39 @@ export class UnraidStorageCard extends BaseUnraidCard {
       const attrSpin =
         h.attributes.spinning === true ||
         (h.attributes.standby !== undefined ? !h.attributes.standby : false);
-      const attrTemp = h.attributes.temperature;
+      const attrTemp = celsiusReading(h.attributes.temperature);
       const attrStatus = (h.attributes.status as string) || "DISK_OK";
 
-      diskMap.set(diskKey, {
+      const item: DiskItem = {
         id: diskKey,
         name: cleanName,
         isParity,
         isCache,
         isBoot,
         usagePct: null,
-        temp: attrTemp !== undefined && attrTemp !== null ? `${attrTemp}°C` : "*",
-        tempNum: typeof attrTemp === "number" ? attrTemp : undefined,
+        temp: "*",
         errors: 0,
         health: h.state === "on" ? "error" : "healthy",
         statusText: attrStatus,
         isSpinning: attrSpin,
-      });
+      };
+      applyTemperature(item, attrTemp);
+      mergeDriveType(item, h);
+      diskMap.set(diskKey, item);
     }
 
     // 3. Match dedicated temperature entities
     for (const t of tempEntities) {
       const key = rowKey(t);
       const disk = diskMap.get(key);
-      if (disk && t.state !== "unavailable" && t.state !== "unknown") {
-        disk.temp = `${t.state}°C`;
-        disk.tempNum = parseFloat(t.state);
+      if (disk) {
+        mergeDriveType(disk, t);
+        if (t.state !== "unavailable" && t.state !== "unknown") {
+          applyTemperature(
+            disk,
+            parseTemperatureReading(t.state, t.attributes.unit_of_measurement)
+          );
+        }
       }
     }
 
@@ -292,6 +398,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
       const key = rowKey(h);
       const disk = diskMap.get(key);
       if (disk) {
+        mergeDriveType(disk, h);
         if (h.attributes.status) {
           disk.statusText = h.attributes.status as string;
         }
@@ -301,8 +408,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
           disk.isSpinning = !h.attributes.standby;
         }
         if (h.attributes.temperature !== undefined && disk.temp === "*") {
-          disk.temp = `${h.attributes.temperature}°C`;
-          disk.tempNum = Number(h.attributes.temperature);
+          applyTemperature(disk, celsiusReading(h.attributes.temperature));
         }
         if (h.state === "on") {
           disk.health = "error";
@@ -310,7 +416,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
       }
     }
 
-    // 7. Calculate overall health level
+    // 7. Calculate overall health level (operational status and errors only; separate from temperature)
     for (const disk of diskMap.values()) {
       const status = (disk.statusText || "").toUpperCase();
       const hasStatusError =
@@ -322,7 +428,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
 
       if (disk.health === "error" || hasStatusError || disk.errors >= 10) {
         disk.health = "error";
-      } else if (disk.errors > 0 || (disk.tempNum !== undefined && disk.tempNum > 45)) {
+      } else if (disk.errors > 0) {
         disk.health = "warning";
       } else {
         disk.health = "healthy";
@@ -566,20 +672,22 @@ export class UnraidStorageCard extends BaseUnraidCard {
             disks.length > 0
               ? disks.map((disk) => {
                   const tempNum = disk.tempNum ?? parseFloat(disk.temp);
+                  const tempCelsius = disk.tempCelsius ?? tempNum;
+                  const tempUnit = disk.tempUnit ?? "°C";
                   const hasValidTemp =
                     disk.isSpinning &&
-                    !isNaN(tempNum) &&
+                    Number.isFinite(tempNum) &&
+                    Number.isFinite(tempCelsius) &&
                     disk.temp !== "*" &&
                     disk.temp !== "unavailable";
+                  const isSsd = isSolidStateDisk(disk.rotational, disk.transport);
                   const tempColor = hasValidTemp
-                    ? tempNum > 45
-                      ? "var(--unraid-error)"
-                      : tempNum > 36
-                        ? "var(--unraid-warning)"
-                        : "var(--unraid-online)"
+                    ? diskTempColor(tempCelsius, isSsd)
                     : "var(--unraid-standby)";
 
-                  const tempDisplay = hasValidTemp ? `${Math.round(tempNum)}°C` : "--";
+                  const tempDisplay = hasValidTemp
+                    ? `${Math.round(tempNum)}${tempUnit}`
+                    : "--";
 
                   const healthBadge =
                     disk.health === "healthy"

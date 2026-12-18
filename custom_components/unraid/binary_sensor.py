@@ -182,6 +182,10 @@ class DiskHealthBinarySensor(UnraidBinarySensorEntity[UnraidStorageCoordinator])
         if disk.isSpinning is not None:
             attrs["standby"] = not disk.isSpinning
             attrs["spinning"] = disk.isSpinning
+        if disk.rotational is not None:
+            attrs["rotational"] = disk.rotational
+        if disk.transport is not None:
+            attrs["transport"] = disk.transport
         return attrs
 
 

@@ -80,6 +80,10 @@ _Avoid_: current parity status
 The low-power condition of a disk when the disk does not rotate.
 _Avoid_: disk removed, disk unavailable
 
+**Disk health**:
+The operational condition of an array disk from its status and error count. Disk health is separate from disk temperature.
+_Avoid_: disk temperature, thermal warning
+
 **UPS**:
 An uninterruptible power supply for the Unraid server.
 _Avoid_: server power consumption
