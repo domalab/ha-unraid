@@ -9,6 +9,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ### Added
 
+- Add an **Enable network monitoring** option in the integration options flow ([#491](https://github.com/tinkerologie/ha-unraid/issues/491)). It is on by default. When it is off, the integration does not query per-interface network metrics or interface details. It does not create per-interface network sensors or link binary sensors, and it removes existing ones. Use it to lower the load on Unraid servers with many Docker network interfaces.
 - Add an **Enable system temperature monitoring** option in the integration options flow ([#498](https://github.com/tinkerologie/ha-unraid/issues/498)). It is on by default. When it is off, the integration requests system metrics without board and chassis temperatures. It removes the system temperature sensors and the average temperature sensor. CPU and disk temperatures remain. On API versions earlier than 4.37.6, the option has no effect.
 
 ### Changed
@@ -28,7 +29,6 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ### Added
 
-- Add an **Enable network monitoring** option in the integration options flow ([#491](https://github.com/tinkerologie/ha-unraid/issues/491)). It is on by default. When it is off, the integration does not query per-interface network metrics or interface details. It does not create per-interface network sensors or link binary sensors, and it removes existing ones. Use it to lower the load on Unraid servers with many Docker network interfaces.
 - Add `entity_picture` to `ContainerUpdateAvailableBinarySensor` for valid HTTP and HTTPS icon URLs. Update binary sensors now show Docker container icons ([#489](https://github.com/tinkerologie/ha-unraid/issues/489)).
 
 ## [2026.12.3] - 2026-12-18
