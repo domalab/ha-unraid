@@ -35,16 +35,14 @@ from homeassistant.helpers import entity_registry as er
 
 from .const import ARRAY_STATE_STARTED, DOMAIN
 from .coordinator import UnraidStorageData, UnraidSystemData
-from .docker_entities import DockerEntityKind, is_docker_resource_id
+from .docker_entities import DockerEntityKind
 from .monitoring import (
-    DOCKER_MONITORING,
     NETWORK_METRICS_RESOURCE_ID_RE,
-    NETWORK_MONITORING,
-    UPS_MONITORING,
-    VM_MONITORING,
+    is_docker_resource_id,
     is_network_resource_id,
+    is_vm_resource_id,
 )
-from .vm_entities import VmEntityKind, is_vm_resource_id
+from .vm_entities import VmEntityKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -629,12 +627,9 @@ def async_cleanup_disabled_monitoring_entities(
     The option's ``cleanup`` definition selects the records. Matches only
     records belonging to *entry*, ``DOMAIN``, and *server_uuid* whose resource
     ID satisfies the definition for the record's entity domain. Never removes
-    devices or raw legacy placeholder-prefix records. Returns 0 for an option
-    without a cleanup definition.
+    devices or raw legacy placeholder-prefix records.
     """
     spec = option.cleanup
-    if spec is None:
-        return 0
     resource_label = spec.resource_label
     matches = spec.matches
     ent_reg = er.async_get(hass)
@@ -683,58 +678,6 @@ def async_cleanup_disabled_monitoring_entities(
         )
 
     return removed
-
-
-def async_cleanup_disabled_docker_entities(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    server_uuid: str | None,
-    *,
-    raw_uuid: str | None = None,
-) -> int:
-    """Remove all Docker entity records when Docker monitoring is off."""
-    return async_cleanup_disabled_monitoring_entities(
-        hass, entry, server_uuid, DOCKER_MONITORING, raw_uuid=raw_uuid
-    )
-
-
-def async_cleanup_disabled_vm_entities(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    server_uuid: str | None,
-    *,
-    raw_uuid: str | None = None,
-) -> int:
-    """Remove all per-VM entity records when VM monitoring is off."""
-    return async_cleanup_disabled_monitoring_entities(
-        hass, entry, server_uuid, VM_MONITORING, raw_uuid=raw_uuid
-    )
-
-
-def async_cleanup_disabled_ups_entities(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    server_uuid: str | None,
-    *,
-    raw_uuid: str | None = None,
-) -> int:
-    """Remove all UPS entity records when UPS monitoring is off."""
-    return async_cleanup_disabled_monitoring_entities(
-        hass, entry, server_uuid, UPS_MONITORING, raw_uuid=raw_uuid
-    )
-
-
-def async_cleanup_disabled_network_entities(
-    hass: HomeAssistant,
-    entry: ConfigEntry,
-    server_uuid: str | None,
-    *,
-    raw_uuid: str | None = None,
-) -> int:
-    """Remove all per-interface network entity records when monitoring is off."""
-    return async_cleanup_disabled_monitoring_entities(
-        hass, entry, server_uuid, NETWORK_MONITORING, raw_uuid=raw_uuid
-    )
 
 
 def _async_remove_orphaned_devices(hass: HomeAssistant, entry_id: str) -> None:

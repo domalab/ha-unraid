@@ -49,11 +49,6 @@ class VmEntityKind(Enum):
         )
 
 
-def is_vm_resource_id(resource_id: str, platform: str | None = None) -> bool:
-    """Recognize only resource IDs used by per-VM entities."""
-    return any(kind.matches(resource_id, platform) for kind in VmEntityKind)
-
-
 class VmEntityLifecycle(EntityLifecycle[VmDomain]):
     """Select inventory and name keys for VM resources."""
 
@@ -61,6 +56,11 @@ class VmEntityLifecycle(EntityLifecycle[VmDomain]):
         """Track exact VM names."""
         super().__init__("VM", lambda data: data.vms, lambda vm: vm.name)
         self._enabled = enabled
+
+    @property
+    def enabled(self) -> bool:
+        """Return whether VM monitoring is on."""
+        return self._enabled
 
     def async_register_platform(
         self,

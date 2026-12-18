@@ -30,8 +30,8 @@ from custom_components.unraid.const import (
 from custom_components.unraid.docker_entities import (
     DockerEntityKind,
     DockerEntityLifecycle,
-    is_docker_resource_id,
 )
+from custom_components.unraid.monitoring import is_docker_resource_id
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator

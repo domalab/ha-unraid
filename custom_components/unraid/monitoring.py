@@ -6,7 +6,14 @@ option has one definition here: its option key, its default, and the entity
 records that setup removes while it is off. Setup, the system coordinator,
 the options flow and the platforms read these definitions.
 
-This module must not import ``cleanup`` or ``coordinator``: both import it.
+This module is the one home for resource-ID matchers and server-level
+resource IDs of monitoring options. The entity-kind modules
+(``docker_entities``, ``vm_entities``) only build per-resource IDs and match
+one kind; the category matchers combine them here. Platforms import the
+server-level resource ID constants from here.
+
+Import rule: this module may import ``const`` and the entity-kind modules.
+It must not import ``cleanup``, ``coordinator`` or a platform: they import it.
 """
 
 from __future__ import annotations
@@ -29,14 +36,103 @@ from .const import (
     DEFAULT_ENABLE_UPS_MONITORING,
     DEFAULT_ENABLE_VM_MONITORING,
 )
-from .docker_entities import (
-    is_container_update_resource_id,
-    is_docker_monitoring_resource_id,
-)
-from .vm_entities import is_vm_resource_id
+from .docker_entities import DockerEntityKind
+from .vm_entities import VmEntityKind
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+
+# --- Server-level resource IDs ---------------------------------------------
+
+DOCKER_TOTAL_CPU_RESOURCE_ID: Final = "docker_total_cpu"
+DOCKER_TOTAL_MEMORY_PCT_RESOURCE_ID: Final = "docker_total_memory_pct"
+DOCKER_TOTAL_MEMORY_BYTES_RESOURCE_ID: Final = "docker_total_memory_bytes"
+CONTAINER_UPDATES_COUNT_RESOURCE_ID: Final = "container_updates_count"
+UPDATE_ALL_CONTAINERS_RESOURCE_ID: Final = "update_all_containers"
+CHECK_CONTAINER_UPDATES_RESOURCE_ID: Final = "check_container_updates"
+# The average over all system temperature sensors.
+TEMPERATURE_AVERAGE_RESOURCE_ID: Final = "temperature_average"
+
+# --- Docker ----------------------------------------------------------------
+
+# Server-level container update entities (platform, resource ID). They exist
+# only while Docker monitoring and container updates are on (ADR 0006).
+SERVER_CONTAINER_UPDATE_RESOURCE_IDS: Final[frozenset[tuple[str, str]]] = frozenset(
+    {
+        ("sensor", CONTAINER_UPDATES_COUNT_RESOURCE_ID),
+        ("button", UPDATE_ALL_CONTAINERS_RESOURCE_ID),
+        ("button", CHECK_CONTAINER_UPDATES_RESOURCE_ID),
+    }
+)
+
+# Server-level Docker entities (platform, resource ID). They exist only while
+# Docker monitoring is on (ADR 0006).
+SERVER_DOCKER_RESOURCE_IDS: Final[frozenset[tuple[str, str]]] = (
+    frozenset(
+        {
+            ("sensor", DOCKER_TOTAL_CPU_RESOURCE_ID),
+            ("sensor", DOCKER_TOTAL_MEMORY_PCT_RESOURCE_ID),
+            ("sensor", DOCKER_TOTAL_MEMORY_BYTES_RESOURCE_ID),
+        }
+    )
+    | SERVER_CONTAINER_UPDATE_RESOURCE_IDS
+)
+
+
+def is_docker_resource_id(resource_id: str, platform: str | None = None) -> bool:
+    """Recognize per-container Docker resource IDs, not server-level ones."""
+    return any(kind.matches(resource_id, platform) for kind in DockerEntityKind)
+
+
+def is_docker_monitoring_resource_id(
+    resource_id: str, platform: str | None = None
+) -> bool:
+    """
+    Recognize per-container and server-level Docker resource IDs.
+
+    Server-level IDs match only on their own platform.
+    """
+    return (
+        is_docker_resource_id(resource_id, platform)
+        or (platform, resource_id) in SERVER_DOCKER_RESOURCE_IDS
+    )
+
+
+def is_container_update_resource_id(
+    resource_id: str, platform: str | None = None
+) -> bool:
+    """
+    Recognize container update resource IDs.
+
+    Matches the per-container update entities and update-available binary
+    sensors, and the server-level update count sensor and update buttons.
+    Server-level IDs match only on their own platform.
+    """
+    return (
+        DockerEntityKind.UPDATE.matches(resource_id, platform)
+        or DockerEntityKind.LEGACY_UPDATE.matches(resource_id, platform)
+        or (platform, resource_id) in SERVER_CONTAINER_UPDATE_RESOURCE_IDS
+    )
+
+
+# --- VM --------------------------------------------------------------------
+
+
+def is_vm_resource_id(resource_id: str, platform: str | None = None) -> bool:
+    """Recognize only resource IDs used by per-VM entities."""
+    return any(kind.matches(resource_id, platform) for kind in VmEntityKind)
+
+
+# --- UPS -------------------------------------------------------------------
+
+
+def is_ups_resource_id(resource_id: str, platform: str | None = None) -> bool:
+    """Recognize resource IDs used by UPS entities (``ups_<id>_<kind>``)."""
+    del platform  # UPS resource IDs are the same on each platform.
+    return resource_id.startswith("ups_")
+
+
+# --- Network ---------------------------------------------------------------
 
 # Static resource ids that start with "network_" (and must not be cleaned up)
 STATIC_NETWORK_RESOURCE_IDS: Final[frozenset[str]] = frozenset({"network_access"})
@@ -49,12 +145,6 @@ NETWORK_METRICS_RESOURCE_ID_RE: Final = re.compile(r"^network_(?P<name>.+?)_(?:r
 NETWORK_INTERFACE_RESOURCE_ID_RE: Final = re.compile(
     r"^network_(?P<name>.+?)_(?:link|speed|ip)$"
 )
-
-
-def is_ups_resource_id(resource_id: str, platform: str | None = None) -> bool:
-    """Recognize resource IDs used by UPS entities (``ups_<id>_<kind>``)."""
-    del platform  # UPS resource IDs are the same on each platform.
-    return resource_id.startswith("ups_")
 
 
 def is_network_resource_id(resource_id: str, platform: str | None = None) -> bool:
@@ -76,24 +166,29 @@ def is_network_resource_id(resource_id: str, platform: str | None = None) -> boo
     )
 
 
-# The average over all system temperature sensors.
-TEMPERATURE_AVERAGE_RESOURCE_ID: Final = "temperature_average"
+# --- System temperature ----------------------------------------------------
+
+# Per-sensor system temperature sensors use resource_id = "temp_{sensor id}".
+SYSTEM_TEMPERATURE_RESOURCE_ID_RE: Final = re.compile(r"^temp_(?P<sensor_id>.+)$")
 
 
-def is_system_temperature_resource_id(
-    resource_id: str, platform: str | None = None
-) -> bool:
+def system_temperature_resource_id(sensor_id: str) -> str:
+    """Build the resource ID of one system temperature sensor."""
+    return f"temp_{sensor_id}"
+
+
+def is_system_temperature_resource_id(resource_id: str, platform: str | None) -> bool:
     """
-    Recognize system temperature sensor resource IDs.
+    Recognize system temperature sensor resource IDs (sensor domain only).
 
     Matches ``temp_<sensor id>`` and ``temperature_average``. The CPU package
     temperature (``cpu_temp``) and disk temperatures (``disk_<id>_temp``) are
     not system temperature sensors.
     """
-    if platform not in (None, "sensor"):
+    if platform != "sensor":
         return False
-    return resource_id == TEMPERATURE_AVERAGE_RESOURCE_ID or resource_id.startswith(
-        "temp_"
+    return resource_id == TEMPERATURE_AVERAGE_RESOURCE_ID or bool(
+        SYSTEM_TEMPERATURE_RESOURCE_ID_RE.fullmatch(resource_id)
     )
 
 
@@ -117,8 +212,7 @@ class MonitoringOption:
 
     key: str
     default: bool
-    # None when setup removes nothing for the option (a platform skips it).
-    cleanup: DisabledEntityCleanup | None = None
+    cleanup: DisabledEntityCleanup
 
     def is_enabled(self, options: Mapping[str, Any]) -> bool:
         """Return whether the option is on in config entry *options*."""
@@ -131,7 +225,7 @@ DOCKER_MONITORING: Final = MonitoringOption(
     cleanup=DisabledEntityCleanup(
         resource_label="Docker",
         matches=is_docker_monitoring_resource_id,
-        manual_filter_hint="container name",
+        manual_filter_hint='each of "container" and "Docker"',
     ),
 )
 
@@ -141,7 +235,7 @@ CONTAINER_UPDATES: Final = MonitoringOption(
     cleanup=DisabledEntityCleanup(
         resource_label="container update",
         matches=is_container_update_resource_id,
-        manual_filter_hint="container name",
+        manual_filter_hint='"update"',
     ),
 )
 

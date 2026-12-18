@@ -76,66 +76,6 @@ class DockerEntityKind(Enum):
         )
 
 
-def is_docker_resource_id(resource_id: str, platform: str | None = None) -> bool:
-    """Recognize Docker resource IDs without matching aggregate entities."""
-    return any(kind.matches(resource_id, platform) for kind in DockerEntityKind)
-
-
-# Server-level container update entities (platform, resource ID). They exist
-# only while Docker monitoring and container updates are on (ADR 0006).
-SERVER_CONTAINER_UPDATE_RESOURCE_IDS: frozenset[tuple[str, str]] = frozenset(
-    {
-        ("sensor", "container_updates_count"),
-        ("button", "update_all_containers"),
-        ("button", "check_container_updates"),
-    }
-)
-
-# Server-level Docker entities (platform, resource ID). They exist only while
-# Docker monitoring is on (ADR 0006).
-SERVER_DOCKER_RESOURCE_IDS: frozenset[tuple[str, str]] = (
-    frozenset(
-        {
-            ("sensor", "docker_total_cpu"),
-            ("sensor", "docker_total_memory_pct"),
-            ("sensor", "docker_total_memory_bytes"),
-        }
-    )
-    | SERVER_CONTAINER_UPDATE_RESOURCE_IDS
-)
-
-
-def is_docker_monitoring_resource_id(
-    resource_id: str, platform: str | None = None
-) -> bool:
-    """
-    Recognize per-container and server-level Docker resource IDs.
-
-    Server-level IDs match only on their own platform.
-    """
-    return (
-        is_docker_resource_id(resource_id, platform)
-        or (platform, resource_id) in SERVER_DOCKER_RESOURCE_IDS
-    )
-
-
-def is_container_update_resource_id(
-    resource_id: str, platform: str | None = None
-) -> bool:
-    """
-    Recognize container update resource IDs.
-
-    Matches the per-container update entities and update-available binary
-    sensors, and the server-level update count sensor and update buttons.
-    Server-level IDs match only on their own platform.
-    """
-    return (
-        DockerEntityKind.UPDATE.matches(resource_id, platform)
-        or DockerEntityKind.LEGACY_UPDATE.matches(resource_id, platform)
-        or (platform, resource_id) in SERVER_CONTAINER_UPDATE_RESOURCE_IDS
-    )
-
-
 class DockerEntityLifecycle(EntityLifecycle[DockerContainer]):
     """Select inventory and name keys for Docker resources."""
 

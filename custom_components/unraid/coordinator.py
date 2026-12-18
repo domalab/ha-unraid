@@ -314,8 +314,9 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         self._cached_vms: list[VmDomain] = []
         self._vm_inventory_generation = 0
         # When VM monitoring is off, the VM query never runs (#497).
-        self.vm_monitoring_enabled = VM_MONITORING.is_enabled(config_entry.options)
-        self.vm_entities = VmEntityLifecycle(enabled=self.vm_monitoring_enabled)
+        self.vm_entities = VmEntityLifecycle(
+            enabled=VM_MONITORING.is_enabled(config_entry.options)
+        )
         # Cached UPS device list to keep the last known-good value across
         # failed optional queries.
         self._cached_ups_devices: list[UPSDevice] = []
@@ -385,7 +386,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         """
         if not self.docker_entities.enabled:
             # A successful empty inventory (ADR 0004). Setup already removed
-            # the Docker entities (async_cleanup_disabled_docker_entities).
+            # the Docker entities (DOCKER_MONITORING, through
+            # async_cleanup_disabled_monitoring_entities).
             return []
         try:
             return await self.api_client.typed_get_containers_safe()
@@ -423,9 +425,10 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
             or None if the query failed.
 
         """
-        if not self.vm_monitoring_enabled:
+        if not self.vm_entities.enabled:
             # A successful empty inventory. Setup already removed the per-VM
-            # entities (async_cleanup_disabled_vm_entities).
+            # entities (VM_MONITORING, through
+            # async_cleanup_disabled_monitoring_entities).
             return []
         try:
             return await self.api_client.typed_get_vms()
@@ -505,7 +508,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         """
         if not self.ups_monitoring_enabled:
             # A successful empty inventory. Setup already removed the UPS
-            # entities (async_cleanup_disabled_ups_entities), so stale-entity
+            # entities (UPS_MONITORING, through
+            # async_cleanup_disabled_monitoring_entities), so stale-entity
             # cleanup has nothing to remove for UPS.
             return []
 
@@ -537,7 +541,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         """
         if not self.network_monitoring_enabled:
             # A successful empty inventory. Setup already removed the network
-            # entities (async_cleanup_disabled_network_entities).
+            # entities (NETWORK_MONITORING, through
+            # async_cleanup_disabled_monitoring_entities).
             return []
         try:
             return await self.api_client.get_network_metrics()
