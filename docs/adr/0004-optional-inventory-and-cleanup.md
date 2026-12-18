@@ -37,3 +37,4 @@ Static server-level network entities, such as `network_access`, are not per-inte
 - [cleanup policy](../../custom_components/unraid/cleanup.py)
 - [listener registration](../../custom_components/unraid/__init__.py)
 - [cleanup tests](../../tests/test_cleanup.py)
+- [monitoring options stop queries](0006-monitoring-options-stop-queries.md)
