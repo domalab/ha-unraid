@@ -7,6 +7,8 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+## [2026.12.5] - 2026-12-19
+
 ### Added
 
 - Add an **Enable network monitoring** option in the integration options flow ([#491](https://github.com/tinkerologie/ha-unraid/issues/491)). It is on by default. When it is off, the integration does not query per-interface network metrics or interface details. It does not create per-interface network sensors or link binary sensors, and it removes existing ones. Use it to lower the load on Unraid servers with many Docker network interfaces.
