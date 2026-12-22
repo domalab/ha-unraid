@@ -11,6 +11,7 @@ import logging
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import (
     CONF_API_KEY,
     CONF_HOST,
@@ -476,6 +477,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:  # noqa:
 
 async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bool:
     """Set up Unraid from a config entry."""
+    await async_register_frontend(hass)
     host = entry.data[CONF_HOST]
     port = entry.data.get(CONF_PORT, DEFAULT_PORT)
     api_key = entry.data[CONF_API_KEY]
@@ -604,8 +606,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
     # entity registry contains whatever was persisted from the last run.
     _run_cleanup()
 
-    await async_register_frontend(hass)
-
     _LOGGER.info(
         "Unraid integration setup complete for %s",
         server_name,
@@ -648,8 +648,10 @@ async def async_unload_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> b
         # Close API client
         await entry.runtime_data.api_client.close()
         if not any(
-            loaded.entry_id != entry.entry_id
-            for loaded in hass.config_entries.async_loaded_entries(DOMAIN)
+            other.entry_id != entry.entry_id
+            and other.state
+            in {ConfigEntryState.LOADED, ConfigEntryState.SETUP_IN_PROGRESS}
+            for other in hass.config_entries.async_entries(DOMAIN)
         ):
             async_unregister_frontend(hass)
         _LOGGER.info("Unraid integration unloaded for entry %s", entry.title)

@@ -420,6 +420,53 @@ async def test_unload_entry_keeps_frontend_while_other_entry_loaded(
     mock_api.close.assert_called_once()
     mock_unreg.assert_not_called()
 
+    # Also keep frontend while another entry is still setting up.
+    other_entry.mock_state(hass, ConfigEntryState.SETUP_IN_PROGRESS)
+    with (
+        patch.object(
+            hass.config_entries,
+            "async_unload_platforms",
+            return_value=True,
+        ),
+        patch("custom_components.unraid.async_unregister_frontend") as mock_unreg_setup,
+    ):
+        result = await async_unload_entry(hass, entry)
+
+    assert result is True
+    mock_unreg_setup.assert_not_called()
+
+
+async def test_setup_entry_registers_frontend_before_connect(
+    hass: HomeAssistant,
+) -> None:
+    """Register frontend before connecting so offline reloads keep YAML URLs."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower",
+        data={
+            CONF_HOST: "192.168.1.100",
+            CONF_API_KEY: "test-api-key",
+        },
+        unique_id="test-uuid",
+    )
+    entry.add_to_hass(hass)
+
+    with (
+        patch(
+            "custom_components.unraid.async_register_frontend",
+            new_callable=AsyncMock,
+        ) as mock_reg,
+        patch(
+            "custom_components.unraid._async_connect_and_get_server_info",
+            new_callable=AsyncMock,
+            side_effect=ConfigEntryNotReady("server offline"),
+        ),
+        pytest.raises(ConfigEntryNotReady),
+    ):
+        await async_setup_entry(hass, entry)
+
+    mock_reg.assert_awaited_once_with(hass)
+
 
 async def test_unload_entry_platform_failure(hass: HomeAssistant) -> None:
     """Test unload when platform unload fails."""
