@@ -18,7 +18,7 @@ classifiers = [
 ]
 
 dependencies = [
-    "homeassistant>=2026.9.0",
+    "homeassistant>=2026.12.0",
     "aiohttp>=3.14.3",
     "pydantic>=2.13.4",
     "unraid-api>=1.16.2",
@@ -26,8 +26,11 @@ dependencies = [
 
 [project.optional-dependencies]
 test = [
-    "homeassistant==2026.11.0",
-    "pytest-homeassistant",
+    "homeassistant==2026.12.3",
+    # The bluetooth extra pins habluetooth==7.2.1 (<10) in 2026.12.3 so
+    # session fixtures can patch habluetooth.util.recover_adapter cleanly,
+    # while remaining compatible with Core dev's habluetooth 10.x pin.
+    "pytest-homeassistant[bluetooth]==2026.12.3",
     "pytest-cov>=7.0.0",
     "pytest-timeout>=2.4.0",
 ]
@@ -172,10 +175,6 @@ override-dependencies = [
     "pygments>=2.20.0",
     "pillow>=13.0.0",
 ]
-
-# Core 2026.11.0: update the test HA pin and plugin commit together.
-[tool.uv.sources]
-pytest-homeassistant = { git = "https://github.com/home-assistant/core.git", rev = "74cf5a49c63ed8d4d87717844bf14f79c28c9cea", subdirectory = "packages/pytest-homeassistant" }
 
 [tool.bandit]
 targets = ["custom_components/unraid"]

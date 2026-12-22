@@ -20,6 +20,7 @@ from custom_components.unraid.frontend import (
     FRONTEND_URL_BASE,
     _frontend_digest,
     async_register_frontend,
+    async_unregister_frontend,
 )
 
 MANIFEST = Path(frontend.__file__).parent / "manifest.json"
@@ -224,3 +225,67 @@ async def test_async_setup_registers_frontend(
         result = await async_setup(hass, {})
         assert result is True
         mock_reg.assert_awaited_once_with(hass)
+
+
+async def test_unregister_removes_extra_js_urls_and_allows_reregister(
+    hass: HomeAssistant, http: MagicMock
+) -> None:
+    """Unregistering removes YAML extra JS URLs and lets a reload re-register."""
+    expected_urls = list(_expected_urls().values())
+    hass.data[LOVELACE_DATA] = SimpleNamespace(resources=None)
+
+    with (
+        patch.object(frontend, "add_extra_js_url") as add_js,
+        patch.object(frontend, "remove_extra_js_url") as remove_js,
+    ):
+        await async_register_frontend(hass)
+        assert add_js.call_count == len(expected_urls)
+        assert hass.data.get(frontend._REGISTERED) is True
+        assert hass.data.get(frontend._STATIC_REGISTERED) is True
+
+        async_unregister_frontend(hass)
+        assert remove_js.call_count == len(expected_urls)
+        assert {call.args for call in remove_js.call_args_list} == {
+            (hass, url) for url in expected_urls
+        }
+        assert not hass.data.get(frontend._REGISTERED)
+        assert frontend._EXTRA_JS_URLS not in hass.data
+        assert hass.data.get(frontend._STATIC_REGISTERED) is True
+
+        # Re-registering skips static path registration and adds JS URLs again.
+        await async_register_frontend(hass)
+        assert http.async_register_static_paths.await_count == 1
+        assert add_js.call_count == len(expected_urls) * 2
+        assert hass.data.get(frontend._REGISTERED) is True
+
+
+async def test_unregister_handles_missing_frontend_store(
+    hass: HomeAssistant, http: MagicMock
+) -> None:
+    """Unregistering ignores KeyError when the frontend URL store is absent."""
+    hass.data[LOVELACE_DATA] = SimpleNamespace(resources=None)
+
+    with (
+        patch.object(frontend, "add_extra_js_url"),
+        patch.object(frontend, "remove_extra_js_url", side_effect=KeyError("missing")),
+    ):
+        await async_register_frontend(hass)
+        async_unregister_frontend(hass)
+
+    assert not hass.data.get(frontend._REGISTERED)
+    assert frontend._EXTRA_JS_URLS not in hass.data
+
+
+async def test_unregister_storage_mode_does_not_remove_extra_js_urls(
+    hass: HomeAssistant, http: MagicMock
+) -> None:
+    """Storage mode unregister clears state without calling remove_extra_js_url."""
+    with (
+        patch.object(frontend, "ResourceStorageCollection", FakeResources),
+        patch.object(frontend, "remove_extra_js_url") as remove_js,
+    ):
+        await async_register_frontend(hass)
+        async_unregister_frontend(hass)
+
+    remove_js.assert_not_called()
+    assert not hass.data.get(frontend._REGISTERED)
