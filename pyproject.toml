@@ -39,7 +39,7 @@ dev = [
     "ha-unraid[test]",
 
     # Linting and formatting
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "pre-commit>=4.6.2",
 
     # Type checking
