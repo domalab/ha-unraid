@@ -54,7 +54,7 @@ from .coordinator import (
     UnraidStorageCoordinator,
     UnraidSystemCoordinator,
 )
-from .frontend import async_register_frontend
+from .frontend import async_register_frontend, async_unregister_frontend
 from .monitoring import DOCKER_MONITORING, MONITORING_OPTIONS, UPS_MONITORING
 from .websocket import UnraidWebSocketManager
 
@@ -604,6 +604,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> bo
     # entity registry contains whatever was persisted from the last run.
     _run_cleanup()
 
+    await async_register_frontend(hass)
+
     _LOGGER.info(
         "Unraid integration setup complete for %s",
         server_name,
@@ -645,6 +647,11 @@ async def async_unload_entry(hass: HomeAssistant, entry: UnraidConfigEntry) -> b
         await entry.runtime_data.websocket_manager.async_stop()
         # Close API client
         await entry.runtime_data.api_client.close()
+        if not any(
+            loaded.entry_id != entry.entry_id
+            for loaded in hass.config_entries.async_loaded_entries(DOMAIN)
+        ):
+            async_unregister_frontend(hass)
         _LOGGER.info("Unraid integration unloaded for entry %s", entry.title)
 
     return unload_ok

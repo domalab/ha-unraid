@@ -7,6 +7,13 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Changed
+
+- Prepare the integration for Home Assistant 2027.1 and later ([#505](https://github.com/tinkerologie/ha-unraid/issues/505), [#501](https://github.com/tinkerologie/ha-unraid/issues/501)):
+  - Set the minimum Home Assistant version to `2026.12.0` in `hacs.json` and `pyproject.toml`, and update the test baseline to Home Assistant `2026.12.3` with `pytest-homeassistant==2026.12.3`.
+  - Remove empty `homekit`, `ssdp`, and `zeroconf` discovery keys from `manifest.json`.
+  - Remove registered YAML-mode frontend extra JS URLs via `remove_extra_js_url` when the last config entry unloads, and re-register cleanly on reload.
+
 ## [2026.12.5] - 2026-12-19
 
 ### Added

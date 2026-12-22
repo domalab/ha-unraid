@@ -2,7 +2,7 @@
     "name": "UNRAID",
     "render_readme": true,
     "country": [],
-    "homeassistant": "2026.9.0",
+    "homeassistant": "2026.12.0",
     "hacs": "2.0.1",
     "zip_release": true,
     "filename": "unraid.zip"

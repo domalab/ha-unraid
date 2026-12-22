@@ -352,15 +352,73 @@ async def test_unload_entry_successful(hass: HomeAssistant) -> None:
         websocket_manager=AsyncMock(),
     )
 
-    with patch.object(
-        hass.config_entries,
-        "async_unload_platforms",
-        return_value=True,
+    with (
+        patch.object(
+            hass.config_entries,
+            "async_unload_platforms",
+            return_value=True,
+        ),
+        patch("custom_components.unraid.async_unregister_frontend") as mock_unreg,
     ):
         result = await async_unload_entry(hass, entry)
 
     assert result is True
     mock_api.close.assert_called_once()
+    mock_unreg.assert_called_once_with(hass)
+
+
+async def test_unload_entry_keeps_frontend_while_other_entry_loaded(
+    hass: HomeAssistant,
+) -> None:
+    """Do not unregister frontend while another Unraid entry remains loaded."""
+    from homeassistant.config_entries import ConfigEntryState
+
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower-1",
+        data={
+            CONF_HOST: "192.168.1.100",
+            CONF_API_KEY: "test-api-key",
+        },
+        unique_id="test-uuid-1",
+    )
+    other_entry = MockConfigEntry(
+        domain=DOMAIN,
+        title="tower-2",
+        data={
+            CONF_HOST: "192.168.1.101",
+            CONF_API_KEY: "test-api-key-2",
+        },
+        unique_id="test-uuid-2",
+    )
+    entry.add_to_hass(hass)
+    other_entry.add_to_hass(hass)
+    other_entry.mock_state(hass, ConfigEntryState.LOADED)
+
+    mock_api = AsyncMock()
+    mock_api.close = AsyncMock()
+    entry.runtime_data = UnraidRuntimeData(
+        api_client=mock_api,
+        system_coordinator=MagicMock(),
+        storage_coordinator=MagicMock(),
+        infra_coordinator=MagicMock(),
+        server_info={"uuid": "test-uuid-1", "name": "tower-1"},
+        websocket_manager=AsyncMock(),
+    )
+
+    with (
+        patch.object(
+            hass.config_entries,
+            "async_unload_platforms",
+            return_value=True,
+        ),
+        patch("custom_components.unraid.async_unregister_frontend") as mock_unreg,
+    ):
+        result = await async_unload_entry(hass, entry)
+
+    assert result is True
+    mock_api.close.assert_called_once()
+    mock_unreg.assert_not_called()
 
 
 async def test_unload_entry_platform_failure(hass: HomeAssistant) -> None:
