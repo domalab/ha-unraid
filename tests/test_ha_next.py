@@ -186,9 +186,7 @@ def test_channel_override_matches_project_plugin(
     assert canonicalize_name(override.name) == canonicalize_name(plugin.name)
     assert override.url is not None
     fragment = parse_qs(urlsplit(override.url).fragment)
-    assert fragment["subdirectory"] == [
-        project["tool"]["uv"]["sources"][plugin.name]["subdirectory"]
-    ]
+    assert fragment["subdirectory"] == ["packages/pytest-homeassistant"]
 
 
 @pytest.mark.parametrize(

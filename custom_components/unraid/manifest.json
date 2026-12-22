@@ -8,13 +8,10 @@
   "connectivity": ["network"],
   "dependencies": [],
   "documentation": "https://github.com/tinkerologie/ha-unraid",
-  "homekit": {},
   "integration_type": "device",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/tinkerologie/ha-unraid/issues",
   "loggers": ["unraid_api"],
   "requirements": ["unraid-api>=1.16.2"],
-  "ssdp": [],
-  "version": "2026.12.5",
-  "zeroconf": []
+  "version": "2026.12.5"
 }
