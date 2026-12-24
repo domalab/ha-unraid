@@ -3608,30 +3608,25 @@ def _create_ups_sensors(
                 ),
             ]
         )
-        # Add UPS Energy sensor (kWh) when any power source (HA override,
-        # Unraid override, API currentPower, or API nominalPower) is available.
-        resolved = _resolve_ups_power(
+    return entities
+
+
+def _get_ups_devices_for_energy(
+    system_coordinator: UnraidSystemCoordinator,
+    ups_nominal_power: int,
+) -> list[UPSDevice]:
+    """Return UPS devices that currently have a usable power source."""
+    if not system_coordinator.data or not system_coordinator.data.ups_devices:
+        return []
+    return [
+        ups
+        for ups in system_coordinator.data.ups_devices
+        if _resolve_ups_power(
             ups,
             system_coordinator.data.ups_configuration,
             ups_nominal_power,
-        )
-        if resolved.available:
-            entities.append(
-                UPSEnergySensor(
-                    system_coordinator,
-                    server_uuid,
-                    server_name,
-                    ups,
-                    ups_nominal_power,
-                )
-            )
-            _LOGGER.debug(
-                "Created UPS Energy sensor for UPS %s (source: %s, nominal: %sW)",
-                ups.name,
-                resolved.source,
-                resolved.nominal_power if resolved.nominal_power is not None else "N/A",
-            )
-    return entities
+        ).available
+    ]
 
 
 def _create_disk_sensors(
@@ -3918,6 +3913,32 @@ async def async_setup_entry(
 
     _LOGGER.debug("Adding %d sensor entities", len(entities))
     async_add_entities(entities)
+
+    # UPS Energy sensors. Add immediately for UPS devices with a power source
+    # at setup, and dynamically if upsConfiguration (overrideUpsCapacity) or
+    # power readings recover on a later coordinator poll without a reload.
+    ups_nominal_power = entry.options.get(
+        CONF_UPS_NOMINAL_POWER, DEFAULT_UPS_NOMINAL_POWER
+    )
+    entry.async_on_unload(
+        async_add_dynamic_resource_entities(
+            coordinator=system_coordinator,
+            async_add_entities=async_add_entities,
+            get_resources=lambda: _get_ups_devices_for_energy(
+                system_coordinator, ups_nominal_power
+            ),
+            get_key=lambda ups: ups.id,
+            create_entities=lambda ups: [
+                UPSEnergySensor(
+                    system_coordinator,
+                    server_uuid,
+                    server_name,
+                    ups,
+                    ups_nominal_power,
+                )
+            ],
+        )
+    )
 
     # Share usage sensors. The Unraid API returns no shares while the array is
     # stopped, so cleanup removes these entities. Track shares by ID so the

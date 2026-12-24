@@ -3145,6 +3145,25 @@ def test_upspowersensor_available_with_api_current_power_no_nominal() -> None:
 
     assert sensor.available is True
     assert sensor.native_value == 100.0
+    attrs = sensor.extra_state_attributes
+    assert attrs["power_source"] == "api"
+    assert "nominal_power_watts" not in attrs
+
+    # Attributes when UPS is present but has no power source at all
+    ups_empty = UPSDevice(id="ups:2", name="APC Empty", status="Online")
+    coordinator_empty = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator_empty.data = make_system_data(ups_devices=[ups_empty])
+    empty_sensor = UPSPowerSensor(
+        coordinator=coordinator_empty,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups_empty,
+        ups_capacity_va=0,
+        ups_nominal_power=0,
+    )
+    empty_attrs = empty_sensor.extra_state_attributes
+    assert "power_source" not in empty_attrs
+    assert "nominal_power_watts" not in empty_attrs
 
 
 def test_upspowersensor_attributes_with_api_power() -> None:
@@ -3287,6 +3306,9 @@ def test_upsenergysensor_none_data() -> None:
 
     assert sensor.native_value == 0.0  # Energy starts at 0
     assert sensor._last_power_watts is None  # Can't calculate power
+    attrs = sensor.extra_state_attributes
+    assert attrs["nominal_power_watts"] == 800
+    assert "power_source" not in attrs
 
 
 def test_upsenergysensor_attributes() -> None:
@@ -5601,40 +5623,88 @@ def test_upsenergysensor_attributes_with_api_nominal() -> None:
     assert attrs["power_source"] == "calculated"
 
 
-def test_create_ups_sensors_creates_energy_for_unraid_override_and_current_power() -> (
-    None
-):
-    """Test _create_ups_sensors creates UPSEnergySensor for tiers 2 and 3."""
-    from custom_components.unraid.sensor import _create_ups_sensors
+@pytest.mark.asyncio
+async def test_asyncsetupentry_ups_energy_created_for_tiers_and_late_config_recovery(
+    hass,
+) -> None:
+    """Test UPSEnergySensor is added for tiers 2/3 and after initial config failure."""
+    from custom_components.unraid import UnraidRuntimeData
+    from custom_components.unraid.sensor import async_setup_entry
+    from custom_components.unraid.vm_entities import VmEntityLifecycle
 
     ups_override = UPSDevice(
         id="ups:override",
         name="APC Override",
+        status="ONLINE",
         power=UPSPower(loadPercentage=25.0),
     )
-    ups_current_only = UPSDevice(
+    ups_api = UPSDevice(
         id="ups:api",
         name="APC API",
+        status="ONLINE",
         power=UPSPower(currentPower=120.0),
     )
 
-    entry = MagicMock()
-    entry.options = {}
+    listeners: list[Any] = []
+    system_coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    system_coordinator.last_update_success = True
+    system_coordinator.docker_entities = DockerEntityLifecycle()
+    system_coordinator.vm_entities = VmEntityLifecycle()
+    # Initial setup simulates failed get_ups_configuration() (ups_configuration=None)
+    system_coordinator.data = make_system_data(
+        ups_devices=[ups_override, ups_api],
+        ups_configuration=None,
+    )
 
-    coordinator_override = MagicMock(spec=UnraidSystemCoordinator)
-    coordinator_override.data = make_system_data(
-        ups_devices=[ups_override],
+    def _add_listener(cb: Any) -> Any:
+        listeners.append(cb)
+        return lambda: None
+
+    system_coordinator.async_add_listener.side_effect = _add_listener
+
+    storage_coordinator = MagicMock(spec=UnraidStorageCoordinator)
+    storage_coordinator.data = make_storage_data()
+    infra_coordinator = MagicMock(spec=UnraidInfraCoordinator)
+    infra_coordinator.data = make_infra_data()
+
+    entry = MagicMock()
+    entry.data = {"host": "192.168.1.100"}
+    entry.options = {}
+    entry.runtime_data = UnraidRuntimeData(
+        api_client=MagicMock(),
+        system_coordinator=system_coordinator,
+        storage_coordinator=storage_coordinator,
+        infra_coordinator=infra_coordinator,
+        server_info={"uuid": "test-uuid", "name": "tower"},
+        websocket_manager=MagicMock(),
+    )
+
+    added: list[Any] = []
+    await async_setup_entry(hass, entry, added.extend)
+
+    # At setup, only ups:api (tier 3 currentPower) gets UPSEnergySensor
+    energy_sensors = [e for e in added if isinstance(e, UPSEnergySensor)]
+    assert [e._ups_id for e in energy_sensors] == ["ups:api"]
+
+    # Later poll recovers upsConfiguration with overrideUpsCapacity=750
+    system_coordinator.data = make_system_data(
+        ups_devices=[ups_override, ups_api],
         ups_configuration=UPSConfiguration(overrideUpsCapacity=750),
     )
-    entities_override = _create_ups_sensors(
-        coordinator_override, "test-uuid", "tower", entry
-    )
-    assert any(isinstance(e, UPSEnergySensor) for e in entities_override)
+    for cb in listeners:
+        cb()
 
-    coordinator_api = MagicMock(spec=UnraidSystemCoordinator)
-    coordinator_api.data = make_system_data(ups_devices=[ups_current_only])
-    entities_api = _create_ups_sensors(coordinator_api, "test-uuid", "tower", entry)
-    assert any(isinstance(e, UPSEnergySensor) for e in entities_api)
+    energy_sensors = [e for e in added if isinstance(e, UPSEnergySensor)]
+    assert [e._ups_id for e in energy_sensors] == ["ups:api", "ups:override"]
+    recovered = energy_sensors[1]
+    assert recovered.available is True
+    assert recovered._calculate_current_power() == 187.5
+
+    # Another poll does not duplicate the entity
+    for cb in listeners:
+        cb()
+    energy_sensors = [e for e in added if isinstance(e, UPSEnergySensor)]
+    assert len(energy_sensors) == 2
 
 
 # =============================================================================
