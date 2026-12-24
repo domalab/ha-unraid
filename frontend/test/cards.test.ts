@@ -2742,24 +2742,40 @@ describe("tab-strip horizontal scroll isolation (#508)", () => {
       strip.dispatchEvent(new Event("touchend", { bubbles: true, composed: true }));
       expect(bubbled).toEqual(["touchstart", "touchmove", "touchend"]);
 
-      // Multi-touch: keeps isolating until the last touch point ends
+      // Multi-touch on the strip: tracks strip touch identifiers until all strip fingers lift
+      const touchEvent = (type: string, ids: number[], pageTouchesCount = 0): Event => {
+        const ev = new Event(type, { bubbles: true, composed: true, cancelable: true });
+        Object.defineProperty(ev, "changedTouches", {
+          value: ids.map((identifier) => ({ identifier })),
+        });
+        Object.defineProperty(ev, "touches", {
+          value: Array.from({ length: pageTouchesCount }, (_, i) => ({ identifier: i })),
+        });
+        return ev;
+      };
+
       bubbled.length = 0;
       Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 600 });
       const btn = strip.querySelector<HTMLElement>(".tab-btn")!;
-      btn.dispatchEvent(new Event("touchstart", { bubbles: true, composed: true }));
-      const partialEnd = new Event("touchend", { bubbles: true, composed: true });
-      Object.defineProperty(partialEnd, "touches", { value: [{}] });
-      btn.dispatchEvent(partialEnd);
+      btn.dispatchEvent(touchEvent("touchstart", [1], 1));
+      btn.dispatchEvent(touchEvent("touchstart", [2], 2));
+      btn.dispatchEvent(touchEvent("touchend", [1], 1));
       Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 300 });
-      btn.dispatchEvent(new Event("touchmove", { bubbles: true, composed: true }));
-      const finalEnd = new Event("touchend", { bubbles: true, composed: true });
-      Object.defineProperty(finalEnd, "touches", { value: [] });
-      btn.dispatchEvent(finalEnd);
+      btn.dispatchEvent(touchEvent("touchmove", [2], 1));
+      btn.dispatchEvent(touchEvent("touchend", [2], 0));
       expect(bubbled).toEqual([]);
 
-      // After final touch ends and strip fits, new gestures bubble again
+      // Finger on strip + second finger outside strip: lifting strip finger resets immediately
+      // even though page-level `touches` still has the outside finger active
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 600 });
+      btn.dispatchEvent(touchEvent("touchstart", [10], 1));
+      btn.dispatchEvent(touchEvent("touchend", [10], 1));
+      expect(bubbled).toEqual([]);
+
+      // Next gesture when strip fits must bubble (no stale latched state)
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 300 });
       for (const type of ["touchstart", "touchmove", "touchend"]) {
-        const ev = new Event(type, { bubbles: true, composed: true, cancelable: true });
+        const ev = touchEvent(type, [20], type === "touchend" ? 0 : 1);
         btn.dispatchEvent(ev);
         expect(ev.defaultPrevented).toBe(false);
       }

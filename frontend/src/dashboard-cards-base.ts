@@ -30,6 +30,7 @@ export abstract class BaseUnraidCard extends LitElement {
 
   declare hass?: HomeAssistant;
   declare config: CardConfig;
+  private readonly _activeTabStripTouchIds = new Set<number>();
   private _tabStripTouchActive = false;
   private _isolatingTabStripTouch = false;
 
@@ -38,8 +39,9 @@ export abstract class BaseUnraidCard extends LitElement {
    *
    * Stops bubble-phase propagation only when the strip overflows horizontally,
    * latching the decision per gesture on `touchstart` so a mid-gesture layout
-   * change never orphans a bubbling `touchstart` without its `touchend`, and
-   * waiting for all touch points to end before resetting.
+   * change never orphans a bubbling `touchstart` without its `touchend`.
+   * Tracks only touch identifiers that started on this strip so touches outside
+   * the strip never leave stale latched state.
    */
   protected readonly tabStripTouchListener: EventListenerObject &
     AddEventListenerOptions = {
@@ -47,10 +49,18 @@ export abstract class BaseUnraidCard extends LitElement {
     handleEvent: (event: Event): void => {
       const strip = event.currentTarget as HTMLElement | null;
       const overflowing = Boolean(strip && strip.scrollWidth > strip.clientWidth);
+      const changedTouches =
+        "changedTouches" in event ? (event as TouchEvent).changedTouches : undefined;
+
       if (event.type === "touchstart") {
         if (!this._tabStripTouchActive) {
           this._tabStripTouchActive = true;
           this._isolatingTabStripTouch = overflowing;
+        }
+        if (changedTouches) {
+          for (const touch of Array.from(changedTouches)) {
+            this._activeTabStripTouchIds.add(touch.identifier);
+          }
         }
         if (this._isolatingTabStripTouch) {
           event.stopPropagation();
@@ -66,9 +76,14 @@ export abstract class BaseUnraidCard extends LitElement {
       }
 
       if (event.type === "touchend" || event.type === "touchcancel") {
-        const remainingTouches =
-          "touches" in event ? (event as TouchEvent).touches.length : 0;
-        if (remainingTouches === 0) {
+        if (changedTouches && changedTouches.length > 0) {
+          for (const touch of Array.from(changedTouches)) {
+            this._activeTabStripTouchIds.delete(touch.identifier);
+          }
+        } else {
+          this._activeTabStripTouchIds.clear();
+        }
+        if (this._activeTabStripTouchIds.size === 0) {
           this._tabStripTouchActive = false;
           this._isolatingTabStripTouch = false;
         }
