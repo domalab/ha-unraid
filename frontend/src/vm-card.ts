@@ -137,7 +137,15 @@ export class UnraidVmCard extends BaseUnraidCard {
           badge
         )}
 
-        <div class="tab-strip" role="group" aria-label="Virtual machine status filter">
+        <div
+          class="tab-strip ha-scrollbar"
+          role="group"
+          aria-label="Virtual machine status filter"
+          @touchstart=${this.tabStripTouchListener}
+          @touchmove=${this.tabStripTouchListener}
+          @touchend=${this.tabStripTouchListener}
+          @touchcancel=${this.tabStripTouchListener}
+        >
           <button
             type="button"
             class="tab-btn ${this._filter === "all" ? "active" : ""}"

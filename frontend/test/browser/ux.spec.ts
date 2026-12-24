@@ -666,3 +666,131 @@ test("header badges stay beside the title until they no longer fit", async ({ pa
   // A long badge wraps instead of squeezing the title.
   expect(layout["shares-card"]).toEqual({ wrapped: true, clipped: false });
 });
+
+test("tab-strip carries ha-scrollbar, scroll styles, and isolates touch only on overflow", async ({
+  page,
+}) => {
+  const result = await page.evaluate(async () => {
+    const cards = ["dashboard-card", "docker-card", "vm-card"] as const;
+    const styleReport: Record<
+      string,
+      {
+        hasHaScrollbar: boolean;
+        overscrollX: string;
+        touchAction: string;
+        btnFlexGrow: string;
+        btnFlexShrink: string;
+        btnFlexBasis: string;
+      }
+    > = {};
+
+    const probeBubbling = (
+      card: HTMLElement,
+      target: HTMLElement
+    ): { bubbled: string[]; prevented: boolean[] } => {
+      const bubbled: string[] = [];
+      const prevented: boolean[] = [];
+      const types = ["touchstart", "touchmove", "touchend"] as const;
+      const listeners = types.map((type) => {
+        const fn = (e: Event) => bubbled.push(e.type);
+        card.addEventListener(type, fn);
+        return [type, fn] as const;
+      });
+      for (const type of types) {
+        const ev = new Event(type, { bubbles: true, composed: true, cancelable: true });
+        target.dispatchEvent(ev);
+        prevented.push(ev.defaultPrevented);
+      }
+      for (const [type, fn] of listeners) card.removeEventListener(type, fn);
+      return { bubbled, prevented };
+    };
+
+    const probes: Record<
+      string,
+      {
+        narrowOverflow: boolean;
+        narrowStripProbe: { bubbled: string[]; prevented: boolean[] };
+        narrowBodyProbe: { bubbled: string[]; prevented: boolean[] };
+        wideOverflow: boolean;
+        wideStripProbe: { bubbled: string[]; prevented: boolean[] };
+        wideBodyProbe: { bubbled: string[]; prevented: boolean[] };
+      }
+    > = {};
+
+    for (const id of cards) {
+      const card = document.getElementById(id)!;
+      const strip = card.shadowRoot!.querySelector<HTMLElement>(".tab-strip")!;
+      const btn = strip.querySelector<HTMLElement>(".tab-btn")!;
+      const header = card.shadowRoot!.querySelector<HTMLElement>(".header")!;
+      const stripStyle = getComputedStyle(strip);
+      const btnStyle = getComputedStyle(btn);
+      styleReport[id] = {
+        hasHaScrollbar: strip.classList.contains("ha-scrollbar"),
+        overscrollX: stripStyle.overscrollBehaviorX,
+        touchAction: stripStyle.touchAction,
+        btnFlexGrow: btnStyle.flexGrow,
+        btnFlexShrink: btnStyle.flexShrink,
+        btnFlexBasis: btnStyle.flexBasis,
+      };
+
+      // Narrow width: force horizontal overflow on tab/filter strip
+      card.style.width = "180px";
+      await new Promise((r) => requestAnimationFrame(r));
+      const narrowOverflow = strip.scrollWidth > strip.clientWidth;
+      const narrowStripProbe = probeBubbling(card, btn);
+      const narrowBodyProbe = probeBubbling(card, header);
+
+      // Wide width: all tabs/filters fit without horizontal overflow
+      card.style.width = "1000px";
+      await new Promise((r) => requestAnimationFrame(r));
+      const wideOverflow = strip.scrollWidth > strip.clientWidth;
+      const wideStripProbe = probeBubbling(card, btn);
+      const wideBodyProbe = probeBubbling(card, header);
+
+      probes[id] = {
+        narrowOverflow,
+        narrowStripProbe,
+        narrowBodyProbe,
+        wideOverflow,
+        wideStripProbe,
+        wideBodyProbe,
+      };
+    }
+
+    return { cards, styleReport, probes };
+  });
+
+  for (const id of result.cards) {
+    expect(result.styleReport[id]).toEqual({
+      hasHaScrollbar: true,
+      overscrollX: "contain",
+      touchAction: "auto",
+      btnFlexGrow: "0",
+      btnFlexShrink: "0",
+      btnFlexBasis: "auto",
+    });
+
+    const probe = result.probes[id]!;
+    expect(probe.narrowOverflow, id).toBe(true);
+    expect(probe.narrowStripProbe.bubbled, id).toEqual([]);
+    expect(probe.narrowStripProbe.prevented, id).toEqual([false, false, false]);
+    expect(probe.narrowBodyProbe.bubbled, id).toEqual([
+      "touchstart",
+      "touchmove",
+      "touchend",
+    ]);
+
+    expect(probe.wideOverflow, id).toBe(false);
+    expect(probe.wideStripProbe.bubbled, id).toEqual([
+      "touchstart",
+      "touchmove",
+      "touchend",
+    ]);
+    expect(probe.wideStripProbe.prevented, id).toEqual([false, false, false]);
+    expect(probe.wideBodyProbe.bubbled, id).toEqual([
+      "touchstart",
+      "touchmove",
+      "touchend",
+    ]);
+  }
+});

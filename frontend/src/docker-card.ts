@@ -344,7 +344,15 @@ export class UnraidDockerCard extends BaseUnraidCard {
         <div
           style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;"
         >
-          <div class="tab-strip" role="group" aria-label="Container status filter">
+          <div
+            class="tab-strip ha-scrollbar"
+            role="group"
+            aria-label="Container status filter"
+            @touchstart=${this.tabStripTouchListener}
+            @touchmove=${this.tabStripTouchListener}
+            @touchend=${this.tabStripTouchListener}
+            @touchcancel=${this.tabStripTouchListener}
+          >
             <button
               type="button"
               class="tab-btn ${this._filter === "all" ? "active" : ""}"

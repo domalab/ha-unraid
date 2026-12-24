@@ -477,12 +477,14 @@ export const dashboardCardStyles = [
       display: flex;
       gap: var(--ha-space-1, 4px);
       overflow-x: auto;
+      overscroll-behavior-x: contain;
       padding: var(--ha-space-1, 4px);
       border-block-end: 1px solid var(--unraid-border);
       min-width: 0;
     }
     .tab-btn {
       display: inline-flex;
+      flex: none;
       align-items: center;
       justify-content: center;
       gap: var(--ha-space-2, 8px);

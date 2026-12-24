@@ -105,10 +105,14 @@ export class UnraidDashboardCard extends BaseUnraidCard {
           </div>
         </div>
         <div
-          class="tab-strip"
+          class="tab-strip ha-scrollbar"
           role="tablist"
           aria-label="Unraid sections"
           @keydown=${this.handleTabKeydown}
+          @touchstart=${this.tabStripTouchListener}
+          @touchmove=${this.tabStripTouchListener}
+          @touchend=${this.tabStripTouchListener}
+          @touchcancel=${this.tabStripTouchListener}
         >
           ${dashboardTabs.map(
             (tab) =>
