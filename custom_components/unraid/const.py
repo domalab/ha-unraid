@@ -89,7 +89,7 @@ CONF_ENABLE_SYSTEM_TEMPERATURE_MONITORING: Final = (
 # =============================================================================
 DEFAULT_PORT: Final = 80  # HTTP port for Unraid GraphQL API
 DEFAULT_UPS_CAPACITY_VA: Final = 0  # 0 = informational only
-DEFAULT_UPS_NOMINAL_POWER: Final = 0  # 0 = disabled, user must set for UPS Power sensor
+DEFAULT_UPS_NOMINAL_POWER: Final = 0  # 0 = automatic (Unraid override or API value)
 # Each monitoring option below, when off, also stops its queries (ADR 0006).
 # Query Docker containers and statistics, create Docker entities.
 DEFAULT_ENABLE_DOCKER_MONITORING: Final = True
@@ -150,6 +150,7 @@ DOCKER_POLL_INTERVAL: Final = 60  # seconds - Docker container list
 # UPS query runs every UPS_BACKOFF_INTERVAL instead of on each system poll.
 UPS_BACKOFF_FAILURE_THRESHOLD: Final = 3
 UPS_BACKOFF_INTERVAL: Final = INFRA_POLL_INTERVAL  # seconds - UPS retry cadence
+UPS_CONFIG_POLL_INTERVAL: Final = INFRA_POLL_INTERVAL  # seconds - UPS config cache
 
 # =============================================================================
 # WebSocket Subscription Constants

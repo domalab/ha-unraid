@@ -80,8 +80,8 @@
           "enable_ups_monitoring": "When disabled, the integration does not query UPS devices or subscribe to UPS updates, creates no UPS entities, and removes existing UPS entities. Use this when another integration, such as NUT, supplies the UPS data.",
           "enable_network_monitoring": "When disabled, the integration does not query per-interface network metrics or interface details. It creates no per-interface network sensors or link binary sensors and removes existing ones. Server-level network information remains. Turning this off can lower the load on the Unraid server, especially with many Docker network interfaces.",
           "enable_system_temperature_monitoring": "When disabled, the integration does not query board and chassis temperature sensors. It creates no system temperature sensors or average temperature sensor and removes existing ones. CPU and disk temperatures are not affected. Turning this off lowers the load on the Unraid server. API versions earlier than 4.37.6 never report these sensors, so the option has no effect there.",
-          "ups_capacity_va": "Optional. Your UPS VA rating (e.g., 1000 for a 1000VA UPS). Shown in sensor attributes for reference.",
-          "ups_nominal_power": "Required for UPS Power sensor. Enter the Watts value from your UPS specs. If Unraid only shows VA, check your UPS label or estimate using VA × 0.6."
+          "ups_capacity_va": "Optional. Enter the apparent power rating of your UPS in VA (for example, 1000). The integration shows this value in sensor attributes for reference only and does not use it to calculate watts.",
+          "ups_nominal_power": "Enter 0 to use the automatic value from Unraid (Unraid Override UPS Capacity if set, otherwise the API reading). Enter a value greater than 0 in watts to override the server value for UPS Power and UPS Energy calculations."
         }
       }
     },

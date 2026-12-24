@@ -33,6 +33,7 @@ from unraid_api.models import (
     TemperatureStatus,
     TemperatureSummary,
     UPSBattery,
+    UPSConfiguration,
     UPSDevice,
     UPSPower,
     VmDomain,
@@ -2885,7 +2886,7 @@ def test_upspowersensor_attributes() -> None:
     assert attrs["load_percentage"] == 20.5
     assert attrs["input_voltage"] == 120.0
     assert attrs["output_voltage"] == 118.5
-    assert attrs["power_source"] == "calculated"
+    assert attrs["power_source"] == "user_override"
 
 
 def test_upspowersensor_real_world_example() -> None:
@@ -2954,8 +2955,8 @@ def test_upspowersensor_none_load() -> None:
     assert sensor.native_value is None
 
 
-def test_upspowersensor_prefers_api_current_power() -> None:
-    """Test UPS power sensor prefers currentPower from API (v1.7.0+)."""
+def test_upspowersensor_uses_api_current_power_when_auto() -> None:
+    """Test UPS power sensor uses API currentPower when user option is 0 (auto)."""
     ups = UPSDevice(
         id="ups:1",
         name="APC",
@@ -2978,11 +2979,147 @@ def test_upspowersensor_prefers_api_current_power() -> None:
         server_name="test-server",
         ups=ups,
         ups_capacity_va=1000,
-        ups_nominal_power=800,
+        ups_nominal_power=0,
     )
 
-    # Should use API currentPower (150.0), not calculated (164.0)
     assert sensor.native_value == 150.0
+
+
+def test_upspowersensor_user_override_beats_api_and_unraid_override() -> None:
+    """Test non-zero ups_nominal_power overrides API power and Unraid override."""
+    ups = UPSDevice(
+        id="ups:1",
+        name="Smart-UPS 750",
+        status="ONLINE",
+        battery=UPSBattery(chargeLevel=100, estimatedRuntime=1500),
+        power=UPSPower(
+            inputVoltage=233.2,
+            outputVoltage=233.2,
+            loadPercentage=25.0,
+            currentPower=125.0,
+            nominalPower=500,
+        ),
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.last_update_success = True
+    coordinator.data = make_system_data(
+        ups_devices=[ups],
+        ups_configuration=UPSConfiguration(overrideUpsCapacity=750),
+    )
+
+    sensor = UPSPowerSensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups,
+        ups_capacity_va=750,
+        ups_nominal_power=1000,
+    )
+
+    assert sensor.available is True
+    assert sensor.native_value == 250.0
+    attrs = sensor.extra_state_attributes
+    assert attrs["power_source"] == "user_override"
+    assert attrs["nominal_power_watts"] == 1000
+
+
+def test_upspowersensor_unraid_override_beats_api_when_user_auto() -> None:
+    """Test Unraid overrideUpsCapacity overrides API power when HA option is 0."""
+    ups = UPSDevice(
+        id="ups:1",
+        name="Smart-UPS 750",
+        status="ONLINE",
+        battery=UPSBattery(chargeLevel=100, estimatedRuntime=1500),
+        power=UPSPower(
+            inputVoltage=233.2,
+            outputVoltage=233.2,
+            loadPercentage=25.0,
+            currentPower=125.0,
+            nominalPower=500,
+        ),
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.last_update_success = True
+    coordinator.data = make_system_data(
+        ups_devices=[ups],
+        ups_configuration=UPSConfiguration(overrideUpsCapacity=750),
+    )
+
+    sensor = UPSPowerSensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups,
+        ups_capacity_va=750,
+        ups_nominal_power=0,
+    )
+
+    assert sensor.available is True
+    assert sensor.native_value == 187.5
+    attrs = sensor.extra_state_attributes
+    assert attrs["power_source"] == "unraid_override"
+    assert attrs["nominal_power_watts"] == 750
+
+
+def test_upspowersensor_api_nominal_fallback_when_no_current_power() -> None:
+    """Test tier 4: API nominalPower fallback when currentPower and overrides absent."""
+    ups = UPSDevice(
+        id="ups:1",
+        name="APC",
+        status="ONLINE",
+        power=UPSPower(loadPercentage=25.0, nominalPower=800, currentPower=None),
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.data = make_system_data(ups_devices=[ups])
+    coordinator.last_update_success = True
+
+    sensor = UPSPowerSensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups,
+        ups_capacity_va=0,
+        ups_nominal_power=0,
+    )
+
+    assert sensor.available is True
+    assert sensor.native_value == 200.0
+    attrs = sensor.extra_state_attributes
+    assert attrs["power_source"] == "calculated"
+    assert attrs["nominal_power_watts"] == 800
+
+
+def test_upspowersensor_override_missing_load_does_not_fallback_to_api_power() -> None:
+    """Test override returns None when load is missing instead of raw API power."""
+    ups = UPSDevice(
+        id="ups:1",
+        name="Smart-UPS 750",
+        status="ONLINE",
+        power=UPSPower(loadPercentage=None, currentPower=125.0, nominalPower=500),
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.data = make_system_data(
+        ups_devices=[ups],
+        ups_configuration=UPSConfiguration(overrideUpsCapacity=750),
+    )
+
+    user_override_sensor = UPSPowerSensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups,
+        ups_nominal_power=1000,
+    )
+    unraid_override_sensor = UPSPowerSensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups,
+        ups_nominal_power=0,
+    )
+
+    assert user_override_sensor.native_value is None
+    assert unraid_override_sensor.native_value is None
 
 
 def test_upspowersensor_available_with_api_current_power_no_nominal() -> None:
@@ -3008,10 +3145,29 @@ def test_upspowersensor_available_with_api_current_power_no_nominal() -> None:
 
     assert sensor.available is True
     assert sensor.native_value == 100.0
+    attrs = sensor.extra_state_attributes
+    assert attrs["power_source"] == "api"
+    assert "nominal_power_watts" not in attrs
+
+    # Attributes when UPS is present but has no power source at all
+    ups_empty = UPSDevice(id="ups:2", name="APC Empty", status="Online")
+    coordinator_empty = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator_empty.data = make_system_data(ups_devices=[ups_empty])
+    empty_sensor = UPSPowerSensor(
+        coordinator=coordinator_empty,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups_empty,
+        ups_capacity_va=0,
+        ups_nominal_power=0,
+    )
+    empty_attrs = empty_sensor.extra_state_attributes
+    assert "power_source" not in empty_attrs
+    assert "nominal_power_watts" not in empty_attrs
 
 
 def test_upspowersensor_attributes_with_api_power() -> None:
-    """Test UPS power sensor attributes when API provides currentPower."""
+    """Test UPS power sensor attributes when API provides currentPower in auto mode."""
     ups = UPSDevice(
         id="ups:1",
         name="APC",
@@ -3033,13 +3189,12 @@ def test_upspowersensor_attributes_with_api_power() -> None:
         server_name="test-server",
         ups=ups,
         ups_capacity_va=1000,
-        ups_nominal_power=600,
+        ups_nominal_power=0,
     )
 
     attrs = sensor.extra_state_attributes
     assert attrs["model"] == "APC"
     assert attrs["power_source"] == "api"
-    # nominalPower from API takes precedence over user config
     assert attrs["nominal_power_watts"] == 800
 
 
@@ -3151,6 +3306,9 @@ def test_upsenergysensor_none_data() -> None:
 
     assert sensor.native_value == 0.0  # Energy starts at 0
     assert sensor._last_power_watts is None  # Can't calculate power
+    attrs = sensor.extra_state_attributes
+    assert attrs["nominal_power_watts"] == 800
+    assert "power_source" not in attrs
 
 
 def test_upsenergysensor_attributes() -> None:
@@ -5318,37 +5476,18 @@ def test_apiversionsensor_none_info() -> None:
 # =============================================================================
 
 
-def test_upsenergysensor_api_nominal_power_preferred() -> None:
-    """Test UPS energy sensor prefers API nominal power over user config."""
+def test_upsenergysensor_user_override_preferred() -> None:
+    """Test UPS energy sensor prefers non-zero HA user override over API and Unraid."""
     ups = UPSDevice(
         id="ups:1",
         name="APC",
-        power=UPSPower(loadPercentage=50.0, nominalPower=900),
+        power=UPSPower(loadPercentage=50.0, currentPower=350.0, nominalPower=900),
     )
     coordinator = MagicMock(spec=UnraidSystemCoordinator)
-    coordinator.data = make_system_data(ups_devices=[ups])
-
-    sensor = UPSEnergySensor(
-        coordinator=coordinator,
-        server_uuid="test-uuid",
-        server_name="test-server",
-        ups=ups,
-        ups_nominal_power=800,  # User config value
+    coordinator.data = make_system_data(
+        ups_devices=[ups],
+        ups_configuration=UPSConfiguration(overrideUpsCapacity=750),
     )
-
-    # API value (900) should be preferred over user config (800)
-    assert sensor._get_effective_nominal_power() == 900
-
-
-def test_upsenergysensor_falls_back_to_user_config() -> None:
-    """Test energy sensor falls back to user config."""
-    ups = UPSDevice(
-        id="ups:1",
-        name="APC",
-        power=UPSPower(loadPercentage=50.0),
-    )
-    coordinator = MagicMock(spec=UnraidSystemCoordinator)
-    coordinator.data = make_system_data(ups_devices=[ups])
 
     sensor = UPSEnergySensor(
         coordinator=coordinator,
@@ -5358,7 +5497,37 @@ def test_upsenergysensor_falls_back_to_user_config() -> None:
         ups_nominal_power=800,
     )
 
-    assert sensor._get_effective_nominal_power() == 800
+    assert sensor._calculate_current_power() == 400.0
+    attrs = sensor.extra_state_attributes
+    assert attrs["nominal_power_watts"] == 800
+    assert attrs["power_source"] == "user_override"
+
+
+def test_upsenergysensor_unraid_override_preferred_when_user_auto() -> None:
+    """Test UPS energy sensor uses Unraid overrideUpsCapacity when HA option is 0."""
+    ups = UPSDevice(
+        id="ups:1",
+        name="APC",
+        power=UPSPower(loadPercentage=50.0, currentPower=250.0, nominalPower=500),
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.data = make_system_data(
+        ups_devices=[ups],
+        ups_configuration=UPSConfiguration(overrideUpsCapacity=750),
+    )
+
+    sensor = UPSEnergySensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups,
+        ups_nominal_power=0,
+    )
+
+    assert sensor._calculate_current_power() == 375.0
+    attrs = sensor.extra_state_attributes
+    assert attrs["nominal_power_watts"] == 750
+    assert attrs["power_source"] == "unraid_override"
 
 
 def test_upsenergysensor_available_with_api_nominal_power() -> None:
@@ -5383,8 +5552,34 @@ def test_upsenergysensor_available_with_api_nominal_power() -> None:
     assert sensor.available is True
 
 
-def test_upsenergysensor_prefers_current_power_from_api() -> None:
-    """Test UPS energy sensor prefers direct currentPower from API."""
+def test_upsenergysensor_available_with_api_current_power_only() -> None:
+    """Test energy sensor is available with API currentPower and no nominal."""
+    ups = UPSDevice(
+        id="ups:1",
+        name="APC",
+        power=UPSPower(currentPower=140.0),
+    )
+    coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    coordinator.data = make_system_data(ups_devices=[ups])
+    coordinator.last_update_success = True
+
+    sensor = UPSEnergySensor(
+        coordinator=coordinator,
+        server_uuid="test-uuid",
+        server_name="test-server",
+        ups=ups,
+        ups_nominal_power=0,
+    )
+
+    assert sensor.available is True
+    assert sensor._calculate_current_power() == 140.0
+    attrs = sensor.extra_state_attributes
+    assert attrs["power_source"] == "api"
+    assert "nominal_power_watts" not in attrs
+
+
+def test_upsenergysensor_uses_current_power_from_api_when_auto() -> None:
+    """Test UPS energy sensor uses direct API currentPower when option is 0."""
     ups = UPSDevice(
         id="ups:1",
         name="APC",
@@ -5398,15 +5593,14 @@ def test_upsenergysensor_prefers_current_power_from_api() -> None:
         server_uuid="test-uuid",
         server_name="test-server",
         ups=ups,
-        ups_nominal_power=800,
+        ups_nominal_power=0,
     )
 
-    # Should use currentPower (350.0), not load% * nominal (50% * 900 = 450)
     assert sensor._calculate_current_power() == 350.0
 
 
 def test_upsenergysensor_attributes_with_api_nominal() -> None:
-    """Test UPS energy sensor attributes reflect API nominal power."""
+    """Test UPS energy sensor attributes reflect API nominal power in auto mode."""
     ups = UPSDevice(
         id="ups:1",
         name="APC UPS",
@@ -5420,12 +5614,97 @@ def test_upsenergysensor_attributes_with_api_nominal() -> None:
         server_uuid="test-uuid",
         server_name="test-server",
         ups=ups,
-        ups_nominal_power=800,  # User config, should be overridden by API
+        ups_nominal_power=0,
     )
 
     sensor._update_energy()
     attrs = sensor.extra_state_attributes
-    assert attrs["nominal_power_watts"] == 1000  # From API, not user config
+    assert attrs["nominal_power_watts"] == 1000
+    assert attrs["power_source"] == "calculated"
+
+
+@pytest.mark.asyncio
+async def test_asyncsetupentry_ups_energy_created_for_tiers_and_late_config_recovery(
+    hass,
+) -> None:
+    """Test UPSEnergySensor is added for tiers 2/3 and after initial config failure."""
+    from custom_components.unraid import UnraidRuntimeData
+    from custom_components.unraid.sensor import async_setup_entry
+    from custom_components.unraid.vm_entities import VmEntityLifecycle
+
+    ups_override = UPSDevice(
+        id="ups:override",
+        name="APC Override",
+        status="ONLINE",
+        power=UPSPower(loadPercentage=25.0),
+    )
+    ups_api = UPSDevice(
+        id="ups:api",
+        name="APC API",
+        status="ONLINE",
+        power=UPSPower(currentPower=120.0),
+    )
+
+    listeners: list[Any] = []
+    system_coordinator = MagicMock(spec=UnraidSystemCoordinator)
+    system_coordinator.last_update_success = True
+    system_coordinator.docker_entities = DockerEntityLifecycle()
+    system_coordinator.vm_entities = VmEntityLifecycle()
+    # Initial setup simulates failed get_ups_configuration() (ups_configuration=None)
+    system_coordinator.data = make_system_data(
+        ups_devices=[ups_override, ups_api],
+        ups_configuration=None,
+    )
+
+    def _add_listener(cb: Any) -> Any:
+        listeners.append(cb)
+        return lambda: None
+
+    system_coordinator.async_add_listener.side_effect = _add_listener
+
+    storage_coordinator = MagicMock(spec=UnraidStorageCoordinator)
+    storage_coordinator.data = make_storage_data()
+    infra_coordinator = MagicMock(spec=UnraidInfraCoordinator)
+    infra_coordinator.data = make_infra_data()
+
+    entry = MagicMock()
+    entry.data = {"host": "192.168.1.100"}
+    entry.options = {}
+    entry.runtime_data = UnraidRuntimeData(
+        api_client=MagicMock(),
+        system_coordinator=system_coordinator,
+        storage_coordinator=storage_coordinator,
+        infra_coordinator=infra_coordinator,
+        server_info={"uuid": "test-uuid", "name": "tower"},
+        websocket_manager=MagicMock(),
+    )
+
+    added: list[Any] = []
+    await async_setup_entry(hass, entry, added.extend)
+
+    # At setup, only ups:api (tier 3 currentPower) gets UPSEnergySensor
+    energy_sensors = [e for e in added if isinstance(e, UPSEnergySensor)]
+    assert [e._ups_id for e in energy_sensors] == ["ups:api"]
+
+    # Later poll recovers upsConfiguration with overrideUpsCapacity=750
+    system_coordinator.data = make_system_data(
+        ups_devices=[ups_override, ups_api],
+        ups_configuration=UPSConfiguration(overrideUpsCapacity=750),
+    )
+    for cb in listeners:
+        cb()
+
+    energy_sensors = [e for e in added if isinstance(e, UPSEnergySensor)]
+    assert [e._ups_id for e in energy_sensors] == ["ups:api", "ups:override"]
+    recovered = energy_sensors[1]
+    assert recovered.available is True
+    assert recovered._calculate_current_power() == 187.5
+
+    # Another poll does not duplicate the entity
+    for cb in listeners:
+        cb()
+    energy_sensors = [e for e in added if isinstance(e, UPSEnergySensor)]
+    assert len(energy_sensors) == 2
 
 
 # =============================================================================
@@ -7369,11 +7648,17 @@ def test_disk_usage_percent_fallback_from_fs_free() -> None:
     assert sensor.native_value == 75.0
 
 
-def _ups_coordinator(ups_devices: list) -> MagicMock:
+def _ups_coordinator(
+    ups_devices: list,
+    ups_configuration: UPSConfiguration | None = None,
+) -> MagicMock:
     """System coordinator mock with the given UPS devices."""
     coordinator = MagicMock(spec=UnraidSystemCoordinator)
     coordinator.last_update_success = True
-    coordinator.data = SimpleNamespace(ups_devices=ups_devices)
+    coordinator.data = SimpleNamespace(
+        ups_devices=ups_devices,
+        ups_configuration=ups_configuration,
+    )
     return coordinator
 
 
@@ -7455,6 +7740,15 @@ def test_ups_energy_sensor_zero_nominal_yields_none() -> None:
     )
 
     assert sensor.native_value is None
+    assert sensor.available is False
+
+    # Missing UPS with zero nominal also yields unavailable
+    coordinator_empty = _ups_coordinator([])
+    missing_sensor = UPSEnergySensor(
+        coordinator_empty, "test-uuid", "tower", ups, ups_nominal_power=0
+    )
+    assert missing_sensor.available is False
+    assert missing_sensor.native_value is None
 
 
 def test_docker_aggregates_with_only_none_values() -> None:

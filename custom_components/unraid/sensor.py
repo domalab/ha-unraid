@@ -5,8 +5,9 @@ from __future__ import annotations
 import logging
 import math
 import re
+from dataclasses import dataclass
 from datetime import UTC, datetime
-from typing import TYPE_CHECKING, Any, Final
+from typing import TYPE_CHECKING, Any, Final, Literal, TypeGuard
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -70,6 +71,7 @@ if TYPE_CHECKING:
         NetworkMetrics,
         ParityHistoryEntry,
         Share,
+        UPSConfiguration,
         UPSDevice,
         VmDomain,
     )
@@ -1947,16 +1949,120 @@ class UPSRuntimeSensor(UnraidSensorEntity[UnraidSystemCoordinator]):
         return attrs
 
 
+type _UPSPowerSource = Literal["user_override", "unraid_override", "api", "calculated"]
+
+
+@dataclass(frozen=True, slots=True)
+class _ResolvedUPSPower:
+    """Resolved UPS power reading, nominal wattage, and power source."""
+
+    watts: float | None
+    nominal_power: int | None
+    source: _UPSPowerSource | None
+    available: bool
+
+
+def _is_positive_int(value: Any) -> TypeGuard[int]:
+    """Return True when value is a positive int and not a bool."""
+    return isinstance(value, int) and not isinstance(value, bool) and value > 0
+
+
+def _resolve_ups_power(
+    ups: UPSDevice,
+    ups_configuration: UPSConfiguration | None,
+    user_nominal_power: int,
+) -> _ResolvedUPSPower:
+    """
+    Resolve UPS wattage and nominal power using 4-tier override precedence.
+
+    Precedence:
+    1. HA user option ``ups_nominal_power`` (> 0) -> ``user_override``
+    2. Unraid ``upsConfiguration.overrideUpsCapacity`` (> 0) -> ``unraid_override``
+    3. Direct API ``ups.power.currentPower`` -> ``api``
+    4. API ``ups.power.nominalPower`` (> 0) -> ``calculated``
+
+    When an override (tier 1 or 2) is active and ``loadPercentage`` is missing,
+    returns ``watts=None`` instead of falling back to un-overridden API power.
+    """
+    if _is_positive_int(user_nominal_power):
+        return _ResolvedUPSPower(
+            watts=ups.calculate_power_watts(user_nominal_power),
+            nominal_power=user_nominal_power,
+            source="user_override",
+            available=True,
+        )
+
+    override_capacity = (
+        ups_configuration.overrideUpsCapacity if ups_configuration is not None else None
+    )
+    if _is_positive_int(override_capacity):
+        return _ResolvedUPSPower(
+            watts=ups.calculate_power_watts(override_capacity),
+            nominal_power=override_capacity,
+            source="unraid_override",
+            available=True,
+        )
+
+    if ups.power.currentPower is not None:
+        api_nominal = (
+            ups.power.nominalPower if _is_positive_int(ups.power.nominalPower) else None
+        )
+        return _ResolvedUPSPower(
+            watts=round(ups.power.currentPower, 1),
+            nominal_power=api_nominal,
+            source="api",
+            available=True,
+        )
+
+    if _is_positive_int(ups.power.nominalPower):
+        return _ResolvedUPSPower(
+            watts=ups.calculate_power_watts(ups.power.nominalPower),
+            nominal_power=ups.power.nominalPower,
+            source="calculated",
+            available=True,
+        )
+
+    return _ResolvedUPSPower(
+        watts=None,
+        nominal_power=None,
+        source=None,
+        available=False,
+    )
+
+
+def _resolve_sensor_ups_power(
+    ups: UPSDevice | None,
+    data: UnraidSystemData | None,
+    user_nominal_power: int,
+) -> _ResolvedUPSPower:
+    """Resolve UPS power for an entity, handling a missing or disappeared UPS."""
+    if ups is None:
+        if _is_positive_int(user_nominal_power):
+            return _ResolvedUPSPower(
+                watts=None,
+                nominal_power=user_nominal_power,
+                source=None,
+                available=True,
+            )
+        return _ResolvedUPSPower(
+            watts=None,
+            nominal_power=None,
+            source=None,
+            available=False,
+        )
+    ups_configuration = data.ups_configuration if data is not None else None
+    return _resolve_ups_power(ups, ups_configuration, user_nominal_power)
+
+
 class UPSPowerSensor(UnraidSensorEntity[UnraidSystemCoordinator]):
     """
     UPS power consumption sensor for Energy Dashboard.
 
-    Prefers the direct currentPower value from the API (unraid-api v1.7.0+).
-    Falls back to calculating from load percentage and nominal power.
-    Formula: Power (W) = Load% / 100 * Nominal Power (W)
-
-    The UPS nominal power can be configured in the integration options
-    as a fallback when the API does not report currentPower.
+    Resolves wattage using the 4-tier precedence:
+    1. Non-zero HA ``ups_nominal_power`` override (Load% / 100 * nominal)
+    2. Positive Unraid ``overrideUpsCapacity`` (Load% / 100 * override)
+    3. Direct API ``currentPower``
+    4. API ``nominalPower`` fallback (Load% / 100 * nominal)
     """
 
     _attr_translation_key = "ups_power"
@@ -1982,8 +2088,8 @@ class UPSPowerSensor(UnraidSensorEntity[UnraidSystemCoordinator]):
             server_uuid: Server unique identifier
             server_name: Server friendly name
             ups: UPS device data
-            ups_capacity_va: UPS capacity in VA (informational)
-            ups_nominal_power: UPS nominal power in watts (fallback calculation)
+            ups_capacity_va: UPS capacity in VA (informational only)
+            ups_nominal_power: UPS nominal power override in watts (0 = auto)
 
         """
         self._ups_id = ups.id
@@ -2009,60 +2115,47 @@ class UPSPowerSensor(UnraidSensorEntity[UnraidSystemCoordinator]):
                 return ups
         return None
 
+    def _resolve_power(self) -> tuple[UPSDevice | None, _ResolvedUPSPower]:
+        """Resolve current UPS device and effective power reading."""
+        ups = self._get_ups()
+        return ups, _resolve_sensor_ups_power(
+            ups, self.coordinator.data, self._ups_nominal_power
+        )
+
     @property
     def available(self) -> bool:
         """
         Return if entity is available.
 
-        Available if the API reports currentPower or nominal power is configured.
+        Available when any power source (HA override, Unraid override, API
+        currentPower, or API nominalPower) is configured or reported.
         """
-        ups = self._get_ups()
-        if ups is not None and ups.power.currentPower is not None:
-            return super().available
-        if self._ups_nominal_power <= 0:
+        _, resolved = self._resolve_power()
+        if not resolved.available:
             return False
         return super().available
 
     @property
     def native_value(self) -> float | None:
-        """
-        Return UPS power consumption in watts.
-
-        Prefers API-reported currentPower (v1.7.0+), falls back to
-        calculation from load percentage x nominal power.
-        """
-        ups = self._get_ups()
-        if ups is None:
-            return None
-        # Prefer direct API value (unraid-api v1.7.0+)
-        if ups.power.currentPower is not None:
-            return round(ups.power.currentPower, 1)
-        # Fallback to calculated value from load% x nominal power
-        if self._ups_nominal_power <= 0:
-            return None
-        return ups.calculate_power_watts(self._ups_nominal_power)
+        """Return UPS power consumption in watts."""
+        return self._resolve_power()[1].watts
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return UPS power details as attributes."""
-        ups = self._get_ups()
+        ups, resolved = self._resolve_power()
         attrs: dict[str, Any] = {
             "model": self._ups_name,
         }
-        # Include nominal power from API if available, else user config
-        if ups is not None and ups.power.nominalPower is not None:
-            attrs["nominal_power_watts"] = ups.power.nominalPower
-        elif self._ups_nominal_power > 0:
-            attrs["nominal_power_watts"] = self._ups_nominal_power
+        if resolved.nominal_power is not None:
+            attrs["nominal_power_watts"] = resolved.nominal_power
         # Include VA rating if configured (informational)
         if self._ups_capacity_va > 0:
             attrs["ups_capacity_va"] = self._ups_capacity_va
         if ups is not None:
             attrs["status"] = ups.status
-            if ups.power.currentPower is not None:
-                attrs["power_source"] = "api"
-            elif self._ups_nominal_power > 0:
-                attrs["power_source"] = "calculated"
+            if resolved.source is not None:
+                attrs["power_source"] = resolved.source
             if ups.power.loadPercentage is not None:
                 attrs["load_percentage"] = ups.power.loadPercentage
             if ups.power.inputVoltage is not None:
@@ -2165,26 +2258,15 @@ class UPSEnergySensor(UnraidSensorEntity[UnraidSystemCoordinator], RestoreEntity
                 return ups
         return None
 
-    def _get_effective_nominal_power(self) -> int | float:
-        """Return nominal power: prefer API value, fall back to user config."""
-        ups = self._get_ups()
-        if ups is not None and ups.power.nominalPower is not None:
-            return ups.power.nominalPower
-        return self._ups_nominal_power
+    def _resolve_power(self) -> _ResolvedUPSPower:
+        """Resolve current UPS power reading using the shared 4-tier rule."""
+        return _resolve_sensor_ups_power(
+            self._get_ups(), self.coordinator.data, self._ups_nominal_power
+        )
 
     def _calculate_current_power(self) -> float | None:
         """Calculate current power consumption in watts."""
-        ups = self._get_ups()
-        if ups is None:
-            return None
-        # Prefer direct API power reading (v1.7.0+)
-        if ups.power.currentPower is not None:
-            return round(ups.power.currentPower, 1)
-        # Fall back to load% x nominal power
-        nominal = self._get_effective_nominal_power()
-        if nominal <= 0:
-            return None
-        return ups.calculate_power_watts(int(nominal))
+        return self._resolve_power().watts
 
     def _update_energy(self) -> None:
         """Update cumulative energy using trapezoidal integration."""
@@ -2218,27 +2300,28 @@ class UPSEnergySensor(UnraidSensorEntity[UnraidSystemCoordinator], RestoreEntity
     @property
     def available(self) -> bool:
         """Return if entity is available."""
-        nominal = self._get_effective_nominal_power()
-        if nominal <= 0:
+        if not self._resolve_power().available:
             return False
         return super().available
 
     @property
     def native_value(self) -> float | None:
         """Return cumulative energy consumption in kWh."""
-        nominal = self._get_effective_nominal_power()
-        if nominal <= 0:
+        if not self._resolve_power().available:
             return None
         return round(self._total_energy_kwh, 3)
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
         """Return energy tracking details as attributes."""
-        nominal = self._get_effective_nominal_power()
+        resolved = self._resolve_power()
         attrs: dict[str, Any] = {
             "model": self._ups_name,
-            "nominal_power_watts": nominal,
         }
+        if resolved.nominal_power is not None:
+            attrs["nominal_power_watts"] = resolved.nominal_power
+        if resolved.source is not None:
+            attrs["power_source"] = resolved.source
         if self._last_power_watts is not None:
             attrs["current_power_watts"] = round(self._last_power_watts, 1)
         if self._last_update_time is not None:
@@ -3525,30 +3608,25 @@ def _create_ups_sensors(
                 ),
             ]
         )
-        # Add UPS Energy sensor (kWh) - created if nominal power is
-        # configured by user OR available from the API (v1.7.0+).
-        api_nominal = (
-            ups.power.nominalPower if ups.power.nominalPower is not None else 0
-        )
-        effective_nominal = ups_nominal_power if ups_nominal_power > 0 else api_nominal
-        if effective_nominal > 0:
-            entities.append(
-                UPSEnergySensor(
-                    system_coordinator,
-                    server_uuid,
-                    server_name,
-                    ups,
-                    ups_nominal_power,
-                )
-            )
-            _LOGGER.debug(
-                "Created UPS Energy sensor for UPS %s "
-                "(user nominal: %dW, api nominal: %sW)",
-                ups.name,
-                ups_nominal_power,
-                api_nominal or "N/A",
-            )
     return entities
+
+
+def _get_ups_devices_for_energy(
+    system_coordinator: UnraidSystemCoordinator,
+    ups_nominal_power: int,
+) -> list[UPSDevice]:
+    """Return UPS devices that currently have a usable power source."""
+    if not system_coordinator.data or not system_coordinator.data.ups_devices:
+        return []
+    return [
+        ups
+        for ups in system_coordinator.data.ups_devices
+        if _resolve_ups_power(
+            ups,
+            system_coordinator.data.ups_configuration,
+            ups_nominal_power,
+        ).available
+    ]
 
 
 def _create_disk_sensors(
@@ -3835,6 +3913,32 @@ async def async_setup_entry(
 
     _LOGGER.debug("Adding %d sensor entities", len(entities))
     async_add_entities(entities)
+
+    # UPS Energy sensors. Add immediately for UPS devices with a power source
+    # at setup, and dynamically if upsConfiguration (overrideUpsCapacity) or
+    # power readings recover on a later coordinator poll without a reload.
+    ups_nominal_power = entry.options.get(
+        CONF_UPS_NOMINAL_POWER, DEFAULT_UPS_NOMINAL_POWER
+    )
+    entry.async_on_unload(
+        async_add_dynamic_resource_entities(
+            coordinator=system_coordinator,
+            async_add_entities=async_add_entities,
+            get_resources=lambda: _get_ups_devices_for_energy(
+                system_coordinator, ups_nominal_power
+            ),
+            get_key=lambda ups: ups.id,
+            create_entities=lambda ups: [
+                UPSEnergySensor(
+                    system_coordinator,
+                    server_uuid,
+                    server_name,
+                    ups,
+                    ups_nominal_power,
+                )
+            ],
+        )
+    )
 
     # Share usage sensors. The Unraid API returns no shares while the array is
     # stopped, so cleanup removes these entities. Track shares by ID so the

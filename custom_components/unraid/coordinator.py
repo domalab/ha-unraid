@@ -50,6 +50,7 @@ from unraid_api.models import (
     RemoteAccess,
     Service,
     Share,
+    UPSConfiguration,
     UPSDevice,
     Vars,
     VmDomain,
@@ -65,6 +66,7 @@ from .const import (
     SYSTEM_POLL_INTERVAL,
     UPS_BACKOFF_FAILURE_THRESHOLD,
     UPS_BACKOFF_INTERVAL,
+    UPS_CONFIG_POLL_INTERVAL,
 )
 from .docker_entities import DockerEntityLifecycle, container_name
 from .monitoring import (
@@ -99,6 +101,7 @@ class UnraidSystemData:
     containers: list[DockerContainer] = field(default_factory=list)
     vms: list[VmDomain] = field(default_factory=list)
     ups_devices: list[UPSDevice] = field(default_factory=list)
+    ups_configuration: UPSConfiguration | None = None
     notification_overview: NotificationOverview | None = None
     notifications_unread: int = 0
     mover_active: bool | None = None
@@ -320,6 +323,10 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         # Cached UPS device list to keep the last known-good value across
         # failed optional queries.
         self._cached_ups_devices: list[UPSDevice] = []
+        # Cached UPS configuration (e.g. overrideUpsCapacity) polled slowly
+        # only when UPS monitoring is enabled and a UPS device is present.
+        self._cached_ups_configuration: UPSConfiguration | None = None
+        self._last_ups_config_query: float | None = None
         # When UPS monitoring is off, the UPS query never runs (#469).
         self.ups_monitoring_enabled = UPS_MONITORING.is_enabled(config_entry.options)
         # UPS query backoff state (see _query_ups_if_due).
@@ -485,8 +492,58 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         )
 
     def request_ups_query(self) -> None:
-        """Make the next system poll query UPS devices, also during backoff."""
+        """
+        Make the next poll query UPS devices and config, also during backoff.
+
+        Called from debounced ``upsUpdates`` WebSocket events (emitted when UPS
+        settings are saved via ``configureUps`` or on UPS transitions).
+        """
         self._last_ups_query = None
+        self._last_ups_config_query = None
+
+    async def _query_optional_ups_configuration(self) -> UPSConfiguration | None:
+        """Query UPS configuration settings (fails gracefully)."""
+        try:
+            return await self.api_client.get_ups_configuration()
+        except UnraidAuthenticationError:
+            raise
+        except (UnraidAPIError, UnraidConnectionError, UnraidTimeoutError) as err:
+            _LOGGER.debug("UPS configuration not available: %s", err)
+            return None
+
+    async def _query_ups_configuration_if_due(
+        self, ups_result: list[UPSDevice] | None
+    ) -> UPSConfiguration | None:
+        """
+        Query UPS configuration on a slow cadence when a UPS is present.
+
+        Skips server requests when UPS monitoring is disabled or no UPS device
+        is detected. Refreshes on initial UPS detection, every
+        UPS_CONFIG_POLL_INTERVAL seconds, and after request_ups_query().
+        """
+        if not self.ups_monitoring_enabled:
+            self._cached_ups_configuration = None
+            self._last_ups_config_query = None
+            return None
+
+        if not self._cached_ups_devices:
+            if ups_result == []:
+                self._cached_ups_configuration = None
+                self._last_ups_config_query = None
+            return None
+
+        now = time.monotonic()
+        if (
+            self._last_ups_config_query is not None
+            and now - self._last_ups_config_query < UPS_CONFIG_POLL_INTERVAL
+        ):
+            return self._cached_ups_configuration
+
+        self._last_ups_config_query = now
+        config = await self._query_optional_ups_configuration()
+        if config is not None:
+            self._cached_ups_configuration = config
+        return self._cached_ups_configuration
 
     async def _query_ups_if_due(self) -> list[UPSDevice] | None:
         """
@@ -710,6 +767,7 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         list[DockerContainer],
         list[VmDomain],
         list[UPSDevice],
+        UPSConfiguration | None,
         bool | None,
         list[NetworkMetrics],
         list[InfoNetworkInterface],
@@ -775,6 +833,8 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
         if ups_result is not None:
             self._cached_ups_devices = ups_result
 
+        ups_configuration = await self._query_ups_configuration_if_due(ups_result)
+
         self._optional_query_status["network_metrics"] = network_result is not None
         if network_result is not None:
             self._cached_network_metrics = network_result
@@ -793,6 +853,7 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
             self._cached_containers,
             self._cached_vms,
             self._cached_ups_devices,
+            ups_configuration,
             mover_active,
             self._cached_network_metrics,
             self._cached_network_interfaces,
@@ -835,6 +896,7 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
                 containers,
                 vms,
                 ups_devices,
+                ups_configuration,
                 mover_active,
                 network_metrics,
                 network_interfaces,
@@ -869,6 +931,7 @@ class UnraidSystemCoordinator(TimestampDataUpdateCoordinator[UnraidSystemData]):
                 containers=containers,
                 vms=vms,
                 ups_devices=ups_devices,
+                ups_configuration=ups_configuration,
                 notification_overview=notifications,
                 notifications_unread=notifications.unread.total
                 if notifications.unread
