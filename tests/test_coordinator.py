@@ -28,6 +28,7 @@ from unraid_api.models import (
     Share,
     SystemMetrics,
     UnraidArray,
+    UPSConfiguration,
     UPSDevice,
     VmDomain,
 )
@@ -39,6 +40,7 @@ from custom_components.unraid.const import (
     SYSTEM_POLL_INTERVAL,
     UPS_BACKOFF_FAILURE_THRESHOLD,
     UPS_BACKOFF_INTERVAL,
+    UPS_CONFIG_POLL_INTERVAL,
 )
 from custom_components.unraid.coordinator import (
     UnraidInfraCoordinator,
@@ -204,6 +206,7 @@ def mock_api_client():
     client.clear_array_disk_statistics = AsyncMock(return_value=True)
     client.recalculate_notification_overview = AsyncMock(return_value=True)
     client.typed_get_notifications = AsyncMock(return_value=[])
+    client.get_ups_configuration = AsyncMock(return_value=None)
     client.close = AsyncMock()
     client.archive_all_notifications = AsyncMock(return_value={})
     client.delete_all_notifications = AsyncMock(return_value={})
@@ -948,6 +951,124 @@ async def test_system_coordinator_request_ups_query_skips_backoff_wait(
     data = await coordinator._async_update_data()
     assert len(data.ups_devices) == 1
     assert coordinator._ups_backoff_active is False
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_ups_config_polling_and_caching(
+    hass, mock_api_client, mock_config_entry, monkeypatch
+):
+    """Test upsConfiguration polls on UPS detection, caches 15m, and refreshes."""
+    fake_time = {"now": 1000.0}
+    monkeypatch.setattr(
+        "custom_components.unraid.coordinator.time.monotonic",
+        lambda: fake_time["now"],
+    )
+    mock_api_client.typed_get_ups_devices.return_value = [make_ups()]
+    mock_api_client.get_ups_configuration.return_value = UPSConfiguration(
+        overrideUpsCapacity=750
+    )
+
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+
+    # First poll with UPS detected fetches upsConfiguration
+    data = await coordinator._async_update_data()
+    assert data.ups_configuration is not None
+    assert data.ups_configuration.overrideUpsCapacity == 750
+    assert mock_api_client.get_ups_configuration.call_count == 1
+
+    # Poll 30s later uses cached value without querying again
+    fake_time["now"] += SYSTEM_POLL_INTERVAL
+    data = await coordinator._async_update_data()
+    assert data.ups_configuration is not None
+    assert data.ups_configuration.overrideUpsCapacity == 750
+    assert mock_api_client.get_ups_configuration.call_count == 1
+
+    # Poll after 15 minutes refreshes upsConfiguration
+    fake_time["now"] += UPS_CONFIG_POLL_INTERVAL
+    mock_api_client.get_ups_configuration.return_value = UPSConfiguration(
+        overrideUpsCapacity=900
+    )
+    data = await coordinator._async_update_data()
+    assert data.ups_configuration is not None
+    assert data.ups_configuration.overrideUpsCapacity == 900
+    assert mock_api_client.get_ups_configuration.call_count == 2
+
+    # request_ups_query() invalidates cache so next poll refreshes immediately
+    fake_time["now"] += SYSTEM_POLL_INTERVAL
+    mock_api_client.get_ups_configuration.return_value = UPSConfiguration(
+        overrideUpsCapacity=None
+    )
+    coordinator.request_ups_query()
+    data = await coordinator._async_update_data()
+    assert data.ups_configuration is not None
+    assert data.ups_configuration.overrideUpsCapacity is None
+    assert mock_api_client.get_ups_configuration.call_count == 3
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_skips_ups_config_when_disabled_or_no_ups(
+    hass, mock_api_client, mock_config_entry
+):
+    """Test upsConfiguration is never queried without UPS or with UPS monitoring off."""
+    mock_api_client.typed_get_ups_devices.return_value = []
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    data = await coordinator._async_update_data()
+    assert data.ups_configuration is None
+    mock_api_client.get_ups_configuration.assert_not_awaited()
+
+    mock_config_entry.options = {CONF_ENABLE_UPS_MONITORING: False}
+    disabled_coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    data = await disabled_coordinator._async_update_data()
+    assert data.ups_configuration is None
+    mock_api_client.get_ups_configuration.assert_not_awaited()
+
+
+@pytest.mark.asyncio
+async def test_system_coordinator_ups_config_error_handling_and_clear(
+    hass, mock_api_client, mock_config_entry, monkeypatch
+):
+    """Test upsConfiguration cache fallback, clear on empty UPS, and auth error."""
+    fake_time = {"now": 1000.0}
+    monkeypatch.setattr(
+        "custom_components.unraid.coordinator.time.monotonic",
+        lambda: fake_time["now"],
+    )
+    mock_api_client.typed_get_ups_devices.return_value = [make_ups()]
+    mock_api_client.get_ups_configuration.return_value = UPSConfiguration(
+        overrideUpsCapacity=750
+    )
+    coordinator = UnraidSystemCoordinator(
+        hass, mock_api_client, "tower", mock_config_entry, make_server_info()
+    )
+    data = await coordinator._async_update_data()
+    assert data.ups_configuration is not None
+    assert data.ups_configuration.overrideUpsCapacity == 750
+
+    # Transient API error preserves cached configuration
+    fake_time["now"] += UPS_CONFIG_POLL_INTERVAL
+    mock_api_client.get_ups_configuration.side_effect = UnraidAPIError("temp")
+    data = await coordinator._async_update_data()
+    assert data.ups_configuration is not None
+    assert data.ups_configuration.overrideUpsCapacity == 750
+
+    # Auth error propagates from _query_optional_ups_configuration
+    mock_api_client.get_ups_configuration.side_effect = UnraidAuthenticationError(
+        "Unauthorized"
+    )
+    with pytest.raises(UnraidAuthenticationError):
+        await coordinator._query_optional_ups_configuration()
+
+    # Empty UPS device list clears cached configuration without querying
+    mock_api_client.get_ups_configuration.side_effect = None
+    mock_api_client.typed_get_ups_devices.return_value = []
+    data = await coordinator._async_update_data()
+    assert data.ups_configuration is None
 
 
 @pytest.mark.asyncio
@@ -2687,6 +2808,7 @@ async def test_system_coordinator_query_optional_network_interfaces(
         _,
         _,
         _,
+        _,
         ifaces,
         _,
     ) = await coordinator._async_fetch_optional_system_data()
@@ -2698,6 +2820,7 @@ async def test_system_coordinator_query_optional_network_interfaces(
         side_effect=UnraidAPIError("API failure")
     )
     (
+        _,
         _,
         _,
         _,

@@ -96,6 +96,14 @@ _Avoid_: disk temperature, thermal warning
 An uninterruptible power supply for the Unraid server.
 _Avoid_: server power consumption
 
+**UPS nominal power**:
+The rated active power of a UPS in watts. The integration uses this value with the UPS load percentage to calculate power draw.
+_Avoid_: UPS capacity, VA rating
+
+**UPS capacity**:
+The apparent power rating of a UPS in volt-amperes (VA). The integration stores this value for reference in sensor attributes only.
+_Avoid_: UPS nominal power, wattage rating
+
 **Notification**:
 An Unraid message with an ID, content, importance, and read or archive status.
 _Avoid_: Home Assistant repair

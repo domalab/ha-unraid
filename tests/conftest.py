@@ -37,6 +37,7 @@ from unraid_api.models import (
     TemperatureReading,
     TemperatureSensor,
     UnraidArray,
+    UPSConfiguration,
     UPSDevice,
     Vars,
     VersionInfo,
@@ -110,6 +111,7 @@ def make_system_data(
     swap_free: int | None = None,
     uptime: str | datetime | None = None,  # ISO format string or datetime
     ups_devices: list[UPSDevice] | None = None,
+    ups_configuration: UPSConfiguration | None = None,
     containers: list[DockerContainer] | None = None,
     vms: list[VmDomain] | None = None,
     notifications_unread: int = 0,
@@ -158,6 +160,7 @@ def make_system_data(
             temperature=temperature,
         ),
         ups_devices=ups_devices or [],
+        ups_configuration=ups_configuration,
         containers=containers or [],
         vms=vms or [],
         notification_overview=notification_overview,
@@ -346,6 +349,7 @@ def create_mock_unraid_client(
     containers: list[DockerContainer] | None = None,
     vms: list[VmDomain] | None = None,
     ups_devices: list[UPSDevice] | None = None,
+    ups_configuration: UPSConfiguration | None = None,
     array: UnraidArray | None = None,
     shares: list[Share] | None = None,
     services: list[Service] | None = None,
@@ -440,6 +444,7 @@ def create_mock_unraid_client(
     # UPS devices (returns list of UPSDevice models)
     client.get_ups_info = AsyncMock(return_value=ups_devices or [])
     client.typed_get_ups_devices = client.get_ups_info
+    client.get_ups_configuration = AsyncMock(return_value=ups_configuration)
 
     # Array data (returns UnraidArray model)
     default_array = UnraidArray(
