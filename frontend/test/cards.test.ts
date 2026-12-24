@@ -2670,3 +2670,109 @@ describe("Docker container icons (#487)", () => {
     }
   });
 });
+
+describe("tab-strip horizontal scroll isolation (#508)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+  });
+
+  const makeCard = async (
+    kind: "dashboard" | "docker" | "vm"
+  ): Promise<HTMLElement & { shadowRoot: ShadowRoot; updateComplete: Promise<unknown> }> => {
+    const hass = dockerPauseHass();
+    hass.states["switch.cube_vm_win"] = {
+      entity_id: "switch.cube_vm_win",
+      state: "on",
+      attributes: { vm_name: "Windows", friendly_name: "Cube VM Windows" },
+      last_changed: "",
+      last_updated: "",
+    };
+    const card =
+      kind === "dashboard"
+        ? new UnraidDashboardCard()
+        : kind === "docker"
+          ? new UnraidDockerCard()
+          : new UnraidVmCard();
+    card.setConfig({ type: `custom:unraid-${kind}-card` });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+    return card as HTMLElement & {
+      shadowRoot: ShadowRoot;
+      updateComplete: Promise<unknown>;
+    };
+  };
+
+  it.each(["dashboard", "docker", "vm"] as const)(
+    "adds ha-scrollbar and isolates bubble-phase touch events on %s card only while overflowing",
+    async (kind) => {
+      const card = await makeCard(kind);
+      const strip = card.shadowRoot.querySelector<HTMLElement>(".tab-strip")!;
+      expect(strip).not.toBeNull();
+      expect(strip.classList.contains("ha-scrollbar")).toBe(true);
+
+      const bubbled: string[] = [];
+      for (const type of ["touchstart", "touchmove", "touchend", "touchcancel"]) {
+        card.addEventListener(type, (e) => bubbled.push(e.type));
+      }
+
+      // Overflowing strip: touch events do not bubble past the strip and are not prevented
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 600 });
+      Object.defineProperty(strip, "clientWidth", { configurable: true, value: 300 });
+      for (const type of ["touchstart", "touchmove", "touchend"]) {
+        const ev = new Event(type, { bubbles: true, composed: true, cancelable: true });
+        strip.dispatchEvent(ev);
+        expect(ev.defaultPrevented).toBe(false);
+      }
+      expect(bubbled).toEqual([]);
+
+      // Also keeps stopping until touchcancel resets gesture isolation even if width changes mid-gesture
+      const startEv = new Event("touchstart", { bubbles: true, composed: true });
+      strip.dispatchEvent(startEv);
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 300 });
+      strip.dispatchEvent(new Event("touchmove", { bubbles: true, composed: true }));
+      strip.dispatchEvent(new Event("touchcancel", { bubbles: true, composed: true }));
+      expect(bubbled).toEqual([]);
+
+      // Non-overflowing strip: touch events bubble normally even if strip starts overflowing mid-gesture
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 300 });
+      strip.dispatchEvent(new Event("touchstart", { bubbles: true, composed: true }));
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 600 });
+      strip.dispatchEvent(new Event("touchmove", { bubbles: true, composed: true }));
+      strip.dispatchEvent(new Event("touchend", { bubbles: true, composed: true }));
+      expect(bubbled).toEqual(["touchstart", "touchmove", "touchend"]);
+
+      // Multi-touch: keeps isolating until the last touch point ends
+      bubbled.length = 0;
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 600 });
+      const btn = strip.querySelector<HTMLElement>(".tab-btn")!;
+      btn.dispatchEvent(new Event("touchstart", { bubbles: true, composed: true }));
+      const partialEnd = new Event("touchend", { bubbles: true, composed: true });
+      Object.defineProperty(partialEnd, "touches", { value: [{}] });
+      btn.dispatchEvent(partialEnd);
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 300 });
+      btn.dispatchEvent(new Event("touchmove", { bubbles: true, composed: true }));
+      const finalEnd = new Event("touchend", { bubbles: true, composed: true });
+      Object.defineProperty(finalEnd, "touches", { value: [] });
+      btn.dispatchEvent(finalEnd);
+      expect(bubbled).toEqual([]);
+
+      // After final touch ends and strip fits, new gestures bubble again
+      for (const type of ["touchstart", "touchmove", "touchend"]) {
+        const ev = new Event(type, { bubbles: true, composed: true, cancelable: true });
+        btn.dispatchEvent(ev);
+        expect(ev.defaultPrevented).toBe(false);
+      }
+      expect(bubbled).toEqual(["touchstart", "touchmove", "touchend"]);
+
+      // Touching the card body outside .tab-strip always bubbles even when the strip overflows
+      bubbled.length = 0;
+      Object.defineProperty(strip, "scrollWidth", { configurable: true, value: 600 });
+      const header = card.shadowRoot.querySelector<HTMLElement>(".header")!;
+      for (const type of ["touchstart", "touchmove", "touchend"]) {
+        header.dispatchEvent(new Event(type, { bubbles: true, composed: true }));
+      }
+      expect(bubbled).toEqual(["touchstart", "touchmove", "touchend"]);
+    }
+  );
+});

@@ -13,6 +13,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ### Changed
 
+- Isolate horizontal scrolling on overflowing `.tab-strip` headers in `UnraidDashboardCard`, `UnraidDockerCard`, and `UnraidVmCard` ([#508](https://github.com/tinkerologie/ha-unraid/issues/508)). This prevents dashboard swipe-navigation plugins from hijacking tab-strip scrolls. Each strip adds `.ha-scrollbar`, `overscroll-behavior-x: contain`, and `flex: none` on tabs, and stops bubble-phase touch propagation only while overflowing.
 - Prepare the integration for Home Assistant 2027.1 and later ([#505](https://github.com/tinkerologie/ha-unraid/issues/505), [#501](https://github.com/tinkerologie/ha-unraid/issues/501)):
   - Set the minimum Home Assistant version to `2026.12.0` in `hacs.json` and `pyproject.toml`, and update the test baseline to Home Assistant `2026.12.3` with `pytest-homeassistant==2026.12.3`.
   - Remove empty `homekit`, `ssdp`, and `zeroconf` discovery keys from `manifest.json`.

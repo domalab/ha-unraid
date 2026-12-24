@@ -30,6 +30,51 @@ export abstract class BaseUnraidCard extends LitElement {
 
   declare hass?: HomeAssistant;
   declare config: CardConfig;
+  private _tabStripTouchActive = false;
+  private _isolatingTabStripTouch = false;
+
+  /**
+   * Passive touch listener for `.tab-strip` containers.
+   *
+   * Stops bubble-phase propagation only when the strip overflows horizontally,
+   * latching the decision per gesture on `touchstart` so a mid-gesture layout
+   * change never orphans a bubbling `touchstart` without its `touchend`, and
+   * waiting for all touch points to end before resetting.
+   */
+  protected readonly tabStripTouchListener: EventListenerObject &
+    AddEventListenerOptions = {
+    passive: true,
+    handleEvent: (event: Event): void => {
+      const strip = event.currentTarget as HTMLElement | null;
+      const overflowing = Boolean(strip && strip.scrollWidth > strip.clientWidth);
+      if (event.type === "touchstart") {
+        if (!this._tabStripTouchActive) {
+          this._tabStripTouchActive = true;
+          this._isolatingTabStripTouch = overflowing;
+        }
+        if (this._isolatingTabStripTouch) {
+          event.stopPropagation();
+        }
+        return;
+      }
+
+      const shouldIsolate = this._tabStripTouchActive
+        ? this._isolatingTabStripTouch
+        : overflowing;
+      if (shouldIsolate) {
+        event.stopPropagation();
+      }
+
+      if (event.type === "touchend" || event.type === "touchcancel") {
+        const remainingTouches =
+          "touches" in event ? (event as TouchEvent).touches.length : 0;
+        if (remainingTouches === 0) {
+          this._tabStripTouchActive = false;
+          this._isolatingTabStripTouch = false;
+        }
+      }
+    },
+  };
 
   constructor() {
     super();
