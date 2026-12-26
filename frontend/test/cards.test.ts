@@ -8433,5 +8433,44 @@ describe("Code review hardening & edge cases (#511)", () => {
       expect(standbyUnknownTemp.severity).toBe("healthy");
       expect(standbyUnknownTemp.summaryText).toBe("All systems healthy");
     });
+
+    it("surfaces critical temperature from disk_spin when usage, health, and temp entities are disabled", () => {
+      const hotSpinOnly = evaluateServerHealth({
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+        diskSpinEntities: [
+          mkEntity("switch.cube_disk_disk1_spin", "on", {
+            friendly_name: "Cube Disk 1 spin",
+            device: "sdb",
+            status: "DISK_OK",
+            temperature: 65,
+          }),
+        ],
+      });
+      expect(hotSpinOnly.severity).toBe("error");
+      expect(hotSpinOnly.checks[0]?.severity).toBe("error");
+      expect(hotSpinOnly.checks[0]?.detail).toContain("65");
+      expect(hotSpinOnly.checks[0]?.entityId).toBe("switch.cube_disk_disk1_spin");
+
+      // Standby spin-only disk ignores stale temperature
+      const standbySpinOnly = evaluateServerHealth({
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+        diskSpinEntities: [
+          mkEntity("switch.cube_disk_disk1_spin", "off", {
+            friendly_name: "Cube Disk 1 spin",
+            device: "sdb",
+            status: "DISK_OK",
+            temperature: 65,
+          }),
+        ],
+      });
+      expect(standbySpinOnly.severity).toBe("healthy");
+      expect(standbySpinOnly.summaryText).toBe("All systems healthy");
+    });
   });
 });

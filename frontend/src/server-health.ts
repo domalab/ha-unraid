@@ -644,6 +644,11 @@ function evaluateDiskChecks(
     mergeDiskDriveMeta(record, spinEntity);
     mergeSpinState(record, spinEntity);
     mergeDiskProblemAttributes(record, spinEntity);
+    const spinTemp = parseTemperatureReading(
+      spinEntity.attributes.temperature_celsius ??
+        spinEntity.attributes.temperature
+    );
+    if (spinTemp) record.temp ??= spinTemp;
     if (record.standby === undefined) {
       const spinState = spinEntity.state.trim().toLowerCase();
       if (spinState === "on") record.standby = false;
