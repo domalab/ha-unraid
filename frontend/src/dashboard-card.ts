@@ -1,7 +1,8 @@
-import { html, nothing, type TemplateResult } from "lit";
+import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { DASHBOARD_CARD_TAG, DASHBOARD_EDITOR_TAG } from "./config";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidDashboardCardEditor } from "./dashboard-cards-editor";
+import type { DeviceRegistryEntry } from "./ha-types";
 import {
   iconTemplate,
   mdiDocker,
@@ -39,17 +40,82 @@ export class UnraidDashboardCard extends BaseUnraidCard {
   static override properties = {
     ...BaseUnraidCard.properties,
     _activeTab: { state: true },
+    _selectedServer: { state: true },
   };
 
   declare _activeTab: ActiveTab;
+  declare _selectedServer: string | undefined;
+  private _lastConfigServer: string | undefined;
 
   constructor() {
     super();
     this._activeTab = "overview";
+    this._selectedServer = undefined;
+    this._lastConfigServer = undefined;
   }
 
-  private renderActivePanel(): TemplateResult | typeof nothing {
-    const config = { ...this.config, embedded: true };
+  override willUpdate(changedProperties: PropertyValues<this>): void {
+    super.willUpdate(changedProperties);
+    if (changedProperties.has("config")) {
+      if (this.config.server !== this._lastConfigServer) {
+        this._lastConfigServer = this.config.server;
+        this._selectedServer = undefined;
+      }
+    }
+  }
+
+  private resolveSelectedDevice(): DeviceRegistryEntry | undefined {
+    const devices = this.getUnraidDevices();
+    if (devices.length === 0) return undefined;
+    if (this._selectedServer) {
+      const selected = devices.find((d) => d.id === this._selectedServer);
+      if (selected) return selected;
+    }
+    return this.getActiveDevice();
+  }
+
+  private handleServerChange = (event: Event): void => {
+    const select = event.currentTarget as HTMLSelectElement | null;
+    if (!select) return;
+    this._selectedServer = select.value || undefined;
+  };
+
+  private selectTab(tab: ActiveTab): void {
+    this._activeTab = tab;
+    const buttons = this.renderRoot.querySelectorAll<HTMLButtonElement>(
+      'button[role="tab"]'
+    );
+    let activeButton: HTMLButtonElement | undefined;
+    for (const button of buttons) {
+      const isSelected = button.id === `tab-${tab}`;
+      button.tabIndex = isSelected ? 0 : -1;
+      if (isSelected) activeButton = button;
+    }
+    activeButton?.scrollIntoView?.({
+      block: "nearest",
+      inline: "nearest",
+    });
+  }
+
+  private handleNavigateTab = (event: Event): void => {
+    const requested = (event as CustomEvent<{ tab?: string }>).detail?.tab;
+    if (
+      requested &&
+      dashboardTabs.some((tab) => tab.id === requested)
+    ) {
+      event.stopPropagation();
+      this.selectTab(requested as ActiveTab);
+    }
+  };
+
+  private renderActivePanel(
+    activeServerId?: string
+  ): TemplateResult | typeof nothing {
+    const config = {
+      ...this.config,
+      embedded: true,
+      ...(activeServerId ? { server: activeServerId } : {}),
+    };
     switch (this._activeTab) {
       case "overview":
         return html`<unraid-server-card
@@ -90,7 +156,8 @@ export class UnraidDashboardCard extends BaseUnraidCard {
   }
 
   protected override render(): TemplateResult {
-    const device = this.getActiveDevice();
+    const devices = this.getUnraidDevices();
+    const device = this.resolveSelectedDevice();
     const serverName =
       this.config.title || device?.name_by_user || device?.name || "Unraid Server";
     return html`
@@ -103,6 +170,35 @@ export class UnraidDashboardCard extends BaseUnraidCard {
               <span class="header-subtitle">Unified Unraid Control Center</span>
             </div>
           </div>
+          ${
+            devices.length >= 2
+              ? html`
+                  <div class="header-actions">
+                    <label class="sr-only" for="server-switcher"
+                      >Select Unraid server</label
+                    >
+                    <select
+                      id="server-switcher"
+                      class="server-switcher"
+                      aria-label="Select Unraid server"
+                      .value=${device?.id ?? ""}
+                      @change=${this.handleServerChange}
+                    >
+                      ${devices.map(
+                        (d) => html`
+                          <option
+                            value=${d.id}
+                            ?selected=${d.id === device?.id}
+                          >
+                            ${d.name_by_user || d.name || d.id}
+                          </option>
+                        `
+                      )}
+                    </select>
+                  </div>
+                `
+              : nothing
+          }
         </div>
         <div
           class="tab-strip ha-scrollbar"
@@ -124,17 +220,7 @@ export class UnraidDashboardCard extends BaseUnraidCard {
                 aria-selected=${this._activeTab === tab.id}
                 aria-controls="panel-${tab.id}"
                 .tabIndex=${this._activeTab === tab.id ? 0 : -1}
-                @click=${(event: Event) => {
-                  this._activeTab = tab.id;
-                  for (const button of this.renderRoot.querySelectorAll<HTMLButtonElement>(
-                    'button[role="tab"]'
-                  ))
-                    button.tabIndex = button === event.currentTarget ? 0 : -1;
-                  (event.currentTarget as HTMLElement).scrollIntoView?.({
-                    block: "nearest",
-                    inline: "nearest",
-                  });
-                }}
+                @click=${() => this.selectTab(tab.id)}
               >
                 ${iconTemplate(tab.icon, 20)} ${tab.label}
               </button>`
@@ -148,8 +234,9 @@ export class UnraidDashboardCard extends BaseUnraidCard {
               aria-labelledby="tab-${tab.id}"
               tabindex="0"
               ?hidden=${this._activeTab !== tab.id}
+              @unraid-navigate-tab=${this.handleNavigateTab}
             >
-              ${this._activeTab === tab.id ? this.renderActivePanel() : nothing}
+              ${this._activeTab === tab.id ? this.renderActivePanel(device?.id) : nothing}
             </div>`
         )}
       </ha-card>

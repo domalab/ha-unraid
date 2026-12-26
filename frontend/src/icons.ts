@@ -1,4 +1,5 @@
 import {
+  mdiAlert,
   mdiAlertCircle,
   mdiArrowDown,
   mdiArrowUp,
@@ -40,6 +41,7 @@ import {
 import { html, type TemplateResult } from "lit";
 
 export {
+  mdiAlert,
   mdiAlertCircle,
   mdiArrowDown,
   mdiArrowUp,

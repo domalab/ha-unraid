@@ -564,7 +564,15 @@ for (const type of ["server", "ups"]) {
       await card.updateComplete;
     }, type);
     const card = page.locator(`#${type}-card`);
-    const buttons = card.locator("button:enabled");
+    const selector =
+      type === "server"
+        ? "button.ring-card:enabled, button.detail-item:enabled"
+        : "button:enabled";
+    const disabledSelector =
+      type === "server"
+        ? "button.ring-card:disabled, button.detail-item:disabled"
+        : "button:disabled";
+    const buttons = card.locator(selector);
     const count = type === "server" ? 8 : 6;
     await expect(buttons).toHaveCount(count);
     for (const button of await buttons.all()) {
@@ -585,7 +593,7 @@ for (const type of ["server", "ups"]) {
       card.hass = { ...fixture.mockHass, states: {} };
       await card.updateComplete;
     }, type);
-    await expect(card.locator("button:disabled")).toHaveCount(count);
+    await expect(card.locator(disabledSelector)).toHaveCount(count);
   });
 }
 
@@ -810,4 +818,76 @@ test("tab-strip carries ha-scrollbar, scroll styles, and isolates touch only on 
       "touchend",
     ]);
   }
+});
+
+test("expanded health summary, service chips, and multi-server switcher fit 280px RTL with HA touch targets and contrast", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.evaluate(async () => {
+    document.documentElement.dir = "rtl";
+    document.body.style.padding = "8px";
+    const fixture = window as unknown as {
+      mockHass: {
+        devices: Record<string, unknown>;
+        states: Record<string, { state: string; attributes: Record<string, unknown> }>;
+      };
+    };
+    fixture.mockHass.devices["dev_2"] = {
+      id: "dev_2",
+      name: "Backup Storage Vault Long Name",
+      identifiers: [["unraid", "uuid-5678"]],
+      model: "Rack Server",
+      sw_version: "7.3.2",
+    };
+    fixture.mockHass.states["sensor.cube_array_state"]!.state = "stopped";
+    fixture.mockHass.states["sensor.cube_notifications_unread_warning"] = {
+      entity_id: "sensor.cube_notifications_unread_warning",
+      state: "2",
+      attributes: {},
+    } as never;
+
+    const dash = document.querySelector("#dashboard-card") as HTMLElement & {
+      hass: unknown;
+      updateComplete: Promise<unknown>;
+    };
+    dash.style.width = "280px";
+    dash.hass = { ...fixture.mockHass };
+    await dash.updateComplete;
+  });
+
+  const dashboard = page.locator("#dashboard-card");
+  const overview = dashboard.locator("unraid-server-card");
+  await overview.locator(".health-toggle").click();
+  await expect(overview.locator("#health-summary-panel")).toBeVisible();
+
+  const metrics = await dashboard.evaluate((card) => {
+    const inner = card.shadowRoot!.querySelector("ha-card")!;
+    const switcher = card.shadowRoot!.querySelector<HTMLElement>("select.server-switcher")!;
+    const embedded = card.shadowRoot!.querySelector("unraid-server-card")!;
+    const toggle = embedded.shadowRoot!.querySelector<HTMLElement>(".health-toggle")!;
+    const rows = [
+      ...embedded.shadowRoot!.querySelectorAll<HTMLElement>("button.health-row"),
+    ];
+    const chips = [
+      ...embedded.shadowRoot!.querySelectorAll<HTMLElement>("button.service-chip"),
+    ];
+    return {
+      width: inner.clientWidth,
+      scroll: inner.scrollWidth,
+      switcherHeight: switcher.getBoundingClientRect().height,
+      toggleHeight: toggle.getBoundingClientRect().height,
+      rowHeights: rows.map((el) => el.getBoundingClientRect().height),
+      chipHeights: chips.map((el) => el.getBoundingClientRect().height),
+    };
+  });
+
+  expect(metrics.scroll).toBeLessThanOrEqual(metrics.width + 1);
+  expect(metrics.switcherHeight).toBeGreaterThanOrEqual(40);
+  expect(metrics.toggleHeight).toBeGreaterThanOrEqual(40);
+  expect(metrics.rowHeights.length).toBeGreaterThanOrEqual(3);
+  for (const h of metrics.rowHeights) expect(h).toBeGreaterThanOrEqual(40);
+  expect(metrics.chipHeights).toHaveLength(2);
+  for (const h of metrics.chipHeights) expect(h).toBeGreaterThanOrEqual(40);
 });

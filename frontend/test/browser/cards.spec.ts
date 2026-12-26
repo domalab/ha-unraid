@@ -462,3 +462,111 @@ test("supports read_only mode and protected workloads across cards and unified d
     await page.evaluate(() => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls)
   ).toEqual([]);
 });
+
+test("server health summary expands with more-info rows, service chips switch dashboard tabs, and multi-server switcher preserves tab", async ({
+  page,
+}) => {
+  await page.goto("/test/browser/fixture.html");
+  await page.waitForFunction(
+    () => (window as unknown as { fixtureReady?: boolean }).fixtureReady === true
+  );
+
+  // 1. Standalone Server Card health summary: collapsed by default, expands into clickable rows
+  const serverCard = page.locator("#server-card");
+  const healthToggle = serverCard.locator(".health-toggle");
+  await expect(healthToggle).toBeVisible();
+  await expect(healthToggle).toHaveAttribute("aria-expanded", "false");
+  await expect(healthToggle).toContainText("All systems healthy");
+  await expect(serverCard.locator("#health-summary-panel")).toBeHidden();
+
+  await page.evaluate(() => {
+    const win = window as unknown as { details: string[] };
+    win.details = [];
+    document.addEventListener("hass-more-info", (e) =>
+      win.details.push((e as CustomEvent<{ entityId: string }>).detail.entityId)
+    );
+  });
+
+  await healthToggle.click();
+  await expect(healthToggle).toHaveAttribute("aria-expanded", "true");
+  await expect(serverCard.locator("#health-summary-panel")).toBeVisible();
+  await serverCard.locator("button.health-row", { hasText: "Array" }).click();
+  expect(
+    await page.evaluate(() => (window as unknown as { details: string[] }).details)
+  ).toEqual(["sensor.cube_array_state"]);
+
+  // Standalone service summary chips are non-interactive
+  await expect(serverCard.locator(".service-chip")).toHaveCount(2);
+  await expect(serverCard.locator("button.service-chip")).toHaveCount(0);
+  await expect(serverCard.locator(".service-chip").first()).toContainText(
+    "1 of 2 running"
+  );
+
+  // 2. Embedded service summary chips inside Dashboard switch to Docker and VMs tabs
+  const dashboard = page.locator("#dashboard-card");
+  await expect(dashboard.locator("select.server-switcher")).toHaveCount(0);
+
+  const dockerChip = dashboard
+    .locator("unraid-server-card")
+    .locator("button.service-chip[data-tab='docker']");
+  await expect(dockerChip).toBeVisible();
+  await dockerChip.click();
+  await expect(dashboard.getByRole("tab", { name: "Docker", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  await expect(dashboard.locator("unraid-docker-card")).toBeVisible();
+
+  await dashboard.getByRole("tab", { name: "Overview", exact: true }).click();
+  await dashboard
+    .locator("unraid-server-card")
+    .locator("button.service-chip[data-tab='vms']")
+    .click();
+  await expect(dashboard.getByRole("tab", { name: "VMs", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  await expect(dashboard.locator("unraid-vm-card")).toBeVisible();
+
+  // 3. Multi-server switcher appears when 2+ Unraid servers exist, preserves active tab, switches panel entities
+  await page.evaluate(async () => {
+    const hass = (window as unknown as { mockHass: HomeAssistant }).mockHass;
+    hass.devices = {
+      ...hass.devices,
+      dev_2: {
+        id: "dev_2",
+        name: "Vault",
+        name_by_user: "Backup Vault",
+        identifiers: [["unraid", "uuid-5678"]],
+        model: "Backup Server",
+        sw_version: "7.3.2",
+      },
+    };
+    hass.states["switch.vault_virtual_machine_ubuntu"] = {
+      entity_id: "switch.vault_virtual_machine_ubuntu",
+      state: "on",
+      attributes: { vm_name: "Ubuntu Server", state: "running" },
+      last_changed: "",
+      last_updated: "",
+    };
+    const dash = document.querySelector("#dashboard-card") as HTMLElement & {
+      hass: HomeAssistant;
+      updateComplete: Promise<boolean>;
+    };
+    dash.hass = { ...hass };
+    await dash.updateComplete;
+  });
+
+  const switcher = dashboard.locator("select.server-switcher");
+  await expect(switcher).toBeVisible();
+  await expect(switcher).toHaveValue("dev_1");
+
+  await switcher.selectOption("dev_2");
+  await expect(dashboard.getByRole("tab", { name: "VMs", exact: true })).toHaveAttribute(
+    "aria-selected",
+    "true"
+  );
+  await expect(dashboard.locator(".header-title")).toContainText("Backup Vault");
+  await expect(dashboard.locator("unraid-vm-card")).toContainText("Ubuntu Server");
+  await expect(dashboard.locator("unraid-vm-card")).not.toContainText("Home Assistant");
+});
