@@ -123,3 +123,11 @@ _Avoid_: all server data unavailable
 **API version**:
 The version of the Unraid GraphQL API. You can update the API independently of Unraid OS.
 _Avoid_: Unraid OS version
+
+**Read-only mode**:
+A dashboard card setting that hides state-changing controls on that card while keeping entities active.
+_Avoid_: Monitoring option, monitoring only
+
+**Protected workload**:
+A Docker container or virtual machine for which a dashboard card hides power controls to prevent accidental shutdown.
+_Avoid_: Locked entity, disabled container

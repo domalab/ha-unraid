@@ -5,6 +5,7 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from "lit";
+import { toVmSlug } from "./card-utils";
 import { type CardConfig } from "./config";
 import { dashboardCardStyles } from "./dashboard-cards-styles";
 import {
@@ -171,6 +172,12 @@ export abstract class BaseUnraidCard extends LitElement {
       if (match) return match;
     }
     return devices[0];
+  }
+
+  /** Normalized slug of the active Unraid server name for entity ID matching. */
+  protected getServerSlug(): string {
+    const device = this.getActiveDevice();
+    return device?.name ? toVmSlug(device.name) : "";
   }
 
   /**
@@ -379,12 +386,30 @@ export abstract class BaseUnraidCard extends LitElement {
         return s.entity_id.includes("_share_") && s.entity_id.endsWith("_usage");
       }
       const objectId = s.entity_id.split(".")[1] || "";
-      return (
-        objectId === translationKey ||
-        objectId.endsWith(`_${translationKey}`) ||
-        objectId.includes(`_${translationKey}_`) ||
-        objectId.startsWith(`${translationKey}_`)
-      );
+      const matchesKey = (key: string) =>
+        objectId === key ||
+        objectId.endsWith(`_${key}`) ||
+        objectId.includes(`_${key}_`) ||
+        objectId.startsWith(`${key}_`);
+      if (translationKey === "virtual_machine") {
+        return matchesKey("virtual_machine") || matchesKey("vm");
+      }
+      if (translationKey === "virtual_machine_status") {
+        return (
+          matchesKey("virtual_machine_status") ||
+          (matchesKey("vm") && objectId.endsWith("_status"))
+        );
+      }
+      if (translationKey === "vm_pause") {
+        return matchesKey("vm_pause") || matchesKey("pause_vm");
+      }
+      if (translationKey === "vm_resume") {
+        return matchesKey("vm_resume") || matchesKey("resume_vm");
+      }
+      if (translationKey === "vm_reboot") {
+        return matchesKey("vm_reboot") || matchesKey("reboot_vm");
+      }
+      return matchesKey(translationKey);
     };
 
     const states = Object.values(this.hass.states);
@@ -522,16 +547,71 @@ export abstract class BaseUnraidCard extends LitElement {
     tabs[next]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
+  /** Return true when this card is configured in read-only mode. */
+  protected isReadOnly(): boolean {
+    return this.config.read_only === true;
+  }
+
+  /** Build a normalized lookup set of protected workload names. */
+  protected getProtectedSet(list?: readonly unknown[]): Set<string> {
+    const names = new Set<string>();
+    if (!Array.isArray(list)) return names;
+    for (const item of list) {
+      if (typeof item === "string") {
+        const trimmed = item.trim();
+        if (trimmed) names.add(trimmed);
+      }
+    }
+    return names;
+  }
+
+  /** Confirm a disruptive action with Home Assistant's native dialog, falling back cleanly. */
+  protected async confirmAction(options: {
+    title: string;
+    text: string;
+    confirmText: string;
+    dismissText?: string;
+    destructive?: boolean;
+  }): Promise<boolean> {
+    if (typeof window.loadCardHelpers === "function") {
+      try {
+        const helpers = await window.loadCardHelpers();
+        if (typeof helpers?.showConfirmationDialog === "function") {
+          return Boolean(
+            await helpers.showConfirmationDialog(this, {
+              title: options.title,
+              text: options.text,
+              confirmText: options.confirmText,
+              dismissText: options.dismissText ?? "Cancel",
+              destructive: options.destructive ?? true,
+            })
+          );
+        }
+      } catch {
+        // Fall back to browser confirmation when card helpers are unavailable.
+      }
+    }
+    return typeof window.confirm === "function" ? window.confirm(options.text) : false;
+  }
+
+  /** Set switch state explicitly to avoid TOCTOU inversions after confirmation waits */
+  protected async setSwitchState(entityId: string, turnOn: boolean): Promise<void> {
+    if (!this.hass || this.isReadOnly()) return;
+    await this.hass.callService("switch", turnOn ? "turn_on" : "turn_off", {
+      entity_id: entityId,
+    });
+  }
+
   /** Toggle switch service call */
   protected async toggleEntity(entityId: string): Promise<void> {
-    if (!this.hass) return;
+    if (!this.hass || this.isReadOnly()) return;
     const domain = entityId.split(".")[0] || "homeassistant";
     await this.hass.callService(domain, "toggle", { entity_id: entityId });
   }
 
   /** Press button service call */
   protected async pressButton(entityId: string): Promise<void> {
-    if (!this.hass) return;
+    if (!this.hass || this.isReadOnly()) return;
     await this.hass.callService("button", "press", { entity_id: entityId });
   }
 

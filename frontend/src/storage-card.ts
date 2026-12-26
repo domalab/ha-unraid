@@ -1,5 +1,19 @@
-import { html, nothing, type TemplateResult } from "lit";
-import { STORAGE_CARD_TAG, STORAGE_EDITOR_TAG } from "./config";
+import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import {
+  evaluateDiskTemperature,
+  isProblemDiskStatus,
+  isProblemSmartStatus,
+  isSsdOrNvme,
+  parseByteSize,
+  parseTemperatureReading,
+  type TemperatureReading,
+  type TemperatureUnit,
+} from "./card-utils";
+import {
+  STORAGE_CARD_TAG,
+  STORAGE_EDITOR_TAG,
+  type StorageSortMode,
+} from "./config";
 import type { HassEntity } from "./ha-types";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidStorageCardEditor } from "./dashboard-cards-editor";
@@ -25,26 +39,49 @@ const ARRAY_OPERATION_LABELS = new Map<string, string>([
   ["other", "Array Operation"],
 ]);
 
-// Unraid default.cfg disk temperature thresholds (°C, strict > matching exceed()).
-// Do not use ArrayDisk warning_temp/critical_temp attributes here: in Unraid's
-// GraphQL schema, ArrayDisk.warning and ArrayDisk.critical are disk space %
-// thresholds, not temperature thresholds.
-const HDD_TEMP_WARNING_C = 45;
-const HDD_TEMP_CRITICAL_C = 55;
-const SSD_TEMP_WARNING_C = 60;
-const SSD_TEMP_CRITICAL_C = 70;
-
 export type DiskHealthLevel = "healthy" | "warning" | "error";
 
-export type TemperatureUnit = "°C" | "°F";
+export type DiskRole = "parity" | "array" | "cache" | "boot";
+
+export type { TemperatureUnit };
+
+const DISK_SECTIONS: ReadonlyArray<{ role: DiskRole; label: string }> = [
+  { role: "parity", label: "Parity" },
+  { role: "array", label: "Array Disks" },
+  { role: "cache", label: "Pools / Cache" },
+  { role: "boot", label: "Flash (Boot)" },
+];
+
+const STORAGE_SORT_OPTIONS: ReadonlyArray<{ value: StorageSortMode; label: string }> = [
+  { value: "slot", label: "Slot / Name" },
+  { value: "usage", label: "Fullest %" },
+  { value: "used", label: "Most data" },
+];
+
+function isStorageSortMode(value: unknown): value is StorageSortMode {
+  return value === "slot" || value === "usage" || value === "used";
+}
+
+export function parseStorageBytes(value: unknown): number | null {
+  return parseByteSize(value) ?? null;
+}
+
+function parseNumericUsage(entity: HassEntity | undefined): number | null {
+  if (!entity?.state.trim()) return null;
+  const value = Number(entity.state);
+  return Number.isFinite(value) ? Math.min(100, Math.max(0, value)) : null;
+}
 
 export interface DiskItem {
   id: string;
   name: string;
+  role: DiskRole;
+  diskType?: string;
   isParity: boolean;
   isCache: boolean;
   isBoot: boolean;
   usagePct: number | null;
+  usageSortValue: number | null;
   temp: string;
   tempNum?: number;
   tempCelsius?: number;
@@ -56,46 +93,14 @@ export interface DiskItem {
   statusText?: string;
   isSpinning: boolean;
   spinEntityId?: string;
+  usedSpace?: string;
+  usedBytes: number | null;
   freeSpace?: string;
   totalSpace?: string;
 }
 
-interface TemperatureReading {
-  displayValue: number;
-  celsius: number;
-  unit: TemperatureUnit;
-}
-
-function parseTemperatureAttribute(value: unknown): number | undefined {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : undefined;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed) return undefined;
-    const parsed = Number(trimmed);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-  return undefined;
-}
-
 function celsiusReading(value: unknown): TemperatureReading | undefined {
-  const celsius = parseTemperatureAttribute(value);
-  if (celsius === undefined) return undefined;
-  return { displayValue: celsius, celsius, unit: "°C" };
-}
-
-function parseTemperatureReading(
-  state: string,
-  unitAttr: unknown
-): TemperatureReading | undefined {
-  const displayValue = parseTemperatureAttribute(state);
-  if (displayValue === undefined) return undefined;
-  const rawUnit = typeof unitAttr === "string" ? unitAttr.trim() : "";
-  const isFahrenheit = rawUnit === "°F" || rawUnit.toUpperCase() === "F";
-  const unit: TemperatureUnit = isFahrenheit ? "°F" : "°C";
-  const celsius = isFahrenheit ? ((displayValue - 32) * 5) / 9 : displayValue;
-  return { displayValue, celsius, unit };
+  return parseTemperatureReading(value, "°C");
 }
 
 function applyTemperature(
@@ -103,25 +108,99 @@ function applyTemperature(
   reading: TemperatureReading | undefined
 ): void {
   if (!reading) return;
-  disk.temp = `${reading.displayValue}${reading.unit}`;
+  disk.temp = reading.display;
   disk.tempNum = reading.displayValue;
   disk.tempCelsius = reading.celsius;
   disk.tempUnit = reading.unit;
 }
 
-function isSolidStateDisk(
-  rotational: boolean | undefined,
-  transport: string | undefined
-): boolean {
-  return rotational === false || transport?.trim().toLowerCase() === "nvme";
+function diskTempColor(tempCelsius: number, isSsd: boolean): string {
+  const level = evaluateDiskTemperature(tempCelsius, isSsd);
+  if (level === "critical") return "var(--unraid-error)";
+  if (level === "warning") return "var(--unraid-warning)";
+  return "var(--unraid-online)";
 }
 
-function diskTempColor(tempCelsius: number, isSsd: boolean): string {
-  const warning = isSsd ? SSD_TEMP_WARNING_C : HDD_TEMP_WARNING_C;
-  const critical = isSsd ? SSD_TEMP_CRITICAL_C : HDD_TEMP_CRITICAL_C;
-  if (tempCelsius > critical) return "var(--unraid-error)";
-  if (tempCelsius > warning) return "var(--unraid-warning)";
-  return "var(--unraid-online)";
+function extractDiskTypeAttribute(entity: HassEntity): string | undefined {
+  const value = entity.attributes.type;
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim().toUpperCase();
+  return trimmed || undefined;
+}
+
+function classifyDiskRoleFromType(diskType: string | undefined): DiskRole | undefined {
+  if (!diskType) return undefined;
+  switch (diskType.trim().toUpperCase()) {
+    case "PARITY":
+      return "parity";
+    case "DATA":
+      return "array";
+    case "CACHE":
+      return "cache";
+    case "FLASH":
+    case "BOOT":
+      return "boot";
+    default:
+      return undefined;
+  }
+}
+
+function classifyDiskRoleFromName(cleanName: string): DiskRole {
+  const lower = cleanName.toLowerCase();
+  if (lower.includes("parity")) return "parity";
+  if (lower.includes("boot") || lower.includes("flash")) return "boot";
+  if (lower.includes("cache") || lower.includes("pool")) return "cache";
+  return "array";
+}
+
+function resolveDiskRole(diskType: string | undefined, cleanName: string): DiskRole {
+  return classifyDiskRoleFromType(diskType) ?? classifyDiskRoleFromName(cleanName);
+}
+
+function mergeDiskType(disk: DiskItem, entity: HassEntity): void {
+  const incoming = extractDiskTypeAttribute(entity);
+  if (!incoming) return;
+  if (!disk.diskType || !classifyDiskRoleFromType(disk.diskType)) {
+    disk.diskType = incoming;
+  }
+}
+
+function compareDiskBySlotName(a: DiskItem, b: DiskItem): number {
+  return a.name.localeCompare(b.name, undefined, { numeric: true });
+}
+
+function compareDiskByMetricDescending(
+  aVal: number | null,
+  bVal: number | null,
+  a: DiskItem,
+  b: DiskItem
+): number {
+  if (aVal !== null && bVal !== null) {
+    if (aVal !== bVal) return bVal - aVal;
+    return compareDiskBySlotName(a, b);
+  }
+  if (aVal !== null) return -1;
+  if (bVal !== null) return 1;
+  return compareDiskBySlotName(a, b);
+}
+
+function sortDisksInSection(
+  disks: DiskItem[],
+  role: DiskRole,
+  sortMode: StorageSortMode
+): DiskItem[] {
+  const copy = [...disks];
+  if (role === "parity" || role === "boot" || sortMode === "slot") {
+    return copy.sort(compareDiskBySlotName);
+  }
+  if (sortMode === "usage") {
+    return copy.sort((a, b) =>
+      compareDiskByMetricDescending(a.usageSortValue, b.usageSortValue, a, b)
+    );
+  }
+  return copy.sort((a, b) =>
+    compareDiskByMetricDescending(a.usedBytes, b.usedBytes, a, b)
+  );
 }
 
 function mergeDriveType(disk: DiskItem, entity: HassEntity): void {
@@ -179,6 +258,40 @@ function extractDiskToken(entityId: string): string {
 
 export class UnraidStorageCard extends BaseUnraidCard {
   static override editorTag = STORAGE_EDITOR_TAG;
+
+  static override properties = {
+    ...BaseUnraidCard.properties,
+    _sort: { state: true },
+  };
+
+  declare _sort: StorageSortMode;
+
+  constructor() {
+    super();
+    this._sort = "slot";
+  }
+
+  override willUpdate(changedProperties: PropertyValues<this>): void {
+    super.willUpdate(changedProperties);
+    if (changedProperties.has("config")) {
+      const previous = changedProperties.get("config") as
+        | { default_sort?: unknown }
+        | undefined;
+      if (previous?.default_sort !== this.config.default_sort) {
+        this._sort = isStorageSortMode(this.config.default_sort)
+          ? this.config.default_sort
+          : "slot";
+      }
+    }
+  }
+
+  private handleSortChange = (event: Event): void => {
+    const select = event.currentTarget as HTMLSelectElement | null;
+    if (!select) return;
+    if (isStorageSortMode(select.value)) {
+      this._sort = select.value;
+    }
+  };
 
   private getDisks(): DiskItem[] {
     const usageEntities = this.getEntities("disk_usage");
@@ -278,13 +391,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
         (u.attributes.friendly_name as string) || extractDiskToken(u.entity_id),
         extractDiskToken(u.entity_id)
       );
-      const isParity = cleanName.toLowerCase().includes("parity");
-      const isCache =
-        cleanName.toLowerCase().includes("cache") ||
-        cleanName.toLowerCase().includes("pool");
-      const isBoot =
-        cleanName.toLowerCase().includes("boot") ||
-        cleanName.toLowerCase().includes("flash");
+      const role = resolveDiskRole(extractDiskTypeAttribute(u), cleanName);
 
       const attrSpin =
         u.attributes.spin_state === "active" || u.attributes.spinning === true;
@@ -294,23 +401,29 @@ export class UnraidStorageCard extends BaseUnraidCard {
       const attrErrors = Number(u.attributes.num_errors ?? 0);
       const attrStatus = (u.attributes.status as string) || "DISK_OK";
 
+      const usedSpace = this.attributeText(u, ["used", "fs_used"]);
       const item: DiskItem = {
         id: diskKey,
         name: cleanName,
-        isParity,
-        isCache,
-        isBoot,
+        role,
+        isParity: role === "parity",
+        isCache: role === "cache",
+        isBoot: role === "boot",
         usagePct: this.percentValue(u),
+        usageSortValue: parseNumericUsage(u),
         temp: "*",
         errors: attrErrors,
-        health: "healthy",
+        health: isProblemSmartStatus(u.attributes.smart_status) ? "error" : "healthy",
         statusText: attrStatus,
         isSpinning: attrSpin,
-        freeSpace: this.attributeText(u, ["free"]),
-        totalSpace: this.attributeText(u, ["total"]),
+        usedSpace,
+        usedBytes: parseStorageBytes(usedSpace),
+        freeSpace: this.attributeText(u, ["free", "fs_free"]),
+        totalSpace: this.attributeText(u, ["total", "fs_size"]),
       };
       applyTemperature(item, attrTemp);
       mergeDriveType(item, u);
+      mergeDiskType(item, u);
       diskMap.set(diskKey, item);
     }
 
@@ -331,9 +444,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
         (h.attributes.friendly_name as string) || extractDiskToken(h.entity_id),
         extractDiskToken(h.entity_id)
       );
-      const isParity = cleanName.toLowerCase().includes("parity");
-      const isCache = cleanName.toLowerCase().includes("cache");
-      const isBoot = cleanName.toLowerCase().includes("boot");
+      const role = resolveDiskRole(extractDiskTypeAttribute(h), cleanName);
       const attrSpin =
         h.attributes.spinning === true ||
         (h.attributes.standby !== undefined ? !h.attributes.standby : false);
@@ -343,18 +454,25 @@ export class UnraidStorageCard extends BaseUnraidCard {
       const item: DiskItem = {
         id: diskKey,
         name: cleanName,
-        isParity,
-        isCache,
-        isBoot,
+        role,
+        isParity: role === "parity",
+        isCache: role === "cache",
+        isBoot: role === "boot",
         usagePct: null,
+        usageSortValue: null,
         temp: "*",
         errors: 0,
-        health: h.state === "on" ? "error" : "healthy",
+        health:
+          h.state === "on" || isProblemSmartStatus(h.attributes.smart_status)
+            ? "error"
+            : "healthy",
         statusText: attrStatus,
         isSpinning: attrSpin,
+        usedBytes: null,
       };
       applyTemperature(item, attrTemp);
       mergeDriveType(item, h);
+      mergeDiskType(item, h);
       diskMap.set(diskKey, item);
     }
 
@@ -364,6 +482,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
       const disk = diskMap.get(key);
       if (disk) {
         mergeDriveType(disk, t);
+        mergeDiskType(disk, t);
         if (t.state !== "unavailable" && t.state !== "unknown") {
           applyTemperature(
             disk,
@@ -378,6 +497,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
       const key = rowKey(e);
       const disk = diskMap.get(key);
       if (disk) {
+        mergeDiskType(disk, e);
         const val = Number(e.state);
         if (!isNaN(val)) disk.errors = val;
       }
@@ -388,6 +508,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
       const key = rowKey(s);
       const disk = diskMap.get(key);
       if (disk) {
+        mergeDiskType(disk, s);
         disk.isSpinning = s.state === "on";
         disk.spinEntityId = s.entity_id;
       }
@@ -399,6 +520,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
       const disk = diskMap.get(key);
       if (disk) {
         mergeDriveType(disk, h);
+        mergeDiskType(disk, h);
         if (h.attributes.status) {
           disk.statusText = h.attributes.status as string;
         }
@@ -410,21 +532,20 @@ export class UnraidStorageCard extends BaseUnraidCard {
         if (h.attributes.temperature !== undefined && disk.temp === "*") {
           applyTemperature(disk, celsiusReading(h.attributes.temperature));
         }
-        if (h.state === "on") {
+        if (h.state === "on" || isProblemSmartStatus(h.attributes.smart_status)) {
           disk.health = "error";
         }
       }
     }
 
-    // 7. Calculate overall health level (operational status and errors only; separate from temperature)
+    // 7. Resolve final disk role and overall health level (separate from temperature)
     for (const disk of diskMap.values()) {
-      const status = (disk.statusText || "").toUpperCase();
-      const hasStatusError =
-        status.includes("ERR") ||
-        status.includes("WRONG") ||
-        status.includes("INVALID") ||
-        status.includes("DSBL") ||
-        status.includes("FAIL");
+      disk.role = resolveDiskRole(disk.diskType, disk.name);
+      disk.isParity = disk.role === "parity";
+      disk.isCache = disk.role === "cache";
+      disk.isBoot = disk.role === "boot";
+
+      const hasStatusError = isProblemDiskStatus(disk.statusText);
 
       if (disk.health === "error" || hasStatusError || disk.errors >= 10) {
         disk.health = "error";
@@ -435,18 +556,38 @@ export class UnraidStorageCard extends BaseUnraidCard {
       }
     }
 
+    const roleOrder: Record<DiskRole, number> = {
+      parity: 0,
+      array: 1,
+      cache: 2,
+      boot: 3,
+    };
+
     return Array.from(diskMap.values()).sort((a, b) => {
-      if (a.isParity !== b.isParity) {
-        return a.isParity ? -1 : 1;
+      if (a.role !== b.role) {
+        return roleOrder[a.role] - roleOrder[b.role];
       }
-      if (a.isBoot !== b.isBoot) {
-        return a.isBoot ? 1 : -1;
-      }
-      if (a.isCache !== b.isCache) {
-        return a.isCache ? 1 : -1;
-      }
-      return a.name.localeCompare(b.name, undefined, { numeric: true });
+      return compareDiskBySlotName(a, b);
     });
+  }
+
+  private async handleParityToggle(entityId: string, isChecking: boolean): Promise<void> {
+    if (this.isReadOnly()) return;
+    if (isChecking) {
+      const confirmed = await this.confirmAction({
+        title: "Cancel parity check",
+        text: "Are you sure you want to cancel the running parity check?",
+        confirmText: "Cancel check",
+        dismissText: "Keep running",
+        destructive: true,
+      });
+      if (!confirmed || this.isReadOnly()) {
+        return;
+      }
+      await this.setSwitchState(entityId, false);
+      return;
+    }
+    await this.setSwitchState(entityId, true);
   }
 
   private isUsable(entity?: { state?: string } | null): boolean {
@@ -518,7 +659,162 @@ export class UnraidStorageCard extends BaseUnraidCard {
     return { validity, activity, progressPct: this.percentValue(parityProgress) };
   }
 
+  private renderDiskRow(disk: DiskItem, readOnly: boolean): TemplateResult {
+    const tempNum = disk.tempNum ?? parseFloat(disk.temp);
+    const tempCelsius = disk.tempCelsius ?? tempNum;
+    const tempUnit = disk.tempUnit ?? "°C";
+    const hasValidTemp =
+      disk.isSpinning &&
+      Number.isFinite(tempNum) &&
+      Number.isFinite(tempCelsius) &&
+      disk.temp !== "*" &&
+      disk.temp !== "unavailable";
+    const isSsd = isSsdOrNvme(disk.rotational, disk.transport);
+    const tempColor = hasValidTemp
+      ? diskTempColor(tempCelsius, isSsd)
+      : "var(--unraid-standby)";
+
+    const tempDisplay = hasValidTemp ? `${Math.round(tempNum)}${tempUnit}` : "--";
+
+    const healthBadge =
+      disk.health === "healthy"
+        ? html`
+            <span
+              class="badge badge-online"
+              style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
+            >
+              ${iconTemplate(mdiCheckCircle, 11)}
+              <span>Healthy</span>
+            </span>
+          `
+        : disk.health === "warning"
+          ? html`
+              <span
+                class="badge badge-warning"
+                style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
+              >
+                ${iconTemplate(mdiAlertCircle, 11)}
+                <span>Warning${disk.errors > 0 ? ` (${disk.errors})` : ""}</span>
+              </span>
+            `
+          : html`
+              <span
+                class="badge badge-error"
+                style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
+              >
+                ${iconTemplate(mdiAlertCircle, 11)}
+                <span>Error${disk.errors > 0 ? ` (${disk.errors})` : ""}</span>
+              </span>
+            `;
+
+    return html`
+      <div class="list-row">
+        <div class="row-left">
+          ${
+            disk.isBoot
+              ? html`
+                  <span
+                    class="badge badge-online"
+                    style="font-size: var(--ha-font-size-s, 12px); gap: 4px; min-width: 60px; justify-content: center;"
+                    title="USB Flash Boot Drive"
+                  >
+                    ${iconTemplate(mdiUsbFlashDrive, 11)}
+                    <span>Flash</span>
+                  </span>
+                `
+              : !readOnly && disk.spinEntityId
+                ? html`
+                    <button
+                      type="button"
+                      class="badge ${disk.isSpinning ? "badge-online" : "badge-standby"}"
+                      style="cursor: pointer; border: none;"
+                      title="Spin ${disk.isSpinning ? "down" : "up"} ${disk.name}"
+                      aria-label="Spin ${disk.isSpinning ? "down" : "up"} ${disk.name}"
+                      @click=${() => this.toggleEntity(disk.spinEntityId!)}
+                    >
+                      <span
+                        class="status-dot ${disk.isSpinning ? "online" : "offline"}"
+                      ></span>
+                      <span>${disk.isSpinning ? "Active" : "Standby"}</span>
+                    </button>
+                  `
+                : html`
+                    <span
+                      class="badge ${disk.isSpinning ? "badge-online" : "badge-standby"}"
+                    >
+                      <span
+                        class="status-dot ${disk.isSpinning ? "online" : "offline"}"
+                      ></span>
+                      <span>${disk.isSpinning ? "Active" : "Standby"}</span>
+                    </span>
+                  `
+          }
+
+          <span
+            class="disk-name"
+            style="font-weight: var(--ha-font-weight-medium, 500); min-width: 75px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
+          >
+            ${disk.name}
+          </span>
+        </div>
+
+        <div class="row-right">
+          <span
+            class="badge"
+            style="color: var(--unraid-text); background: color-mix(in srgb, ${disk.isBoot ? "var(--unraid-subtext)" : tempColor} 12%, transparent); min-width: 44px; justify-content: center;"
+            title="${disk.isBoot ? "USB Flash Drive" : disk.isSpinning ? `Temperature: ${tempDisplay}` : "Disk is in standby"}"
+          >
+            ${disk.isBoot ? "--" : tempDisplay}
+          </span>
+          ${healthBadge}
+          <div style="display: flex; align-items: center; gap: 6px; width: 85px;">
+            ${
+              disk.isParity
+                ? html`
+                    <span
+                      style="font-size: var(--ha-font-size-s, 12px); color: var(--unraid-text); font-weight: 500; font-family: var(--ha-font-family-code, monospace);"
+                    >
+                      Parity
+                    </span>
+                  `
+                : html`
+                    <div class="progress-bar" style="height: 4px; flex: 1;">
+                      <div
+                        class="progress-fill"
+                        style="width: ${disk.usagePct ?? 0}%; background: ${disk.isBoot ? "var(--unraid-warning)" : disk.isCache ? "var(--unraid-info)" : "var(--unraid-accent)"};"
+                      ></div>
+                    </div>
+                    <span
+                      style="font-size: var(--ha-font-size-s, 12px); font-family: var(--ha-font-family-code, monospace); color: var(--unraid-subtext);"
+                    >
+                      ${disk.usagePct !== null ? `${disk.usagePct}%` : "—"}
+                    </span>
+                  `
+            }
+          </div>
+        </div>
+      </div>
+    `;
+  }
+
+  private getDiskSections(
+    disks: DiskItem[]
+  ): Array<{ role: DiskRole; label: string; disks: DiskItem[] }> {
+    const sections: Array<{ role: DiskRole; label: string; disks: DiskItem[] }> = [];
+    for (const section of DISK_SECTIONS) {
+      const grouped = disks.filter((disk) => disk.role === section.role);
+      if (grouped.length > 0) {
+        sections.push({
+          ...section,
+          disks: sortDisksInSection(grouped, section.role, this._sort),
+        });
+      }
+    }
+    return sections;
+  }
+
   protected override render(): TemplateResult {
+    const readOnly = this.isReadOnly();
     const arrayUsage = this.getEntity("array_usage");
     const paritySwitch = this.getEntity("parity_check", "switch");
     const lastCheckDate = this.getEntity("last_parity_check_date");
@@ -651,13 +947,14 @@ export class UnraidStorageCard extends BaseUnraidCard {
           </div>
           <div class="row-right">
             ${
-              paritySwitch && showParityControl
+              !readOnly && paritySwitch && showParityControl
                 ? html`
                     <button
                       type="button"
                       class="btn ${isChecking ? "btn" : "btn-primary"}"
                       aria-label="${isChecking ? "Cancel parity check" : "Check parity now"}"
-                      @click=${() => this.toggleEntity(paritySwitch.entity_id)}
+                      @click=${() =>
+                        void this.handleParityToggle(paritySwitch.entity_id, isChecking)}
                     >
                       ${iconTemplate(isChecking ? mdiPause : mdiPlay, 20)}
                       <span>${isChecking ? "Cancel" : "Check Now"}</span>
@@ -667,157 +964,43 @@ export class UnraidStorageCard extends BaseUnraidCard {
             }
           </div>
         </div>
+        ${
+          disks.length > 0
+            ? html`
+                <div class="storage-sort-bar">
+                  <label class="storage-sort-label" for="storage-sort">Sort disks</label>
+                  <select
+                    id="storage-sort"
+                    class="storage-sort-select"
+                    .value=${this._sort}
+                    @change=${this.handleSortChange}
+                  >
+                    ${STORAGE_SORT_OPTIONS.map(
+                      (option) => html`
+                        <option
+                          value=${option.value}
+                          ?selected=${this._sort === option.value}
+                        >
+                          ${option.label}
+                        </option>
+                      `
+                    )}
+                  </select>
+                </div>
+              `
+            : nothing
+        }
         <div class="item-list">
           ${
             disks.length > 0
-              ? disks.map((disk) => {
-                  const tempNum = disk.tempNum ?? parseFloat(disk.temp);
-                  const tempCelsius = disk.tempCelsius ?? tempNum;
-                  const tempUnit = disk.tempUnit ?? "°C";
-                  const hasValidTemp =
-                    disk.isSpinning &&
-                    Number.isFinite(tempNum) &&
-                    Number.isFinite(tempCelsius) &&
-                    disk.temp !== "*" &&
-                    disk.temp !== "unavailable";
-                  const isSsd = isSolidStateDisk(disk.rotational, disk.transport);
-                  const tempColor = hasValidTemp
-                    ? diskTempColor(tempCelsius, isSsd)
-                    : "var(--unraid-standby)";
-
-                  const tempDisplay = hasValidTemp
-                    ? `${Math.round(tempNum)}${tempUnit}`
-                    : "--";
-
-                  const healthBadge =
-                    disk.health === "healthy"
-                      ? html`
-                          <span
-                            class="badge badge-online"
-                            style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
-                          >
-                            ${iconTemplate(mdiCheckCircle, 11)}
-                            <span>Healthy</span>
-                          </span>
-                        `
-                      : disk.health === "warning"
-                        ? html`
-                            <span
-                              class="badge badge-warning"
-                              style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
-                            >
-                              ${iconTemplate(mdiAlertCircle, 11)}
-                              <span
-                                >Warning${disk.errors > 0 ? ` (${disk.errors})` : ""}</span
-                              >
-                            </span>
-                          `
-                        : html`
-                            <span
-                              class="badge badge-error"
-                              style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
-                            >
-                              ${iconTemplate(mdiAlertCircle, 11)}
-                              <span
-                                >Error${disk.errors > 0 ? ` (${disk.errors})` : ""}</span
-                              >
-                            </span>
-                          `;
-
-                  return html`
-                    <div class="list-row">
-                      <div class="row-left">
-                        ${
-                          disk.isBoot
-                            ? html`
-                                <span
-                                  class="badge badge-online"
-                                  style="font-size: var(--ha-font-size-s, 12px); gap: 4px; min-width: 60px; justify-content: center;"
-                                  title="USB Flash Boot Drive"
-                                >
-                                  ${iconTemplate(mdiUsbFlashDrive, 11)}
-                                  <span>Flash</span>
-                                </span>
-                              `
-                            : disk.spinEntityId
-                              ? html`
-                                  <button
-                                    type="button"
-                                    class="badge ${disk.isSpinning ? "badge-online" : "badge-standby"}"
-                                    style="cursor: pointer; border: none;"
-                                    title="Spin ${disk.isSpinning ? "down" : "up"} ${disk.name}"
-                                    aria-label="Spin ${disk.isSpinning ? "down" : "up"} ${disk.name}"
-                                    @click=${() => this.toggleEntity(disk.spinEntityId!)}
-                                  >
-                                    <span
-                                      class="status-dot ${disk.isSpinning ? "online" : "offline"}"
-                                    ></span>
-                                    <span
-                                      >${disk.isSpinning ? "Active" : "Standby"}</span
-                                    >
-                                  </button>
-                                `
-                              : html`
-                                  <span
-                                    class="badge ${disk.isSpinning ? "badge-online" : "badge-standby"}"
-                                  >
-                                    <span
-                                      >${disk.isSpinning ? "Active" : "Standby"}</span
-                                    >
-                                  </span>
-                                `
-                        }
-
-                        <span
-                          style="font-weight: var(--ha-font-weight-medium, 500); min-width: 75px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
-                        >
-                          ${disk.name}
-                        </span>
-                      </div>
-
-                      <div class="row-right">
-                        <span
-                          class="badge"
-                          style="color: var(--unraid-text); background: color-mix(in srgb, ${disk.isBoot ? "var(--unraid-subtext)" : tempColor} 12%, transparent); min-width: 44px; justify-content: center;"
-                          title="${disk.isBoot ? "USB Flash Drive" : disk.isSpinning ? `Temperature: ${tempDisplay}` : "Disk is in standby"}"
-                        >
-                          ${disk.isBoot ? "--" : tempDisplay}
-                        </span>
-                        ${healthBadge}
-                        <div
-                          style="display: flex; align-items: center; gap: 6px; width: 85px;"
-                        >
-                          ${
-                            disk.isParity
-                              ? html`
-                                  <span
-                                    style="font-size: var(--ha-font-size-s, 12px); color: var(--unraid-text); font-weight: 500; font-family: var(--ha-font-family-code, monospace);"
-                                  >
-                                    Parity
-                                  </span>
-                                `
-                              : html`
-                                  <div
-                                    class="progress-bar"
-                                    style="height: 4px; flex: 1;"
-                                  >
-                                    <div
-                                      class="progress-fill"
-                                      style="width: ${disk.usagePct ?? 0}%; background: ${disk.isBoot ? "var(--unraid-warning)" : disk.isCache ? "var(--unraid-info)" : "var(--unraid-accent)"};"
-                                    ></div>
-                                  </div>
-                                  <span
-                                    style="font-size: var(--ha-font-size-s, 12px); font-family: var(--ha-font-family-code, monospace); color: var(--unraid-subtext);"
-                                  >
-                                    ${disk.usagePct !== null ? `${disk.usagePct}%` : "—"}
-                                  </span>
-                                `
-                          }
-                        </div>
-                      </div>
+              ? this.getDiskSections(disks).map(
+                  (section) => html`
+                    <div class="disk-section" data-role=${section.role}>
+                      <h3 class="disk-section-heading">${section.label}</h3>
+                      ${section.disks.map((disk) => this.renderDiskRow(disk, readOnly))}
                     </div>
-                  `;
-                })
+                  `
+                )
               : html`<div
                   style="text-align: center; color: var(--unraid-subtext); font-size: var(--ha-font-size-m, 14px); padding: 12px;"
                 >

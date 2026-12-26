@@ -326,7 +326,7 @@ vm_labels:
 default_filter: running
 ```
 
-`default_filter` supports `all` (the default), `running`, and `stopped`. Docker cards also support `paused` and `updates`. Use **Default Filter** in the visual editor to set the initial tab. Select a tab to change the current view.
+`default_filter` supports `all` (the default), `running`, `paused`, and `stopped`. Docker and Unified Dashboard cards also support `updates`. Use **Default filter** in the visual editor to set the initial tab. Select a tab to change the current view.
 
 Set label maps in YAML. The editor preserves these maps. Tooltips show the full workload names. Cards use the friendly name if an older entity has no workload name attribute.
 
@@ -344,8 +344,13 @@ Use the keyboard or pointer to open the Home Assistant more-info dialog. Select 
 | --- | --- | --- |
 | `server`, `title` | All | Automatic server, default title |
 | `show_system_info` | Server, unified dashboard | `true` |
-| `view_mode` | Docker, unified dashboard | `grid` |
-| `default_filter` | Docker, VM, unified dashboard | `all`, `running`, `stopped`. `paused` and `updates` apply to Docker only |
+| `view_mode` | Docker, VM, unified dashboard | `grid` on Docker and unified dashboard, `list` on VM (`grid`, `list`, `compact`) |
+| `default_filter` | Docker, VM, unified dashboard | `all` (`all`, `running`, `paused`, `stopped`). `updates` applies to Docker and unified dashboard. |
+| `default_sort` | Docker, VM, Storage | `default` on Docker (`default`, `name`, `cpu`, `ram`) and VM (`default`, `name`). `slot` on Storage (`slot`, `usage`, `used`). |
+| `show_icons` | Docker, unified dashboard | `true` |
+| `read_only` | Storage, Docker, VM, unified dashboard | `false` |
+| `protected_containers` | Docker, unified dashboard | `[]` |
+| `protected_vms` | VM, unified dashboard | `[]` |
 | `container_labels`, `vm_labels` | Corresponding card, unified dashboard | YAML only. The editor keeps these labels. |
 
 The visual editor uses Home Assistant form controls. The device picker lists only Unraid servers. Other controls include a text field, drop-down lists, and a switch. The editor shows defaults without writing them to YAML. Clear a field to use its default value.

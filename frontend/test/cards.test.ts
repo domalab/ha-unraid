@@ -3,17 +3,33 @@ import "../src/index";
 import { UnraidServerCard } from "../src/server-card";
 import { UnraidStorageCard, formatDiskName } from "../src/storage-card";
 import { UnraidSharesCard, formatShareName } from "../src/shares-card";
-import { UnraidDockerCard } from "../src/docker-card";
+import { UnraidDockerCard, validatedHttpUrl } from "../src/docker-card";
 import { UnraidUpsCard, formatRuntime } from "../src/ups-card";
 import { UnraidVmCard } from "../src/vm-card";
 import { UnraidDashboardCard } from "../src/dashboard-card";
 import { UnraidNetworkCard } from "../src/network-card";
+import { evaluateServerHealth } from "../src/server-health";
 import {
+  evaluateDiskTemperature,
+  extractEntityVmSlug,
+  findMatchingVmEntity,
+  isProblemDiskStatus,
+  isProblemSmartStatus,
+  isSsdOrNvme,
+  parseByteSize,
+  toCelsius,
+  toVmSlug,
+} from "../src/card-utils";
+import {
+  assertCardConfig,
+  UnraidDashboardCardEditor,
   UnraidDockerCardEditor,
   UnraidVmCardEditor,
   UnraidNetworkCardEditor,
   UnraidServerCardEditor,
   UnraidSharesCardEditor,
+  UnraidStorageCardEditor,
+  UnraidUpsCardEditor,
 } from "../src/dashboard-cards-editor";
 
 // Home Assistant's ha-form, as far as the editors use it.
@@ -1161,7 +1177,7 @@ describe("workload filter editors", () => {
     expect(selectOptions(editor, "default_filter")).toEqual(
       spec.updates
         ? ["all", "running", "paused", "stopped", "updates"]
-        : ["all", "running", "stopped"]
+        : ["all", "running", "paused", "stopped"]
     );
     let saved: Record<string, unknown> = {};
     editor.addEventListener("config-changed", (event) => {
@@ -1403,10 +1419,11 @@ describe("dashboard accessibility and action safeguards", () => {
             `button[aria-label="Stop ${spec.label}"]`
           )!
           .click();
+        await Promise.resolve();
         expect(confirm).toHaveBeenCalledOnce();
         expect(hass.callService).toHaveBeenCalledTimes(accept ? 1 : 0);
         if (accept)
-          expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", {
+          expect(hass.callService).toHaveBeenCalledWith("switch", "turn_off", {
             entity_id: spec.entity,
           });
       }
@@ -1426,7 +1443,7 @@ describe("dashboard accessibility and action safeguards", () => {
         )!
         .click();
       expect(confirm).not.toHaveBeenCalled();
-      expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", {
+      expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", {
         entity_id: spec.entity,
       });
       vi.mocked(hass.callService).mockClear();
@@ -1442,8 +1459,8 @@ describe("dashboard accessibility and action safeguards", () => {
     });
   }
 
-  it("uses existing button.press services for Restart, Reboot and Check Updates", async () => {
-    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+  it("confirms Restart and Reboot and runs Check Updates without confirmation", async () => {
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
     const hass = snapshotHass();
     for (const [Card, type, selectors] of [
       [
@@ -1462,8 +1479,10 @@ describe("dashboard accessibility and action safeguards", () => {
       card.hass = hass;
       document.body.append(card);
       await card.updateComplete;
-      for (const selector of selectors)
+      for (const selector of selectors) {
         card.shadowRoot!.querySelector<HTMLButtonElement>(selector)!.click();
+        await Promise.resolve();
+      }
     }
     expect(hass.callService).toHaveBeenCalledTimes(3);
     expect(hass.callService).toHaveBeenCalledWith("button", "press", {
@@ -1475,7 +1494,7 @@ describe("dashboard accessibility and action safeguards", () => {
     expect(hass.callService).toHaveBeenCalledWith("button", "press", {
       entity_id: "button.cube_check_container_updates",
     });
-    expect(confirm).not.toHaveBeenCalled();
+    expect(confirm).toHaveBeenCalledTimes(2);
   });
 
   it.each(["unknown", "unavailable", "NaN", "Infinity", "", " "])(
@@ -1542,6 +1561,10 @@ describe("dashboard accessibility and action safeguards", () => {
       "view_mode",
       "default_filter",
       "show_system_info",
+      "show_icons",
+      "read_only",
+      "protected_containers",
+      "protected_vms",
     ]);
     editor.setConfig({ ...editor._config!, type: "custom:unraid-server-card" });
     await editor.updateComplete;
@@ -2399,8 +2422,9 @@ describe("Docker paused lifecycle and controls", () => {
     expect(card.shadowRoot!.querySelector('[aria-label="Start Paused app"]')).toBeNull();
     expect(card.shadowRoot!.querySelector<HTMLButtonElement>('[aria-label="Restart Paused app"]')!.disabled).toBe(true);
     card.shadowRoot!.querySelector<HTMLButtonElement>('[aria-label="Stop Paused app"]')!.click();
+    await Promise.resolve();
     expect(confirm).toHaveBeenCalledWith('Are you sure you want to stop container "Paused app"?');
-    expect(hass.callService).toHaveBeenLastCalledWith("switch", "toggle", { entity_id: "switch.cube_docker_container_sleeping" });
+    expect(hass.callService).toHaveBeenLastCalledWith("switch", "turn_off", { entity_id: "switch.cube_docker_container_sleeping" });
   });
   it.each(["pause", "unpause"] as const)("disables unavailable %s buttons and hides absent ones", async action => {
     const hass = dockerPauseHass();
@@ -2791,4 +2815,5662 @@ describe("tab-strip horizontal scroll isolation (#508)", () => {
       expect(bubbled).toEqual(["touchstart", "touchmove", "touchend"]);
     }
   );
+});
+
+describe("native HA confirmation dialogs (#512)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function makeSafetyHass(): HomeAssistant {
+    const hass = createMockHass();
+    const state = (entity_id: string, value: string, attributes: Record<string, unknown> = {}) => ({
+      entity_id,
+      state: value,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+    hass.states["switch.cube_docker_container_plex"] = state("switch.cube_docker_container_plex", "on", {
+      friendly_name: "Cube Container plex",
+      container_name: "plex",
+      status: "RUNNING",
+    });
+    hass.states["switch.cube_docker_container_sleeping"] = state("switch.cube_docker_container_sleeping", "on", {
+      friendly_name: "Cube Container sleeping",
+      container_name: "sleeping",
+      status: "PAUSED",
+    });
+    hass.states["switch.cube_docker_container_backup"] = state("switch.cube_docker_container_backup", "off", {
+      friendly_name: "Cube Container backup",
+      container_name: "backup",
+      status: "EXITED",
+    });
+    hass.states["button.cube_docker_container_pause_plex"] = state("button.cube_docker_container_pause_plex", "unknown", {
+      container_name: "plex",
+    });
+    hass.states["button.cube_docker_container_unpause_sleeping"] = state("button.cube_docker_container_unpause_sleeping", "unknown", {
+      container_name: "sleeping",
+    });
+    hass.states["button.cube_docker_container_restart_plex"] = state("button.cube_docker_container_restart_plex", "unknown", {
+      container_name: "plex",
+    });
+    hass.states["button.cube_check_container_updates"] = state("button.cube_check_container_updates", "unknown");
+    hass.states["button.cube_vm_reboot_ha"] = state("button.cube_vm_reboot_ha", "unknown");
+    hass.states["switch.cube_virtual_machine_backup"] = state("switch.cube_virtual_machine_backup", "off", {
+      friendly_name: "Cube VM Backup",
+      vm_name: "Backup",
+    });
+    hass.states["switch.cube_parity_check"] = state("switch.cube_parity_check", "on");
+    hass.states["binary_sensor.cube_parity_check_running"] = state("binary_sensor.cube_parity_check_running", "on", {
+      status: "running",
+    });
+    return hass;
+  }
+
+  it.each([
+    {
+      name: "Docker Stop (grid)",
+      makeCard: () => {
+        const c = new UnraidDockerCard();
+        c.setConfig({ type: "custom:unraid-docker-card", view_mode: "grid" });
+        return c;
+      },
+      selector: 'button[aria-label="Stop plex"]',
+      expectedService: ["switch", "turn_off", { entity_id: "switch.cube_docker_container_plex" }],
+    },
+    {
+      name: "Docker Pause (list)",
+      makeCard: () => {
+        const c = new UnraidDockerCard();
+        c.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+        return c;
+      },
+      selector: 'button[aria-label="Pause plex"]',
+      expectedService: ["button", "press", { entity_id: "button.cube_docker_container_pause_plex" }],
+    },
+    {
+      name: "Docker Restart (grid)",
+      makeCard: () => {
+        const c = new UnraidDockerCard();
+        c.setConfig({ type: "custom:unraid-docker-card", view_mode: "grid" });
+        return c;
+      },
+      selector: 'button[aria-label="Restart plex"]',
+      expectedService: ["button", "press", { entity_id: "button.cube_docker_container_restart_plex" }],
+    },
+    {
+      name: "Docker Restart (list)",
+      makeCard: () => {
+        const c = new UnraidDockerCard();
+        c.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+        return c;
+      },
+      selector: 'button[aria-label="Restart plex"]',
+      expectedService: ["button", "press", { entity_id: "button.cube_docker_container_restart_plex" }],
+    },
+    {
+      name: "VM Shut down",
+      makeCard: () => {
+        const c = new UnraidVmCard();
+        c.setConfig({ type: "custom:unraid-vm-card" });
+        return c;
+      },
+      selector: 'button[aria-label="Stop Home Assistant"]',
+      expectedService: ["switch", "turn_off", { entity_id: "switch.cube_virtual_machine_ha" }],
+    },
+    {
+      name: "VM Reboot",
+      makeCard: () => {
+        const c = new UnraidVmCard();
+        c.setConfig({ type: "custom:unraid-vm-card" });
+        return c;
+      },
+      selector: 'button[aria-label="Reboot Home Assistant"]',
+      expectedService: ["button", "press", { entity_id: "button.cube_vm_reboot_ha" }],
+    },
+    {
+      name: "Storage Parity Check Cancel",
+      makeCard: () => {
+        const c = new UnraidStorageCard();
+        c.setConfig({ type: "custom:unraid-storage-card" });
+        return c;
+      },
+      selector: 'button[aria-label="Cancel parity check"]',
+      expectedService: ["switch", "turn_off", { entity_id: "switch.cube_parity_check" }],
+    },
+  ])(
+    "confirms $name via Home Assistant showConfirmationDialog and honors accept/dismiss",
+    async ({ makeCard, selector, expectedService }) => {
+      const showConfirmationDialog = vi.fn().mockResolvedValue(false);
+      (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+        vi.fn().mockResolvedValue({ showConfirmationDialog });
+      const browserConfirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+
+      const hass = makeSafetyHass();
+      const card = makeCard();
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const btn = card.shadowRoot!.querySelector<HTMLButtonElement>(selector)!;
+      expect(btn).not.toBeNull();
+
+      // Dismissed -> zero service calls, no browser confirm fallback
+      btn.click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(1));
+      expect(showConfirmationDialog).toHaveBeenCalledWith(
+        card,
+        expect.objectContaining({
+          title: expect.any(String),
+          text: expect.any(String),
+          confirmText: expect.any(String),
+          dismissText: expect.any(String),
+          destructive: true,
+        })
+      );
+      expect(hass.callService).not.toHaveBeenCalled();
+      expect(browserConfirm).not.toHaveBeenCalled();
+
+      // Accepted -> calls expected service
+      showConfirmationDialog.mockResolvedValueOnce(true);
+      btn.click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(1));
+      expect(hass.callService).toHaveBeenCalledWith(...expectedService);
+      expect(browserConfirm).not.toHaveBeenCalled();
+    }
+  );
+
+  it.each([
+    ["missing loadCardHelpers", undefined],
+    ["rejecting loadCardHelpers", () => Promise.reject(new Error("unavailable"))],
+    ["helper without showConfirmationDialog", () => Promise.resolve({})],
+    [
+      "rejecting showConfirmationDialog",
+      () => Promise.resolve({ showConfirmationDialog: () => Promise.reject(new Error("boom")) }),
+    ],
+  ])(
+    "falls back cleanly to window.confirm when %s",
+    async (_label, loader) => {
+      if (loader) {
+        (window as unknown as { loadCardHelpers: unknown }).loadCardHelpers = loader;
+      }
+      const browserConfirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+      const hass = makeSafetyHass();
+      const card = new UnraidStorageCard();
+      card.setConfig({ type: "custom:unraid-storage-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const btn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Cancel parity check"]'
+      )!;
+      btn.click();
+      await vi.waitFor(() => expect(browserConfirm).toHaveBeenCalledTimes(1));
+      expect(hass.callService).not.toHaveBeenCalled();
+
+      browserConfirm.mockReturnValueOnce(true);
+      btn.click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(1));
+      expect(hass.callService).toHaveBeenCalledWith("switch", "turn_off", {
+        entity_id: "switch.cube_parity_check",
+      });
+    }
+  );
+
+  it("executes non-destructive actions on a single tap without confirmation", async () => {
+    const showConfirmationDialog = vi.fn().mockResolvedValue(false);
+    (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+      vi.fn().mockResolvedValue({ showConfirmationDialog });
+    const browserConfirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+
+    const hass = makeSafetyHass();
+    hass.states["switch.cube_parity_check"]!.state = "off";
+    hass.states["binary_sensor.cube_parity_check_running"]!.state = "off";
+
+    const docker = new UnraidDockerCard();
+    docker.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+    docker.hass = hass;
+    document.body.append(docker);
+    await docker.updateComplete;
+
+    docker.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Start backup"]')!.click();
+    docker.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Resume sleeping"]')!.click();
+    docker.shadowRoot!.querySelector<HTMLButtonElement>('button[title="Check for updates"]')!.click();
+
+    const vm = new UnraidVmCard();
+    vm.setConfig({ type: "custom:unraid-vm-card" });
+    vm.hass = hass;
+    document.body.append(vm);
+    await vm.updateComplete;
+    vm.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Start Backup"]')!.click();
+
+    const storage = new UnraidStorageCard();
+    storage.setConfig({ type: "custom:unraid-storage-card" });
+    storage.hass = hass;
+    document.body.append(storage);
+    await storage.updateComplete;
+    storage.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Check parity now"]')!.click();
+    storage.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Spin down Disk 1"]')!.click();
+
+    expect(showConfirmationDialog).not.toHaveBeenCalled();
+    expect(browserConfirm).not.toHaveBeenCalled();
+    expect(hass.callService).toHaveBeenCalledTimes(6);
+    expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", { entity_id: "switch.cube_docker_container_backup" });
+    expect(hass.callService).toHaveBeenCalledWith("button", "press", { entity_id: "button.cube_docker_container_unpause_sleeping" });
+    expect(hass.callService).toHaveBeenCalledWith("button", "press", { entity_id: "button.cube_check_container_updates" });
+    expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", { entity_id: "switch.cube_virtual_machine_backup" });
+    expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", { entity_id: "switch.cube_parity_check" });
+    expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", { entity_id: "switch.cube_disk_disk1_spin" });
+  });
+});
+
+describe("read-only mode (#512)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  function makeReadOnlyHass(): HomeAssistant {
+    const hass = createMockHass();
+    const state = (entity_id: string, value: string, attributes: Record<string, unknown> = {}) => ({
+      entity_id,
+      state: value,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+    hass.states["switch.cube_docker_container_plex"] = state("switch.cube_docker_container_plex", "on", {
+      friendly_name: "Cube Container plex",
+      container_name: "plex",
+      status: "RUNNING",
+    });
+    hass.states["switch.cube_docker_container_sleeping"] = state("switch.cube_docker_container_sleeping", "on", {
+      friendly_name: "Cube Container sleeping",
+      container_name: "sleeping",
+      status: "PAUSED",
+    });
+    hass.states["switch.cube_docker_container_backup"] = state("switch.cube_docker_container_backup", "off", {
+      friendly_name: "Cube Container backup",
+      container_name: "backup",
+      status: "EXITED",
+    });
+    hass.states["button.cube_docker_container_pause_plex"] = state("button.cube_docker_container_pause_plex", "unknown", {
+      container_name: "plex",
+    });
+    hass.states["button.cube_docker_container_unpause_sleeping"] = state("button.cube_docker_container_unpause_sleeping", "unknown", {
+      container_name: "sleeping",
+    });
+    hass.states["button.cube_docker_container_restart_plex"] = state("button.cube_docker_container_restart_plex", "unknown", {
+      container_name: "plex",
+    });
+    hass.states["button.cube_check_container_updates"] = state("button.cube_check_container_updates", "unknown");
+    hass.states["button.cube_vm_reboot_ha"] = state("button.cube_vm_reboot_ha", "unknown");
+    hass.states["switch.cube_virtual_machine_backup"] = state("switch.cube_virtual_machine_backup", "off", {
+      friendly_name: "Cube VM Backup",
+      vm_name: "Backup",
+    });
+    hass.states["switch.cube_parity_check"] = state("switch.cube_parity_check", "off");
+    return hass;
+  }
+
+  it.each(["grid", "list"] as const)(
+    "hides all Docker service controls in %s view while preserving more-info",
+    async (view_mode) => {
+      const hass = makeReadOnlyHass();
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode, read_only: true });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      for (const selector of [
+        'button[aria-label="Stop plex"]',
+        'button[aria-label="Pause plex"]',
+        'button[aria-label="Restart plex"]',
+        'button[aria-label="Resume sleeping"]',
+        'button[aria-label="Stop sleeping"]',
+        'button[aria-label="Start backup"]',
+        'button[title="Check for updates"]',
+      ]) {
+        expect(card.shadowRoot!.querySelector(selector), selector).toBeNull();
+      }
+
+      const moreInfo: string[] = [];
+      card.addEventListener("hass-more-info", (ev) =>
+        moreInfo.push((ev as CustomEvent).detail.entityId)
+      );
+      card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Show details for plex, Running"]'
+      )!.click();
+      expect(moreInfo).toEqual(["switch.cube_docker_container_plex"]);
+
+      for (const btn of card.shadowRoot!.querySelectorAll<HTMLButtonElement>("button")) {
+        btn.click();
+      }
+      await Promise.resolve();
+      expect(hass.callService).not.toHaveBeenCalled();
+    }
+  );
+
+  it("hides all VM service controls while preserving more-info", async () => {
+    const hass = makeReadOnlyHass();
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card", read_only: true });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    for (const selector of [
+      'button[aria-label="Stop Home Assistant"]',
+      'button[aria-label="Reboot Home Assistant"]',
+      'button[aria-label="Start Backup"]',
+    ]) {
+      expect(card.shadowRoot!.querySelector(selector), selector).toBeNull();
+    }
+
+    const moreInfo: string[] = [];
+    card.addEventListener("hass-more-info", (ev) =>
+      moreInfo.push((ev as CustomEvent).detail.entityId)
+    );
+    card.shadowRoot!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Show details for Home Assistant, Running"]'
+    )!.click();
+    expect(moreInfo).toEqual(["switch.cube_virtual_machine_ha"]);
+
+    for (const btn of card.shadowRoot!.querySelectorAll<HTMLButtonElement>("button")) {
+      btn.click();
+    }
+    await Promise.resolve();
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
+
+  it("hides Storage parity controls and turns Disk Spin buttons into static badges", async () => {
+    const hass = makeReadOnlyHass();
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card", read_only: true });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelector('button[aria-label="Check parity now"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Spin down Disk 1"]')).toBeNull();
+    expect(card.shadowRoot!.querySelectorAll("button")).toHaveLength(0);
+    expect(card.shadowRoot!.textContent).toContain("Active");
+
+    // Also hides Cancel button when parity check is running
+    hass.states["switch.cube_parity_check"]!.state = "on";
+    hass.states["binary_sensor.cube_parity_check_running"]!.state = "on";
+    card.hass = { ...hass };
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('button[aria-label="Cancel parity check"]')).toBeNull();
+    expect(card.shadowRoot!.querySelectorAll("button")).toHaveLength(0);
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
+
+  it("propagates read_only from Unified Dashboard card to embedded Docker, VM, and Storage tabs", async () => {
+    const hass = makeReadOnlyHass();
+    const dashboard = new UnraidDashboardCard();
+    dashboard.setConfig({ type: "custom:unraid-dashboard-card", read_only: true });
+    dashboard.hass = hass;
+    document.body.append(dashboard);
+    await dashboard.updateComplete;
+
+    for (const [tabLabel, tag, forbidden] of [
+      ["Storage & Disks", "unraid-storage-card", 'button[aria-label="Check parity now"], button[aria-label="Spin down Disk 1"]'],
+      ["Docker", "unraid-docker-card", 'button[aria-label="Stop plex"], button[title="Check for updates"]'],
+      ["VMs", "unraid-vm-card", 'button[aria-label="Stop Home Assistant"], button[aria-label="Reboot Home Assistant"]'],
+    ] as const) {
+      const tab = [...dashboard.shadowRoot!.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+        .find((el) => el.textContent!.includes(tabLabel))!;
+      tab.click();
+      await dashboard.updateComplete;
+      const child = dashboard.shadowRoot!.querySelector<HTMLElement & { updateComplete: Promise<unknown> }>(tag)!;
+      await child.updateComplete;
+      expect(child.shadowRoot!.querySelector(forbidden), `${tag} ${forbidden}`).toBeNull();
+    }
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
+});
+
+describe("protected workloads (#512)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  function makeProtectedHass(): HomeAssistant {
+    const hass = createMockHass();
+    const state = (entity_id: string, value: string, attributes: Record<string, unknown> = {}) => ({
+      entity_id,
+      state: value,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+    hass.states["switch.cube_docker_container_plex"] = state("switch.cube_docker_container_plex", "on", {
+      friendly_name: "Cube Container plex",
+      container_name: "plex",
+      status: "RUNNING",
+    });
+    hass.states["switch.cube_docker_container_backup"] = state("switch.cube_docker_container_backup", "off", {
+      friendly_name: "Cube Container backup",
+      container_name: "backup",
+      status: "EXITED",
+    });
+    hass.states["button.cube_docker_container_pause_plex"] = state("button.cube_docker_container_pause_plex", "unknown", {
+      container_name: "plex",
+    });
+    hass.states["button.cube_docker_container_restart_plex"] = state("button.cube_docker_container_restart_plex", "unknown", {
+      container_name: "plex",
+    });
+    hass.states["button.cube_check_container_updates"] = state("button.cube_check_container_updates", "unknown");
+    hass.states["button.cube_vm_reboot_ha"] = state("button.cube_vm_reboot_ha", "unknown");
+    hass.states["switch.cube_virtual_machine_backup"] = state("switch.cube_virtual_machine_backup", "off", {
+      friendly_name: "Cube VM Backup",
+      vm_name: "Backup",
+    });
+    return hass;
+  }
+
+  it.each(["grid", "list"] as const)(
+    "hides power controls and shows a lock indicator for protected Docker containers in %s view",
+    async (view_mode) => {
+      const hass = makeProtectedHass();
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode,
+        container_labels: { plex: "Media" },
+        protected_containers: ["  plex  ", "", 42 as unknown as string],
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Protected container: no power/lifecycle buttons, lock indicator shown, more-info still works
+      expect(card.shadowRoot!.querySelector('button[aria-label="Stop Media"]')).toBeNull();
+      expect(card.shadowRoot!.querySelector('button[aria-label="Pause Media"]')).toBeNull();
+      expect(card.shadowRoot!.querySelector('button[aria-label="Restart Media"]')).toBeNull();
+
+      const itemSelector = view_mode === "grid" ? ".container-tile" : ".list-row";
+      const items = [...card.shadowRoot!.querySelectorAll(itemSelector)];
+      const plexRow = items.find((el) => el.textContent!.includes("Media"))!;
+      const backupRow = items.find((el) => el.textContent!.includes("backup"))!;
+
+      const lock = plexRow.querySelector(".protected-indicator, .protected-badge");
+      expect(lock).not.toBeNull();
+      expect(lock!.textContent).toContain("Protected");
+      expect(lock!.querySelector("svg")).not.toBeNull();
+      expect(backupRow.querySelector(".protected-indicator, .protected-badge")).toBeNull();
+
+      // Unprotected container & Check Updates stay active
+      expect(backupRow.querySelector('button[aria-label="Start backup"]')).not.toBeNull();
+      expect(card.shadowRoot!.querySelector('button[title="Check for updates"]')).not.toBeNull();
+
+      const moreInfo: string[] = [];
+      card.addEventListener("hass-more-info", (ev) =>
+        moreInfo.push((ev as CustomEvent).detail.entityId)
+      );
+      plexRow
+        .querySelector<HTMLButtonElement>('button[aria-label="Show details for Media, Running"]')!
+        .click();
+      expect(moreInfo).toEqual(["switch.cube_docker_container_plex"]);
+    }
+  );
+
+  it("hides power controls and shows a lock indicator for protected VMs while keeping unprotected VMs controllable", async () => {
+    const hass = makeProtectedHass();
+    const card = new UnraidVmCard();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      vm_labels: { "Home Assistant": "Smart Home" },
+      protected_vms: ["Home Assistant"],
+    });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelector('button[aria-label="Stop Smart Home"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Reboot Smart Home"]')).toBeNull();
+
+    const rows = [...card.shadowRoot!.querySelectorAll(".list-row")];
+    const haRow = rows.find((el) => el.textContent!.includes("Smart Home"))!;
+    const backupRow = rows.find((el) => el.textContent!.includes("Backup"))!;
+
+    const lock = haRow.querySelector(".protected-badge");
+    expect(lock).not.toBeNull();
+    expect(lock!.textContent).toContain("Protected");
+    expect(lock!.querySelector("svg")).not.toBeNull();
+    expect(backupRow.querySelector(".protected-badge")).toBeNull();
+    expect(backupRow.querySelector('button[aria-label="Start Backup"]')).not.toBeNull();
+
+    const moreInfo: string[] = [];
+    card.addEventListener("hass-more-info", (ev) =>
+      moreInfo.push((ev as CustomEvent).detail.entityId)
+    );
+    haRow
+      .querySelector<HTMLButtonElement>('button[aria-label="Show details for Smart Home, Running"]')!
+      .click();
+    expect(moreInfo).toEqual(["switch.cube_virtual_machine_ha"]);
+  });
+
+  it("forwards protected_containers and protected_vms from Unified Dashboard card to embedded tabs", async () => {
+    const hass = makeProtectedHass();
+    const dashboard = new UnraidDashboardCard();
+    dashboard.setConfig({
+      type: "custom:unraid-dashboard-card",
+      protected_containers: ["plex"],
+      protected_vms: ["Home Assistant"],
+    });
+    dashboard.hass = hass;
+    document.body.append(dashboard);
+    await dashboard.updateComplete;
+
+    const dockerTab = [...dashboard.shadowRoot!.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find((el) => el.textContent!.includes("Docker"))!;
+    dockerTab.click();
+    await dashboard.updateComplete;
+    const dockerCard = dashboard.shadowRoot!.querySelector<UnraidDockerCard>("unraid-docker-card")!;
+    await dockerCard.updateComplete;
+    expect(dockerCard.shadowRoot!.querySelector('button[aria-label="Stop plex"]')).toBeNull();
+    expect(dockerCard.shadowRoot!.querySelector(".protected-indicator, .protected-badge")).not.toBeNull();
+    expect(dockerCard.shadowRoot!.querySelector('button[aria-label="Start backup"]')).not.toBeNull();
+
+    const vmTab = [...dashboard.shadowRoot!.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
+      .find((el) => el.textContent!.includes("VMs"))!;
+    vmTab.click();
+    await dashboard.updateComplete;
+    const vmCard = dashboard.shadowRoot!.querySelector<UnraidVmCard>("unraid-vm-card")!;
+    await vmCard.updateComplete;
+    expect(vmCard.shadowRoot!.querySelector('button[aria-label="Stop Home Assistant"]')).toBeNull();
+    expect(vmCard.shadowRoot!.querySelector(".protected-badge")).not.toBeNull();
+    expect(vmCard.shadowRoot!.querySelector('button[aria-label="Start Backup"]')).not.toBeNull();
+  });
+});
+
+describe("safety and protection card editors (#512)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  const ALPHA_ID = "00000000000000000000000000000001";
+  const BETA_ID = "00000000000000000000000000000002";
+
+  function makeMultiServerHass(withRegistry = true): HomeAssistant {
+    const state = (entity_id: string, value: string, attributes: Record<string, unknown> = {}) => ({
+      entity_id,
+      state: value,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+    const states: HomeAssistant["states"] = {
+      "switch.alpha_docker_container_sonarr": state("switch.alpha_docker_container_sonarr", "on", {
+        container_name: "sonarr",
+      }),
+      "switch.alpha_docker_container_plex": state("switch.alpha_docker_container_plex", "on", {
+        container_name: "plex",
+      }),
+      "switch.alpha_docker_container_autostart_plex": state(
+        "switch.alpha_docker_container_autostart_plex",
+        "on",
+        { container_name: "plex" }
+      ),
+      "switch.beta_docker_container_radarr": state("switch.beta_docker_container_radarr", "on", {
+        container_name: "radarr",
+      }),
+      "switch.beta_docker_container_plex": state("switch.beta_docker_container_plex", "off", {
+        container_name: "plex",
+      }),
+      "switch.alpha_virtual_machine_ubuntu": state("switch.alpha_virtual_machine_ubuntu", "on", {
+        vm_name: "Ubuntu",
+      }),
+      "switch.alpha_virtual_machine_ha": state("switch.alpha_virtual_machine_ha", "on", {
+        vm_name: "Home Assistant",
+      }),
+      "switch.beta_virtual_machine_windows": state("switch.beta_virtual_machine_windows", "off", {
+        vm_name: "Windows",
+      }),
+      "switch.beta_virtual_machine_ha": state("switch.beta_virtual_machine_ha", "on", {
+        vm_name: "Home Assistant",
+      }),
+      "switch.foreign_docker_container_other": state("switch.foreign_docker_container_other", "on", {
+        container_name: "foreign-app",
+      }),
+    };
+    const entities: NonNullable<HomeAssistant["entities"]> = withRegistry
+      ? {
+          "switch.alpha_docker_container_sonarr": {
+            entity_id: "switch.alpha_docker_container_sonarr",
+            device_id: ALPHA_ID,
+            platform: "unraid",
+            translation_key: "docker_container",
+          },
+          "switch.alpha_docker_container_plex": {
+            entity_id: "switch.alpha_docker_container_plex",
+            device_id: ALPHA_ID,
+            platform: "unraid",
+            translation_key: "docker_container",
+          },
+          "switch.alpha_docker_container_autostart_plex": {
+            entity_id: "switch.alpha_docker_container_autostart_plex",
+            device_id: ALPHA_ID,
+            platform: "unraid",
+            translation_key: "docker_container_autostart",
+          },
+          "switch.beta_docker_container_radarr": {
+            entity_id: "switch.beta_docker_container_radarr",
+            device_id: BETA_ID,
+            platform: "unraid",
+            translation_key: "docker_container",
+          },
+          "switch.beta_docker_container_plex": {
+            entity_id: "switch.beta_docker_container_plex",
+            device_id: BETA_ID,
+            platform: "unraid",
+            translation_key: "docker_container",
+          },
+          "switch.alpha_virtual_machine_ubuntu": {
+            entity_id: "switch.alpha_virtual_machine_ubuntu",
+            device_id: ALPHA_ID,
+            platform: "unraid",
+            translation_key: "virtual_machine",
+          },
+          "switch.alpha_virtual_machine_ha": {
+            entity_id: "switch.alpha_virtual_machine_ha",
+            device_id: ALPHA_ID,
+            platform: "unraid",
+            translation_key: "virtual_machine",
+          },
+          "switch.beta_virtual_machine_windows": {
+            entity_id: "switch.beta_virtual_machine_windows",
+            device_id: BETA_ID,
+            platform: "unraid",
+            translation_key: "virtual_machine",
+          },
+          "switch.beta_virtual_machine_ha": {
+            entity_id: "switch.beta_virtual_machine_ha",
+            device_id: BETA_ID,
+            platform: "unraid",
+            translation_key: "virtual_machine",
+          },
+          "switch.foreign_docker_container_other": {
+            entity_id: "switch.foreign_docker_container_other",
+            device_id: "00000000000000000000000000000099",
+            platform: "other",
+            translation_key: "docker_container",
+          },
+        }
+      : {
+          "switch.foreign_docker_container_other": {
+            entity_id: "switch.foreign_docker_container_other",
+            device_id: "00000000000000000000000000000099",
+            platform: "other",
+            translation_key: "docker_container",
+          },
+        };
+
+    return {
+      states,
+      entities,
+      devices: {
+        [ALPHA_ID]: {
+          id: ALPHA_ID,
+          name: "Alpha",
+          identifiers: [["unraid", "uuid-alpha"]],
+        },
+        [BETA_ID]: {
+          id: BETA_ID,
+          name: "Beta",
+          identifiers: [["unraid", "uuid-beta"]],
+        },
+      },
+      callService: vi.fn().mockResolvedValue(undefined),
+    };
+  }
+
+  it.each([
+    [
+      UnraidStorageCardEditor,
+      "custom:unraid-storage-card",
+      ["server", "title", "default_sort", "read_only"],
+    ],
+    [
+      UnraidDockerCardEditor,
+      "custom:unraid-docker-card",
+      [
+        "server",
+        "title",
+        "view_mode",
+        "default_filter",
+        "default_sort",
+        "show_icons",
+        "read_only",
+        "protected_containers",
+      ],
+    ],
+    [
+      UnraidVmCardEditor,
+      "custom:unraid-vm-card",
+      [
+        "server",
+        "title",
+        "view_mode",
+        "default_filter",
+        "default_sort",
+        "read_only",
+        "protected_vms",
+      ],
+    ],
+    [
+      UnraidDashboardCardEditor,
+      "custom:unraid-dashboard-card",
+      [
+        "server",
+        "title",
+        "view_mode",
+        "default_filter",
+        "show_system_info",
+        "show_icons",
+        "read_only",
+        "protected_containers",
+        "protected_vms",
+      ],
+    ],
+    [UnraidServerCardEditor, "custom:unraid-server-card", ["server", "title", "show_system_info"]],
+    [UnraidSharesCardEditor, "custom:unraid-shares-card", ["server", "title"]],
+    [UnraidNetworkCardEditor, "custom:unraid-network-card", ["server", "title"]],
+    [UnraidUpsCardEditor, "custom:unraid-ups-card", ["server", "title"]],
+  ])("exposes exact schema fields for %s", async (Editor, type, expectedFields) => {
+    const editor = new Editor();
+    editor.setConfig({ type });
+    editor.hass = makeMultiServerHass();
+    document.body.append(editor);
+    await editor.updateComplete;
+    expect(formFields(editor)).toEqual(expectedFields);
+  });
+
+  it.each([true, false])(
+    "scopes standalone protected pickers to the selected server and unions dashboard pickers (registry=%s)",
+    async (withRegistry) => {
+      const hass = makeMultiServerHass(withRegistry);
+
+      const dockerBeta = new UnraidDockerCardEditor();
+      dockerBeta.setConfig({ type: "custom:unraid-docker-card", server: BETA_ID });
+      dockerBeta.hass = hass;
+      document.body.append(dockerBeta);
+      await dockerBeta.updateComplete;
+      const dockerField = haForm(dockerBeta).schema!.find((f) => f.name === "protected_containers")!;
+      expect(dockerField.selector).toEqual({
+        select: {
+          mode: "dropdown",
+          multiple: true,
+          custom_value: true,
+          options: [
+            { value: "plex", label: "plex" },
+            { value: "radarr", label: "radarr" },
+          ],
+        },
+      });
+
+      // Default server (none configured) scopes to first server (Alpha)
+      const dockerDefault = new UnraidDockerCardEditor();
+      dockerDefault.setConfig({ type: "custom:unraid-docker-card" });
+      dockerDefault.hass = hass;
+      document.body.append(dockerDefault);
+      await dockerDefault.updateComplete;
+      expect(selectOptions(dockerDefault, "protected_containers")).toEqual(["plex", "sonarr"]);
+
+      const vmBeta = new UnraidVmCardEditor();
+      vmBeta.setConfig({ type: "custom:unraid-vm-card", server: BETA_ID });
+      vmBeta.hass = hass;
+      document.body.append(vmBeta);
+      await vmBeta.updateComplete;
+      const vmField = haForm(vmBeta).schema!.find((f) => f.name === "protected_vms")!;
+      expect(vmField.selector).toEqual({
+        select: {
+          mode: "dropdown",
+          multiple: true,
+          custom_value: true,
+          options: [
+            { value: "Home Assistant", label: "Home Assistant" },
+            { value: "Windows", label: "Windows" },
+          ],
+        },
+      });
+
+      const dashboard = new UnraidDashboardCardEditor();
+      dashboard.setConfig({ type: "custom:unraid-dashboard-card", server: ALPHA_ID });
+      dashboard.hass = hass;
+      document.body.append(dashboard);
+      await dashboard.updateComplete;
+      expect(selectOptions(dashboard, "protected_containers")).toEqual([
+        "plex",
+        "radarr",
+        "sonarr",
+      ]);
+      expect(selectOptions(dashboard, "protected_vms")).toEqual([
+        "Home Assistant",
+        "Ubuntu",
+        "Windows",
+      ]);
+    }
+  );
+
+  it("saves safety fields cleanly without polluting YAML defaults and keeps schema reference stable", async () => {
+    const hass = makeMultiServerHass();
+    const editor = new UnraidDashboardCardEditor();
+    editor.setConfig({ type: "custom:unraid-dashboard-card" });
+    editor.hass = hass;
+    document.body.append(editor);
+    await editor.updateComplete;
+
+    const form = haForm(editor);
+    expect(form.computeLabel!({ name: "read_only" })).toBe("Read-only mode");
+    expect(form.computeLabel!({ name: "protected_containers" })).toBe("Protected containers");
+    expect(form.computeLabel!({ name: "protected_vms" })).toBe("Protected virtual machines");
+    expect(form.computeHelper!({ name: "read_only" })).toBeTruthy();
+    expect(form.computeHelper!({ name: "protected_containers" })).toBeTruthy();
+    expect(form.computeHelper!({ name: "protected_vms" })).toBeTruthy();
+
+    const initialSchema = form.schema;
+    editor.hass = { ...hass };
+    await editor.updateComplete;
+    expect(haForm(editor).schema).toBe(initialSchema);
+
+    const saved: Record<string, unknown>[] = [];
+    editor.addEventListener("config-changed", (ev) =>
+      saved.push((ev as CustomEvent).detail.config)
+    );
+
+    // Editing title with cloned default arrays must not pollute YAML
+    editForm(editor, {
+      title: "Rack",
+      protected_containers: [],
+      protected_vms: [],
+    });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-dashboard-card",
+      title: "Rack",
+    });
+
+    // Setting read_only and protected lists normalizes whitespace & deduplicates
+    editForm(editor, {
+      read_only: true,
+      protected_containers: ["plex", "  offline-app  ", "plex", ""],
+      protected_vms: ["Home Assistant"],
+    });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-dashboard-card",
+      title: "Rack",
+      read_only: true,
+      protected_containers: ["plex", "offline-app"],
+      protected_vms: ["Home Assistant"],
+    });
+
+    // Clearing protected_containers removes the key
+    await editor.updateComplete;
+    editForm(editor, { protected_containers: [] });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-dashboard-card",
+      title: "Rack",
+      read_only: true,
+      protected_vms: ["Home Assistant"],
+    });
+  });
+
+  it.each([
+    ["custom:unraid-storage-card", { read_only: "yes" }, "read_only"],
+    ["custom:unraid-docker-card", { read_only: 1 }, "read_only"],
+    ["custom:unraid-docker-card", { protected_containers: "plex" }, "protected_containers"],
+    ["custom:unraid-docker-card", { protected_containers: [123] }, "protected_containers"],
+    ["custom:unraid-docker-card", { protected_containers: ["  "] }, "protected_containers"],
+    ["custom:unraid-vm-card", { protected_vms: "HA" }, "protected_vms"],
+    ["custom:unraid-vm-card", { protected_vms: [""] }, "protected_vms"],
+    ["custom:unraid-dashboard-card", { read_only: "true" }, "read_only"],
+    ["custom:unraid-dashboard-card", { protected_containers: [null] }, "protected_containers"],
+    ["custom:unraid-dashboard-card", { protected_vms: {} }, "protected_vms"],
+  ])(
+    "assertCardConfig rejects invalid %s config %j",
+    (type, badFields, expectedMessage) => {
+      const editor = new UnraidDashboardCardEditor();
+      expect(() => editor.setConfig({ type, ...badFields } as never)).toThrow(expectedMessage);
+    }
+  );
+
+  it("assertCardConfig accepts valid safety fields and ignores unowned fields on other cards", () => {
+    const dashboardEditor = new UnraidDashboardCardEditor();
+    expect(() =>
+      dashboardEditor.setConfig({
+        type: "custom:unraid-dashboard-card",
+        read_only: true,
+        protected_containers: ["plex"],
+        protected_vms: ["Home Assistant"],
+      })
+    ).not.toThrow();
+
+    const storageEditor = new UnraidStorageCardEditor();
+    expect(() =>
+      storageEditor.setConfig({
+        type: "custom:unraid-storage-card",
+        read_only: false,
+        protected_containers: "ignored-here" as never,
+      })
+    ).not.toThrow();
+  });
+
+  it("discovers workloads without registered devices and falls back to friendly name or slug", async () => {
+    const hass = createMockHass();
+    hass.devices = {};
+    hass.states["switch.cube_docker_container_plex"]!.attributes = {
+      friendly_name: "Friendly Plex",
+    };
+    hass.states["switch.cube_docker_container_rawslug"] = {
+      entity_id: "switch.cube_docker_container_rawslug",
+      state: "off",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+
+    const editor = new UnraidDockerCardEditor();
+    editor.setConfig({ type: "custom:unraid-docker-card" });
+    editor.hass = hass;
+    document.body.append(editor);
+    await editor.updateComplete;
+    expect(selectOptions(editor, "protected_containers")).toEqual([
+      "Friendly Plex",
+      "rawslug",
+    ]);
+  });
+});
+
+describe("server overview health summary banner (#513)", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it("renders collapsed by default with healthy summary and expands into clickable more-info rows", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const toggle = card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle");
+    expect(toggle).not.toBeNull();
+    expect(toggle!.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle!.getAttribute("aria-controls")).toBe("health-summary-panel");
+    expect(toggle!.textContent).toContain("All systems healthy");
+
+    const panel = card.shadowRoot!.querySelector<HTMLElement>("#health-summary-panel");
+    expect(panel).not.toBeNull();
+    expect(panel!.hidden).toBe(true);
+
+    toggle!.click();
+    await card.updateComplete;
+
+    expect(toggle!.getAttribute("aria-expanded")).toBe("true");
+    expect(panel!.hidden).toBe(false);
+
+    const rows = [...panel!.querySelectorAll<HTMLButtonElement>("button.health-row")];
+    expect(rows.length).toBeGreaterThanOrEqual(3);
+
+    const moreInfo: string[] = [];
+    card.addEventListener("hass-more-info", (event) => {
+      moreInfo.push((event as CustomEvent<{ entityId: string }>).detail.entityId);
+    });
+    const arrayRow = rows.find((row) => row.textContent!.includes("Array"))!;
+    arrayRow.click();
+    expect(moreInfo).toEqual(["sensor.cube_array_state"]);
+  });
+
+  it("stays collapsed by default even when degraded and reports error and warning counts", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    hass.states["sensor.cube_array_state"]!.state = "stopped";
+    hass.states["sensor.cube_notifications_unread_warning"] = {
+      entity_id: "sensor.cube_notifications_unread_warning",
+      state: "2",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.states["sensor.cube_last_parity_check_errors"] = {
+      entity_id: "sensor.cube_last_parity_check_errors",
+      state: "4",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const toggle = card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!;
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    expect(toggle.classList.contains("health-error")).toBe(true);
+    expect(toggle.textContent).toContain("1 error, 2 warnings");
+    expect(
+      card.shadowRoot!.querySelector<HTMLElement>("#health-summary-panel")!.hidden
+    ).toBe(true);
+  });
+
+  it("omits the health summary banner completely when no health entities exist", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    hass.states = {};
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelector(".health-summary")).toBeNull();
+  });
+
+  it("omits categories whose monitoring entities are absent and flags unavailable health entities as warnings", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_array_state": {
+        entity_id: "sensor.cube_array_state",
+        state: "unavailable",
+        attributes: {},
+        last_changed: "",
+        last_updated: "",
+      },
+      "binary_sensor.cube_parity_valid": {
+        entity_id: "binary_sensor.cube_parity_valid",
+        state: "unavailable",
+        attributes: {},
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const toggle = card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!;
+    expect(toggle.classList.contains("health-warning")).toBe(true);
+    expect(toggle.textContent).toContain("2 warnings");
+
+    toggle.click();
+    await card.updateComplete;
+    const labels = [
+      ...card.shadowRoot!.querySelectorAll(".health-check-label"),
+    ].map((el) => el.textContent!.trim());
+    // Disks, Notifications, and UPS are omitted because none of their entities exist
+    expect(labels).toEqual(["Array", "Parity"]);
+  });
+
+  it("classifies array_started binary sensor, parity_valid errors, and notification alerts/warnings", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    delete hass.states["sensor.cube_array_state"];
+    hass.states["binary_sensor.cube_array_started"] = {
+      entity_id: "binary_sensor.cube_array_started",
+      state: "off",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.states["binary_sensor.cube_parity_valid"]!.state = "on";
+    hass.states["sensor.cube_notifications_unread_alert"] = {
+      entity_id: "sensor.cube_notifications_unread_alert",
+      state: "2",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.states["sensor.cube_notifications_unread_warning"] = {
+      entity_id: "sensor.cube_notifications_unread_warning",
+      state: "1",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const toggle = card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!;
+    expect(toggle.textContent).toContain("3 errors");
+    toggle.click();
+    await card.updateComplete;
+
+    const rows = [
+      ...card.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.health-row"),
+    ];
+    const details: string[] = [];
+    card.addEventListener("hass-more-info", (e) =>
+      details.push((e as CustomEvent<{ entityId: string }>).detail.entityId)
+    );
+
+    const arrayRow = rows.find((r) => r.textContent!.includes("Array"))!;
+    expect(arrayRow.classList.contains("health-row-error")).toBe(true);
+    expect(arrayRow.textContent).toContain("Stopped");
+    arrayRow.click();
+
+    const parityRow = rows.find((r) => r.textContent!.includes("Parity"))!;
+    expect(parityRow.classList.contains("health-row-error")).toBe(true);
+    expect(parityRow.textContent).toContain("Invalid");
+    parityRow.click();
+
+    const notifRow = rows.find((r) => r.textContent!.includes("Notifications"))!;
+    expect(notifRow.classList.contains("health-row-error")).toBe(true);
+    expect(notifRow.textContent).toContain("2 alerts, 1 warning");
+    notifRow.click();
+
+    expect(details).toEqual([
+      "binary_sensor.cube_array_started",
+      "binary_sensor.cube_parity_valid",
+      "sensor.cube_notifications_unread_alert",
+    ]);
+  });
+
+  it("classifies disk health problems, disk error counts, unavailable disks, and HDD vs SSD/NVMe thermal thresholds (including °F)", async () => {
+    const card = new UnraidServerCard();
+    const hass = storageFixture();
+    hass.states["binary_sensor.cube_parity_valid"]!.state = "off";
+    // Disk 1 (HDD, spinning, device sdc): 135°F (~57.2°C > 55°C HDD critical) -> Error
+    hass.states["sensor.cube_disk_disk1_temp_2"]!.state = "135";
+    hass.states["sensor.cube_disk_disk1_temp_2"]!.attributes = {
+      unit_of_measurement: "°F",
+      device: "sdc",
+      rotational: true,
+      spinning: true,
+    };
+
+    // Disk 2 (HDD, spinning): 2 errors via num_errors -> Warning
+    hass.states["sensor.cube_disk_disk2_usage_2"]!.attributes.num_errors = 2;
+    hass.states["sensor.cube_disk_disk2_usage_2"]!.attributes.spin_state = "active";
+
+    // Cache NVMe (SSD, spinning): 58°C (<= 60°C SSD warning -> Healthy!)
+    hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.state = "58";
+    hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.attributes.rotational = false;
+    hass.states["sensor.cube_disk_cache_pool_2_temperature_2"]!.attributes.transport = "nvme";
+
+    // Standby HDD with stale high temp attribute -> ignored (Healthy!)
+    hass.states["sensor.cube_disk_disk3_usage"] = {
+      entity_id: "sensor.cube_disk_disk3_usage",
+      state: "10",
+      attributes: {
+        friendly_name: "Cube Disk disk3 usage",
+        device: "sdj",
+        spin_state: "standby",
+        temperature_celsius: 65,
+        rotational: true,
+      },
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.entities!["sensor.cube_disk_disk3_usage"] = {
+      entity_id: "sensor.cube_disk_disk3_usage",
+      device_id: "dev_1",
+      platform: "unraid",
+      translation_key: "disk_usage",
+    };
+
+    // Disk 4 health problem -> Error
+    hass.states["binary_sensor.cube_disk_disk4_health"] = {
+      entity_id: "binary_sensor.cube_disk_disk4_health",
+      state: "on",
+      attributes: {
+        friendly_name: "Cube Disk disk4 health",
+        device: "sdg",
+        status: "DISK_DSBL",
+      },
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.entities!["binary_sensor.cube_disk_disk4_health"] = {
+      entity_id: "binary_sensor.cube_disk_disk4_health",
+      device_id: "dev_1",
+      platform: "unraid",
+      translation_key: "disk_health",
+    };
+
+    // Disk 5 health unavailable -> Warning
+    hass.states["binary_sensor.cube_disk_disk5_health"] = {
+      entity_id: "binary_sensor.cube_disk_disk5_health",
+      state: "unavailable",
+      attributes: {
+        friendly_name: "Cube Disk disk5 health",
+        device: "sdh",
+      },
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.entities!["binary_sensor.cube_disk_disk5_health"] = {
+      entity_id: "binary_sensor.cube_disk_disk5_health",
+      device_id: "dev_1",
+      platform: "unraid",
+      translation_key: "disk_health",
+    };
+
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const toggle = card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!;
+    expect(toggle.textContent).toContain("2 errors, 2 warnings");
+
+    toggle.click();
+    await card.updateComplete;
+
+    const diskRows = [
+      ...card.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.health-row"),
+    ].filter((r) => r.textContent!.includes("Disk "));
+    expect(diskRows.map((r) => r.textContent!.replace(/\s+/g, " ").trim())).toEqual([
+      "Disk 1 135°F (critical)",
+      "Disk 4 Health problem",
+      "Disk 2 2 errors",
+      "Disk 5 Unavailable",
+    ]);
+
+    const moreInfo: string[] = [];
+    card.addEventListener("hass-more-info", (e) =>
+      moreInfo.push((e as CustomEvent<{ entityId: string }>).detail.entityId)
+    );
+    diskRows[0]!.click();
+    diskRows[1]!.click();
+    expect(moreInfo).toEqual([
+      "sensor.cube_disk_disk1_temp_2",
+      "binary_sensor.cube_disk_disk4_health",
+    ]);
+  });
+
+  it("classifies SSD/NVMe warning (>60°C) and critical (>70°C) temperatures accurately", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    hass.states["sensor.cube_disk_disk1_usage"]!.attributes.rotational = false;
+    hass.states["sensor.cube_disk_disk1_temperature"]!.state = "61";
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    let toggle = card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!;
+    expect(toggle.classList.contains("health-warning")).toBe(true);
+    expect(toggle.textContent).toContain("1 warning");
+
+    hass.states["sensor.cube_disk_disk1_temperature"]!.state = "71";
+    card.hass = { ...hass };
+    await card.updateComplete;
+
+    toggle = card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!;
+    expect(toggle.classList.contains("health-error")).toBe(true);
+    expect(toggle.textContent).toContain("1 error");
+  });
+
+  it.each([
+    ["ONLINE", "healthy", "All systems healthy"],
+    ["OL", "healthy", "All systems healthy"],
+    ["OL CHRG", "healthy", "All systems healthy"],
+    ["OL TRIM", "healthy", "All systems healthy"],
+    ["ONBATT", "warning", "1 warning"],
+    ["OB", "warning", "1 warning"],
+    ["OB DISCHRG", "warning", "1 warning"],
+    ["DISCHRG", "warning", "1 warning"],
+    ["LOWBATT", "error", "1 error"],
+    ["OB LB", "error", "1 error"],
+    ["FSD", "error", "1 error"],
+    ["OVERLOAD", "error", "1 error"],
+    ["RB", "error", "1 error"],
+    ["OFFLINE", "error", "1 error"],
+    ["FAULT", "error", "1 error"],
+    ["COMMLOST", "error", "1 error"],
+    ["unavailable", "warning", "1 warning"],
+  ])(
+    "classifies UPS status %s as %s (%s)",
+    async (upsStatus, expectedSeverity, expectedSummary) => {
+      const card = new UnraidServerCard();
+      const hass = createMockHass();
+      hass.states["sensor.cube_ups_status"] = {
+        entity_id: "sensor.cube_ups_status",
+        state: upsStatus!,
+        attributes: {},
+        last_changed: "",
+        last_updated: "",
+      };
+      card.setConfig({ type: "custom:unraid-server-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const toggle =
+        card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!;
+      expect(toggle.classList.contains(`health-${expectedSeverity}`)).toBe(true);
+      expect(toggle.textContent).toContain(expectedSummary);
+    }
+  );
+
+  it("classifies ups_connected off as an error and omits UPS when neither UPS health entity exists", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    // Default createMockHass has ups_battery & ups_load, but NO ups_connected/ups_status
+    card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!.click();
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector("#health-summary-panel")!.textContent).not.toContain(
+      "UPS"
+    );
+
+    hass.states["binary_sensor.cube_ups_connected"] = {
+      entity_id: "binary_sensor.cube_ups_connected",
+      state: "off",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    card.hass = { ...hass };
+    await card.updateComplete;
+
+    const toggle = card.shadowRoot!.querySelector<HTMLButtonElement>(".health-toggle")!;
+    expect(toggle.classList.contains("health-error")).toBe(true);
+    expect(toggle.textContent).toContain("1 error");
+    const upsRow = [
+      ...card.shadowRoot!.querySelectorAll<HTMLButtonElement>("button.health-row"),
+    ].find((r) => r.textContent!.includes("UPS"))!;
+    expect(upsRow.textContent).toContain("Disconnected");
+  });
+});
+
+describe("server overview service summary chips (#513)", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it("renders non-interactive Docker and VM chips on standalone server card excluding autostart and paused workloads", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    hass.states["switch.cube_docker_container_plex"]!.attributes.status = "RUNNING";
+    hass.states["switch.cube_docker_container_sleeping"] = {
+      entity_id: "switch.cube_docker_container_sleeping",
+      state: "on",
+      attributes: { container_name: "sleeping", status: "PAUSED" },
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.states["switch.cube_docker_container_stopped"] = {
+      entity_id: "switch.cube_docker_container_stopped",
+      state: "off",
+      attributes: { container_name: "stopped", status: "EXITED" },
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.states["switch.cube_docker_container_autostart_plex"] = {
+      entity_id: "switch.cube_docker_container_autostart_plex",
+      state: "on",
+      attributes: { container_name: "plex" },
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.states["switch.cube_virtual_machine_paused"] = {
+      entity_id: "switch.cube_virtual_machine_paused",
+      state: "on",
+      attributes: { vm_name: "Paused VM", state: "paused" },
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.states["switch.cube_virtual_machine_stopped"] = {
+      entity_id: "switch.cube_virtual_machine_stopped",
+      state: "off",
+      attributes: { vm_name: "Stopped VM", state: "shutoff" },
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.states["sensor.cube_virtual_machine_status_paused"] = {
+      entity_id: "sensor.cube_virtual_machine_status_paused",
+      state: "paused",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    hass.entities = {
+      "switch.cube_docker_container_plex": {
+        entity_id: "switch.cube_docker_container_plex",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "docker_container",
+      },
+      "switch.cube_docker_container_sleeping": {
+        entity_id: "switch.cube_docker_container_sleeping",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "docker_container",
+      },
+      "switch.cube_docker_container_stopped": {
+        entity_id: "switch.cube_docker_container_stopped",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "docker_container",
+      },
+      "switch.cube_docker_container_autostart_plex": {
+        entity_id: "switch.cube_docker_container_autostart_plex",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "docker_container_autostart",
+      },
+      "switch.cube_virtual_machine_ha": {
+        entity_id: "switch.cube_virtual_machine_ha",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "virtual_machine",
+      },
+      "switch.cube_virtual_machine_paused": {
+        entity_id: "switch.cube_virtual_machine_paused",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "virtual_machine",
+      },
+      "switch.cube_virtual_machine_stopped": {
+        entity_id: "switch.cube_virtual_machine_stopped",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "virtual_machine",
+      },
+      "sensor.cube_virtual_machine_status_paused": {
+        entity_id: "sensor.cube_virtual_machine_status_paused",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "virtual_machine_status",
+      },
+    };
+
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const chips = [...card.shadowRoot!.querySelectorAll(".service-chip")];
+    expect(chips).toHaveLength(2);
+    expect(chips.every((chip) => chip.tagName !== "BUTTON")).toBe(true);
+    expect(chips[0]!.textContent!.replace(/\s+/g, " ").trim()).toBe(
+      "Docker 1 of 3 running"
+    );
+    expect(chips[1]!.textContent!.replace(/\s+/g, " ").trim()).toBe(
+      "Virtual Machines 1 of 3 running"
+    );
+  });
+
+  it("omits Docker or VM chips when those workload entities do not exist", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    delete hass.states["switch.cube_docker_container_plex"];
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    let chips = [...card.shadowRoot!.querySelectorAll(".service-chip")];
+    expect(chips).toHaveLength(1);
+    expect(chips[0]!.textContent).toContain("Virtual Machines");
+
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    card.hass = { ...hass };
+    await card.updateComplete;
+
+    chips = [...card.shadowRoot!.querySelectorAll(".service-chip")];
+    expect(chips).toHaveLength(0);
+    expect(card.shadowRoot!.querySelector(".service-chips")).toBeNull();
+  });
+
+  it("renders interactive chips inside UnraidDashboardCard that switch to Docker and VMs tabs", async () => {
+    const dashboard = new UnraidDashboardCard();
+    const hass = createMockHass();
+    dashboard.setConfig({ type: "custom:unraid-dashboard-card" });
+    dashboard.hass = hass;
+    document.body.append(dashboard);
+    await dashboard.updateComplete;
+
+    const overview = dashboard.shadowRoot!.querySelector<UnraidServerCard>(
+      "unraid-server-card"
+    )!;
+    await overview.updateComplete;
+
+    const dockerChip = overview.shadowRoot!.querySelector<HTMLButtonElement>(
+      "button.service-chip[data-tab='docker']"
+    );
+    expect(dockerChip).not.toBeNull();
+    expect(dockerChip!.textContent!.replace(/\s+/g, " ").trim()).toBe(
+      "Docker 1 of 1 running"
+    );
+
+    dockerChip!.click();
+    await dashboard.updateComplete;
+
+    expect(
+      dashboard.shadowRoot!
+        .querySelector<HTMLButtonElement>("#tab-docker")!
+        .getAttribute("aria-selected")
+    ).toBe("true");
+    expect(dashboard.shadowRoot!.querySelector("unraid-docker-card")).not.toBeNull();
+
+    // Switch back to overview and jump to VMs tab
+    dashboard.shadowRoot!.querySelector<HTMLButtonElement>("#tab-overview")!.click();
+    await dashboard.updateComplete;
+    const overview2 = dashboard.shadowRoot!.querySelector<UnraidServerCard>(
+      "unraid-server-card"
+    )!;
+    await overview2.updateComplete;
+
+    const vmChip = overview2.shadowRoot!.querySelector<HTMLButtonElement>(
+      "button.service-chip[data-tab='vms']"
+    );
+    expect(vmChip).not.toBeNull();
+    vmChip!.click();
+    await dashboard.updateComplete;
+
+    expect(
+      dashboard.shadowRoot!
+        .querySelector<HTMLButtonElement>("#tab-vms")!
+        .getAttribute("aria-selected")
+    ).toBe("true");
+    expect(dashboard.shadowRoot!.querySelector("unraid-vm-card")).not.toBeNull();
+  });
+});
+
+function createMultiServerHass(): HomeAssistant {
+  const hass = createMockHass();
+  hass.devices = {
+    dev_1: {
+      id: "dev_1",
+      name: "Cube",
+      identifiers: [["unraid", "uuid-1"]],
+      model: "Custom Server",
+      sw_version: "7.3.2",
+    },
+    dev_2: {
+      id: "dev_2",
+      name: "Vault",
+      name_by_user: "Backup Vault",
+      identifiers: [["unraid", "uuid-2"]],
+      model: "Rack Server",
+      sw_version: "7.3.2",
+    },
+    non_unraid: {
+      id: "dev_other",
+      name: "Hue Bridge",
+      identifiers: [["hue", "hue-1"]],
+    },
+  };
+  hass.states["sensor.vault_cpu_usage"] = {
+    entity_id: "sensor.vault_cpu_usage",
+    state: "64",
+    attributes: { friendly_name: "Vault CPU Usage", cpu_model: "AMD EPYC" },
+    last_changed: "",
+    last_updated: "",
+  };
+  hass.states["sensor.vault_array_state"] = {
+    entity_id: "sensor.vault_array_state",
+    state: "stopped",
+    attributes: {},
+    last_changed: "",
+    last_updated: "",
+  };
+  hass.states["switch.vault_docker_container_radarr"] = {
+    entity_id: "switch.vault_docker_container_radarr",
+    state: "on",
+    attributes: { container_name: "radarr", status: "RUNNING" },
+    last_changed: "",
+    last_updated: "",
+  };
+  hass.entities = {
+    "sensor.cube_cpu_usage": {
+      entity_id: "sensor.cube_cpu_usage",
+      device_id: "dev_1",
+      platform: "unraid",
+      translation_key: "cpu_usage",
+    },
+    "sensor.cube_array_state": {
+      entity_id: "sensor.cube_array_state",
+      device_id: "dev_1",
+      platform: "unraid",
+      translation_key: "array_state",
+    },
+    "switch.cube_docker_container_plex": {
+      entity_id: "switch.cube_docker_container_plex",
+      device_id: "dev_1",
+      platform: "unraid",
+      translation_key: "docker_container",
+    },
+    "sensor.vault_cpu_usage": {
+      entity_id: "sensor.vault_cpu_usage",
+      device_id: "dev_2",
+      platform: "unraid",
+      translation_key: "cpu_usage",
+    },
+    "sensor.vault_array_state": {
+      entity_id: "sensor.vault_array_state",
+      device_id: "dev_2",
+      platform: "unraid",
+      translation_key: "array_state",
+    },
+    "switch.vault_docker_container_radarr": {
+      entity_id: "switch.vault_docker_container_radarr",
+      device_id: "dev_2",
+      platform: "unraid",
+      translation_key: "docker_container",
+    },
+  };
+  return hass;
+}
+
+describe("unified dashboard multi-server switcher (#513)", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  it("hides the server switcher when 0 or 1 Unraid server device exists", async () => {
+    const dashboard = new UnraidDashboardCard();
+    const hass = createMockHass();
+    dashboard.setConfig({ type: "custom:unraid-dashboard-card" });
+    dashboard.hass = hass;
+    document.body.append(dashboard);
+    await dashboard.updateComplete;
+
+    expect(dashboard.shadowRoot!.querySelector("select.server-switcher")).toBeNull();
+
+    dashboard.hass = { ...hass, devices: {} };
+    await dashboard.updateComplete;
+    expect(dashboard.shadowRoot!.querySelector("select.server-switcher")).toBeNull();
+  });
+
+  it("shows header server switcher for 2+ servers, initializes from config.server, preserves active tab, and never touches localStorage", async () => {
+    const setItemSpy = vi.spyOn(Storage.prototype, "setItem");
+    try {
+      const dashboard = new UnraidDashboardCard();
+      const hass = createMultiServerHass();
+      dashboard.setConfig({
+        type: "custom:unraid-dashboard-card",
+        server: "dev_2",
+      });
+      dashboard.hass = hass;
+      document.body.append(dashboard);
+      await dashboard.updateComplete;
+
+      const select = dashboard.shadowRoot!.querySelector<HTMLSelectElement>(
+        "select.server-switcher"
+      );
+      expect(select).not.toBeNull();
+      expect(select!.options).toHaveLength(2);
+      expect(select!.value).toBe("dev_2");
+      expect(
+        dashboard.shadowRoot!.querySelector(".header-title")!.textContent
+      ).toContain("Backup Vault");
+
+      // Switch to Docker tab first -> should show Vault's radarr container
+      dashboard.shadowRoot!
+        .querySelector<HTMLButtonElement>("#tab-docker")!
+        .click();
+      await dashboard.updateComplete;
+      let dockerCard =
+        dashboard.shadowRoot!.querySelector<UnraidDockerCard>("unraid-docker-card")!;
+      await dockerCard.updateComplete;
+      expect(dockerCard.shadowRoot!.textContent).toContain("radarr");
+      expect(dockerCard.shadowRoot!.textContent).not.toContain("plex");
+
+      // Switch server to Cube (dev_1) -> keeps Docker tab active and renders Cube's plex
+      select!.value = "dev_1";
+      select!.dispatchEvent(new Event("change", { bubbles: true }));
+      await dashboard.updateComplete;
+
+      expect(
+        dashboard.shadowRoot!
+          .querySelector<HTMLButtonElement>("#tab-docker")!
+          .getAttribute("aria-selected")
+      ).toBe("true");
+      expect(
+        dashboard.shadowRoot!.querySelector(".header-title")!.textContent
+      ).toContain("Cube");
+
+      dockerCard =
+        dashboard.shadowRoot!.querySelector<UnraidDockerCard>("unraid-docker-card")!;
+      await dockerCard.updateComplete;
+      expect(dockerCard.shadowRoot!.textContent).toContain("plex");
+      expect(dockerCard.shadowRoot!.textContent).not.toContain("radarr");
+
+      // External config.server update re-syncs active server
+      dashboard.setConfig({
+        type: "custom:unraid-dashboard-card",
+        server: "Vault",
+      });
+      await dashboard.updateComplete;
+      expect(select!.value).toBe("dev_2");
+
+      expect(setItemSpy).not.toHaveBeenCalled();
+    } finally {
+      setItemSpy.mockRestore();
+    }
+  });
+
+  it("keeps standalone cards pinned to their configured server in multi-server setups", async () => {
+    const hass = createMultiServerHass();
+    const cubeCard = new UnraidServerCard();
+    cubeCard.setConfig({ type: "custom:unraid-server-card", server: "dev_1" });
+    cubeCard.hass = hass;
+
+    const vaultCard = new UnraidServerCard();
+    vaultCard.setConfig({ type: "custom:unraid-server-card", server: "dev_2" });
+    vaultCard.hass = hass;
+
+    document.body.append(cubeCard, vaultCard);
+    await Promise.all([cubeCard.updateComplete, vaultCard.updateComplete]);
+
+    expect(cubeCard.shadowRoot!.querySelector("select.server-switcher")).toBeNull();
+    expect(vaultCard.shadowRoot!.querySelector("select.server-switcher")).toBeNull();
+    expect(cubeCard.shadowRoot!.textContent).toContain("15%");
+    expect(vaultCard.shadowRoot!.textContent).toContain("64%");
+  });
+});
+
+describe("Docker card ergonomics (#514)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function makeDockerErgonomicsHass(
+    containers: Array<{
+      slug: string;
+      name: string;
+      state: "on" | "off" | "unavailable";
+      status?: string;
+      cpu?: string;
+      memUsage?: string;
+      memUsed?: { state: string; unit?: string };
+      memPct?: string;
+      webUiUrl?: unknown;
+      iconUrl?: string;
+      hasUpdate?: boolean;
+      hasRestart?: boolean;
+      hasPause?: boolean;
+      hasUnpause?: boolean;
+    }>
+  ): HomeAssistant {
+    const hass = createMockHass();
+    for (const key of Object.keys(hass.states)) {
+      if (key.includes("docker_container") || key.includes("container_")) {
+        delete hass.states[key];
+      }
+    }
+    hass.entities = {};
+    const add = (
+      entity_id: string,
+      stateVal: string,
+      translation_key: string,
+      attributes: Record<string, unknown> = {}
+    ) => {
+      hass.states[entity_id] = {
+        entity_id,
+        state: stateVal,
+        attributes,
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.entities![entity_id] = {
+        entity_id,
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key,
+      };
+    };
+
+    for (const c of containers) {
+      const attrs: Record<string, unknown> = {
+        friendly_name: `Cube Container ${c.name}`,
+        container_name: c.name,
+        status: c.status ?? (c.state === "on" ? "RUNNING" : "EXITED"),
+      };
+      if (c.webUiUrl !== undefined) attrs.web_ui_url = c.webUiUrl;
+      if (c.iconUrl !== undefined) attrs.entity_picture = c.iconUrl;
+      add(`switch.cube_docker_container_${c.slug}`, c.state, "docker_container", attrs);
+
+      if (c.cpu !== undefined) {
+        add(`sensor.cube_container_${c.slug}_cpu`, c.cpu, "container_cpu", {
+          container_name: c.name,
+          unit_of_measurement: "%",
+        });
+      }
+      if (c.memUsage !== undefined) {
+        add(
+          `sensor.cube_container_${c.slug}_memory_usage`,
+          c.memUsage,
+          "container_memory_usage",
+          { container_name: c.name }
+        );
+      }
+      if (c.memUsed !== undefined) {
+        add(
+          `sensor.cube_container_${c.slug}_memory_used`,
+          c.memUsed.state,
+          "container_memory_used",
+          {
+            container_name: c.name,
+            ...(c.memUsed.unit ? { unit_of_measurement: c.memUsed.unit } : {}),
+          }
+        );
+      }
+      if (c.memPct !== undefined) {
+        add(
+          `sensor.cube_container_${c.slug}_memory_percent`,
+          c.memPct,
+          "container_memory_percent",
+          { container_name: c.name, unit_of_measurement: "%" }
+        );
+      }
+      if (c.hasUpdate) {
+        add(`update.cube_docker_container_update_${c.slug}`, "on", "docker_container_update", {
+          container_name: c.name,
+        });
+      }
+      if (c.hasRestart) {
+        add(`button.cube_docker_container_restart_${c.slug}`, "unknown", "docker_container_restart", {
+          container_name: c.name,
+        });
+      }
+      if (c.hasPause) {
+        add(`button.cube_docker_container_pause_${c.slug}`, "unknown", "docker_container_pause", {
+          container_name: c.name,
+        });
+      }
+      if (c.hasUnpause) {
+        add(`button.cube_docker_container_unpause_${c.slug}`, "unknown", "docker_container_unpause", {
+          container_name: c.name,
+        });
+      }
+    }
+    return hass;
+  }
+
+  describe("Compact view mode and live view switcher", () => {
+    it("supports grid, list, and compact view_mode via config and live toolbar switching with aria-pressed", async () => {
+      const hass = makeDockerErgonomicsHass([
+        {
+          slug: "plex",
+          name: "plex",
+          state: "on",
+          cpu: "12.5",
+          memUsage: "245.5MiB / 15.61GiB",
+          hasRestart: true,
+          hasPause: true,
+        },
+        {
+          slug: "sleeping",
+          name: "sleeping",
+          state: "on",
+          status: "PAUSED",
+          hasUnpause: true,
+        },
+        {
+          slug: "backup",
+          name: "backup",
+          state: "off",
+        },
+      ]);
+
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "compact" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Configured compact view renders .compact-row items and marks Compact button pressed
+      expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(3);
+      expect(card.shadowRoot!.querySelector(".container-grid")).toBeNull();
+      expect(card.shadowRoot!.querySelector(".item-list")).toBeNull();
+
+      const gridBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Grid view"]'
+      )!;
+      const listBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="List view"]'
+      )!;
+      const compactBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Compact view"]'
+      )!;
+      expect(gridBtn).not.toBeNull();
+      expect(listBtn).not.toBeNull();
+      expect(compactBtn).not.toBeNull();
+      expect(compactBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(gridBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(listBtn.getAttribute("aria-pressed")).toBe("false");
+
+      // Switch live to grid
+      gridBtn.click();
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".container-tile")).toHaveLength(3);
+      expect(gridBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(compactBtn.getAttribute("aria-pressed")).toBe("false");
+
+      // Switch live to list
+      listBtn.click();
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(3);
+      expect(listBtn.getAttribute("aria-pressed")).toBe("true");
+
+      // Switch live back to compact
+      compactBtn.click();
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(3);
+      expect(compactBtn.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("supports more-info, actions, read-only mode, and protected containers in compact view", async () => {
+      const showConfirmationDialog = vi.fn().mockResolvedValue(true);
+      (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+        vi.fn().mockResolvedValue({ showConfirmationDialog });
+
+      const hass = makeDockerErgonomicsHass([
+        {
+          slug: "plex",
+          name: "plex",
+          state: "on",
+          hasRestart: true,
+          hasPause: true,
+          hasUpdate: true,
+        },
+        {
+          slug: "sleeping",
+          name: "sleeping",
+          state: "on",
+          status: "PAUSED",
+          hasUnpause: true,
+        },
+        {
+          slug: "backup",
+          name: "backup",
+          state: "off",
+        },
+      ]);
+
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "compact",
+        protected_containers: ["plex"],
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Protected plex hides power controls and displays lock indicator
+      expect(card.shadowRoot!.querySelector('button[aria-label="Stop plex"]')).toBeNull();
+      expect(card.shadowRoot!.querySelector('button[aria-label="Pause plex"]')).toBeNull();
+      expect(card.shadowRoot!.querySelector('button[aria-label="Restart plex"]')).toBeNull();
+      const plexRow = [...card.shadowRoot!.querySelectorAll(".compact-row")].find((r) =>
+        r.textContent!.includes("plex")
+      )!;
+      expect(plexRow.querySelector(".protected-indicator")).not.toBeNull();
+
+      // More-info works on compact row name button
+      const details: string[] = [];
+      card.addEventListener("hass-more-info", (e) =>
+        details.push((e as CustomEvent).detail.entityId)
+      );
+      plexRow
+        .querySelector<HTMLButtonElement>('button[aria-label="Show details for plex, Running"]')!
+        .click();
+      expect(details).toEqual(["switch.cube_docker_container_plex"]);
+
+      // Unprotected resume & start work in compact view
+      card.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Resume sleeping"]')!.click();
+      card.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Start backup"]')!.click();
+      expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+        entity_id: "button.cube_docker_container_unpause_sleeping",
+      });
+      expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", {
+        entity_id: "switch.cube_docker_container_backup",
+      });
+
+      // Read-only hides all service buttons in compact view
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "compact",
+        read_only: true,
+      });
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector('button[aria-label="Start backup"]')).toBeNull();
+      expect(card.shadowRoot!.querySelector('button[aria-label="Resume sleeping"]')).toBeNull();
+    });
+
+    it("exposes compact option in Docker and Dashboard editors and accepts view_mode: compact", async () => {
+      for (const [Editor, type] of [
+        [UnraidDockerCardEditor, "custom:unraid-docker-card"],
+        [UnraidDashboardCardEditor, "custom:unraid-dashboard-card"],
+      ] as const) {
+        const editor = new Editor();
+        editor.setConfig({ type, view_mode: "compact" });
+        editor.hass = createMockHass();
+        document.body.append(editor);
+        await editor.updateComplete;
+        expect(selectOptions(editor, "view_mode")).toEqual(["grid", "list", "compact"]);
+        expect(haForm(editor).data!.view_mode).toBe("compact");
+      }
+    });
+  });
+
+  describe("Live search and accessible live count", () => {
+    it("hides search input when 4 or fewer containers exist and shows labeled search when more than 4 exist", async () => {
+      const four = [1, 2, 3, 4].map((i) => ({
+        slug: `app${i}`,
+        name: `app${i}`,
+        state: "on" as const,
+      }));
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      card.hass = makeDockerErgonomicsHass(four);
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelector("#docker-search")).toBeNull();
+      expect(card.shadowRoot!.querySelector('label[for="docker-search"]')).toBeNull();
+
+      // Add a 5th container -> search appears with sr-only label
+      card.hass = makeDockerErgonomicsHass([
+        ...four,
+        { slug: "plex", name: "plex", state: "on" },
+      ]);
+      await card.updateComplete;
+
+      const label = card.shadowRoot!.querySelector('label[for="docker-search"]');
+      const input = card.shadowRoot!.querySelector<HTMLInputElement>("#docker-search");
+      expect(label).not.toBeNull();
+      expect(label!.classList.contains("sr-only")).toBe(true);
+      expect(input).not.toBeNull();
+      expect(input!.type).toBe("search");
+    });
+
+    it("filters case-insensitively on display name and rawName with status tabs and announces live count", async () => {
+      const hass = makeDockerErgonomicsHass([
+        { slug: "plex", name: "plex-server", state: "on" },
+        { slug: "sonarr", name: "sonarr", state: "on" },
+        { slug: "radarr", name: "radarr", state: "off" },
+        { slug: "bazarr", name: "bazarr", state: "on" },
+        { slug: "nginx", name: "nginx-proxy", state: "off" },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        container_labels: { "plex-server": "Media Hub" },
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const status = () =>
+        card.shadowRoot!.querySelector<HTMLElement>('.sr-only[aria-live="polite"]');
+      expect(status()).not.toBeNull();
+      expect(status()!.textContent!.trim()).toBe("Showing 5 of 5 containers");
+
+      const input = card.shadowRoot!.querySelector<HTMLInputElement>("#docker-search")!;
+
+      // Match by custom display name (case-insensitive)
+      input.value = "MEDIA";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+      expect(card.shadowRoot!.querySelector(".list-row")!.textContent).toContain("Media Hub");
+      expect(status()!.textContent!.trim()).toBe("Showing 1 of 5 containers");
+
+      // Match by rawName (case-insensitive)
+      input.value = "PLEX";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+      expect(status()!.textContent!.trim()).toBe("Showing 1 of 5 containers");
+
+      // Combine search with status tab ("arr" matches sonarr [on], radarr [off], bazarr [on])
+      input.value = "ARR";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(3);
+      expect(status()!.textContent!.trim()).toBe("Showing 3 of 5 containers");
+
+      const stoppedTab = [
+        ...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".tab-btn"),
+      ].find((b) => b.textContent!.includes("Stopped"))!;
+      stoppedTab.click();
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+      expect(card.shadowRoot!.querySelector(".list-row")!.textContent).toContain("radarr");
+      expect(status()!.textContent!.trim()).toBe("Showing 1 of 5 containers");
+
+      // Zero matches shows empty state and updates live count
+      input.value = "nonexistent";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(0);
+      expect(card.shadowRoot!.querySelector(".empty-state")!.textContent).toContain(
+        "No matching containers"
+      );
+      expect(status()!.textContent!.trim()).toBe("Showing 0 of 5 containers");
+    });
+  });
+
+  describe("Live and persistent sorting", () => {
+    const rowNames = (card: UnraidDockerCard): string[] =>
+      [...card.shadowRoot!.querySelectorAll(".list-row .tile-name")].map((el) =>
+        el.textContent!.trim()
+      );
+
+    it("sorts by default (status then name), name (A-Z numeric), CPU (high to low), and RAM (high to low)", async () => {
+      const hass = makeDockerErgonomicsHass([
+        {
+          slug: "zeta",
+          name: "zeta",
+          state: "on",
+          cpu: "5.2",
+          memUsage: "512 KiB / 16 GiB",
+        },
+        {
+          slug: "app10",
+          name: "app10",
+          state: "off",
+          cpu: "0.0",
+          memUsage: "0B / 0B",
+        },
+        {
+          slug: "app2",
+          name: "app2",
+          state: "on",
+          status: "PAUSED",
+          cpu: "unknown",
+          memUsage: "1.2 GB / 32 GB",
+        },
+        {
+          slug: "alpha",
+          name: "Alpha",
+          state: "on",
+          cpu: "42.8",
+          memUsage: "245.5MiB / 15.61GiB",
+        },
+        {
+          slug: "nocpu",
+          name: "beta",
+          state: "off",
+        },
+      ]);
+
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Default: running (Alpha, zeta), paused (app2), stopped (app10, beta)
+      expect(rowNames(card)).toEqual(["Alpha", "zeta", "app2", "app10", "beta"]);
+
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      expect(select).not.toBeNull();
+      expect([...select.options].map((o) => o.value)).toEqual([
+        "default",
+        "name",
+        "cpu",
+        "ram",
+      ]);
+
+      // Name A-Z (case-insensitive, numeric: Alpha, app2, app10, beta, zeta)
+      select.value = "name";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["Alpha", "app2", "app10", "beta", "zeta"]);
+
+      // CPU high -> low: Alpha (42.8), zeta (5.2), app10 (0.0), then missing (app2, beta) in name order
+      select.value = "cpu";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["Alpha", "zeta", "app10", "app2", "beta"]);
+
+      // RAM high -> low: app2 (1.2 GB), Alpha (245.5 MiB), zeta (512 KiB), app10 (0 B), then missing (beta)
+      select.value = "ram";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["app2", "Alpha", "zeta", "app10", "beta"]);
+    });
+
+    it("parses container_memory_used units, binary/decimal units up to PiB, and falls back to memory_percent", async () => {
+      // 1. container_memory_used takes precedence and handles units
+      const usedHass = makeDockerErgonomicsHass([
+        { slug: "a", name: "a", state: "on", memUsed: { state: "2", unit: "GiB" } },
+        { slug: "b", name: "b", state: "on", memUsed: { state: "500", unit: "MB" } },
+        { slug: "c", name: "c", state: "on", memUsed: { state: "1.5", unit: "TiB" } },
+        { slug: "d", name: "d", state: "on", memUsage: "2000 KB / 16 GB" },
+        { slug: "e", name: "e", state: "on", memUsage: "1 PiB / 2 PiB" },
+        { slug: "f", name: "f", state: "on", memUsage: "not-a-size" },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "ram",
+      });
+      card.hass = usedHass;
+      document.body.append(card);
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["e", "c", "a", "b", "d", "f"]);
+
+      // 2. Fallback to container_memory_percent when no byte sensors exist
+      const pctHass = makeDockerErgonomicsHass([
+        { slug: "low", name: "low", state: "on", memPct: "4.5" },
+        { slug: "high", name: "high", state: "on", memPct: "62.1" },
+        { slug: "none", name: "none", state: "off" },
+      ]);
+      card.hass = pctHass;
+      await card.updateComplete;
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      expect([...select.options].map((o) => o.value)).toEqual(["default", "name", "ram"]);
+      expect(rowNames(card)).toEqual(["high", "low", "none"]);
+    });
+
+    it("hides CPU and RAM sort options when no container reports those numeric sensors", async () => {
+      const hass = makeDockerErgonomicsHass([
+        { slug: "plex", name: "plex", state: "on", cpu: "unavailable", memUsage: "unknown" },
+        { slug: "sonarr", name: "sonarr", state: "off" },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      expect([...select.options].map((o) => o.value)).toEqual(["default", "name"]);
+    });
+
+    it("discovers container CPU and memory sensors by entity_id fallback when entity registry is absent", async () => {
+      const hass = createMockHass();
+      hass.entities = undefined;
+      hass.states["switch.cube_docker_container_alpha"] = {
+        entity_id: "switch.cube_docker_container_alpha",
+        state: "on",
+        attributes: { container_name: "alpha", status: "RUNNING" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_container_plex_cpu"] = {
+        entity_id: "sensor.cube_container_plex_cpu",
+        state: "10",
+        attributes: { container_name: "plex", unit_of_measurement: "%" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_container_alpha_cpu"] = {
+        entity_id: "sensor.cube_container_alpha_cpu",
+        state: "55",
+        attributes: { container_name: "alpha", unit_of_measurement: "%" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_container_plex_memory"] = {
+        entity_id: "sensor.cube_container_plex_memory",
+        state: "2 GiB / 16 GiB",
+        attributes: { container_name: "plex" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_container_alpha_memory"] = {
+        entity_id: "sensor.cube_container_alpha_memory",
+        state: "256 MiB / 16 GiB",
+        attributes: { container_name: "alpha" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "cpu",
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(rowNames(card)).toEqual(["alpha", "plex"]);
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      select.value = "ram";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["plex", "alpha"]);
+    });
+
+    it("honors default_sort config, preserves live sort on hass refresh, and re-syncs when config.default_sort changes", async () => {
+      const hass = makeDockerErgonomicsHass([
+        { slug: "zeta", name: "zeta", state: "on", cpu: "10" },
+        { slug: "alpha", name: "alpha", state: "off", cpu: "50" },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "name",
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["alpha", "zeta"]);
+
+      // User changes sort live to default -> preserved across hass update & unrelated config change
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      select.value = "default";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["zeta", "alpha"]);
+
+      card.hass = { ...hass };
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "name",
+        title: "Docker",
+      });
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["zeta", "alpha"]);
+
+      // Changing default_sort in config re-syncs live sort
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "cpu",
+      });
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["alpha", "zeta"]);
+    });
+
+    it("exposes default_sort only on standalone Docker editor, omits it on Dashboard editor, and validates config", async () => {
+      const dockerEditor = new UnraidDockerCardEditor();
+      dockerEditor.setConfig({ type: "custom:unraid-docker-card" });
+      dockerEditor.hass = createMockHass();
+      document.body.append(dockerEditor);
+      await dockerEditor.updateComplete;
+
+      expect(formFields(dockerEditor)).toContain("default_sort");
+      expect(selectOptions(dockerEditor, "default_sort")).toEqual([
+        "default",
+        "name",
+        "cpu",
+        "ram",
+      ]);
+      expect(haForm(dockerEditor).data!.default_sort).toBe("default");
+
+      const saved: Record<string, unknown>[] = [];
+      dockerEditor.addEventListener("config-changed", (ev) =>
+        saved.push((ev as CustomEvent).detail.config)
+      );
+      editForm(dockerEditor, { default_sort: "cpu" });
+      expect(saved.at(-1)).toEqual({
+        type: "custom:unraid-docker-card",
+        default_sort: "cpu",
+      });
+
+      // Invalid default_sort throws on Docker editor
+      expect(() =>
+        dockerEditor.setConfig({
+          type: "custom:unraid-docker-card",
+          default_sort: "slot",
+        })
+      ).toThrow("default_sort");
+
+      // Dashboard editor omits default_sort and preserves hidden default_sort if present
+      const dashboardEditor = new UnraidDashboardCardEditor();
+      dashboardEditor.setConfig({
+        type: "custom:unraid-dashboard-card",
+        default_sort: "slot",
+      });
+      dashboardEditor.hass = createMockHass();
+      document.body.append(dashboardEditor);
+      await dashboardEditor.updateComplete;
+      expect(formFields(dashboardEditor)).not.toContain("default_sort");
+    });
+  });
+
+  describe("Open WebUI link", () => {
+    it.each(["grid", "list", "compact"] as const)(
+      "renders Open WebUI link on running containers in %s view, keeps it visible in read-only and protected modes, and stops propagation",
+      async (view_mode) => {
+        const hass = makeDockerErgonomicsHass([
+          {
+            slug: "plex",
+            name: "plex",
+            state: "on",
+            webUiUrl: "https://plex.local:32400/web",
+          },
+          {
+            slug: "radarr",
+            name: "radarr",
+            state: "on",
+            webUiUrl: "http://192.168.1.20:7878",
+          },
+          {
+            slug: "sleeping",
+            name: "sleeping",
+            state: "on",
+            status: "PAUSED",
+            webUiUrl: "http://192.168.1.20:8080",
+          },
+          {
+            slug: "backup",
+            name: "backup",
+            state: "off",
+            webUiUrl: "https://backup.local",
+          },
+          {
+            slug: "offline",
+            name: "offline",
+            state: "unavailable",
+            webUiUrl: "https://offline.local",
+          },
+        ]);
+
+        const card = new UnraidDockerCard();
+        card.setConfig({
+          type: "custom:unraid-docker-card",
+          view_mode,
+          container_labels: { plex: "Media" },
+          protected_containers: ["plex"],
+          read_only: true,
+        });
+        card.hass = hass;
+        document.body.append(card);
+        await card.updateComplete;
+
+        const plexLink = card.shadowRoot!.querySelector<HTMLAnchorElement>(
+          'a[aria-label="Open WebUI for Media"]'
+        );
+        const radarrLink = card.shadowRoot!.querySelector<HTMLAnchorElement>(
+          'a[aria-label="Open WebUI for radarr"]'
+        );
+        expect(plexLink).not.toBeNull();
+        expect(plexLink!.getAttribute("href")).toBe("https://plex.local:32400/web");
+        expect(plexLink!.getAttribute("target")).toBe("_blank");
+        expect(plexLink!.getAttribute("rel")).toBe("noopener noreferrer");
+
+        expect(radarrLink).not.toBeNull();
+        expect(radarrLink!.getAttribute("href")).toBe("http://192.168.1.20:7878");
+
+        // Hidden on paused, stopped, unavailable containers
+        expect(
+          card.shadowRoot!.querySelector('a[aria-label="Open WebUI for sleeping"]')
+        ).toBeNull();
+        expect(
+          card.shadowRoot!.querySelector('a[aria-label="Open WebUI for backup"]')
+        ).toBeNull();
+        expect(
+          card.shadowRoot!.querySelector('a[aria-label="Open WebUI for offline"]')
+        ).toBeNull();
+
+        // Clicking link stops propagation and does not open more-info
+        const moreInfo: string[] = [];
+        card.addEventListener("hass-more-info", (ev) =>
+          moreInfo.push((ev as CustomEvent).detail.entityId)
+        );
+        const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+        clickEvent.preventDefault();
+        plexLink!.dispatchEvent(clickEvent);
+        expect(moreInfo).toEqual([]);
+      }
+    );
+
+    it.each([
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "ftp://nas.local/share",
+      "file:///etc/passwd",
+      "http:///no-host",
+      "http://[IP]:[PORT:8080]",
+      "not a url",
+      "",
+      "   ",
+      42,
+      null,
+    ])("rejects invalid or non-HTTP(S) web_ui_url %j", async (badUrl) => {
+      const hass = makeDockerErgonomicsHass([
+        { slug: "plex", name: "plex", state: "on", webUiUrl: badUrl },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelector("a.webui-link")).toBeNull();
+    });
+  });
+
+  describe("External icon privacy toggle (show_icons)", () => {
+    it.each(["grid", "list", "compact"] as const)(
+      "skips rendering <img> elements when show_icons is false in %s view and renders built-in Docker icon",
+      async (view_mode) => {
+        const hass = makeDockerErgonomicsHass([
+          {
+            slug: "plex",
+            name: "plex",
+            state: "on",
+            iconUrl: "https://cdn.example.com/plex.png",
+          },
+          {
+            slug: "backup",
+            name: "backup",
+            state: "off",
+            iconUrl: "https://cdn.example.com/backup.png",
+          },
+        ]);
+
+        const card = new UnraidDockerCard();
+        card.setConfig({
+          type: "custom:unraid-docker-card",
+          view_mode,
+          show_icons: false,
+        });
+        card.hass = hass;
+        document.body.append(card);
+        await card.updateComplete;
+
+        expect(card.shadowRoot!.querySelectorAll("img")).toHaveLength(0);
+        expect(card.shadowRoot!.querySelectorAll(".workload-avatar svg")).toHaveLength(2);
+        expect(card.shadowRoot!.querySelector(".workload-avatar .status-dot.online")).not.toBeNull();
+
+        // Turning show_icons back to true (or omitting it) renders <img> again
+        card.setConfig({ type: "custom:unraid-docker-card", view_mode });
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelectorAll(".workload-avatar img")).toHaveLength(2);
+      }
+    );
+
+    it("forwards show_icons: false from Unified Dashboard card to embedded Docker tab", async () => {
+      const hass = makeDockerErgonomicsHass([
+        {
+          slug: "plex",
+          name: "plex",
+          state: "on",
+          iconUrl: "https://cdn.example.com/plex.png",
+        },
+      ]);
+
+      const dashboard = new UnraidDashboardCard();
+      dashboard.setConfig({
+        type: "custom:unraid-dashboard-card",
+        show_icons: false,
+      });
+      dashboard.hass = hass;
+      document.body.append(dashboard);
+      await dashboard.updateComplete;
+
+      dashboard.shadowRoot!.querySelector<HTMLButtonElement>("#tab-docker")!.click();
+      await dashboard.updateComplete;
+      const dockerCard =
+        dashboard.shadowRoot!.querySelector<UnraidDockerCard>("unraid-docker-card")!;
+      await dockerCard.updateComplete;
+
+      expect(dockerCard.shadowRoot!.querySelectorAll("img")).toHaveLength(0);
+      expect(dockerCard.shadowRoot!.querySelectorAll(".workload-avatar svg")).toHaveLength(1);
+    });
+
+    it("exposes show_icons in Docker and Dashboard editors with default true and validates boolean type", async () => {
+      for (const [Editor, type] of [
+        [UnraidDockerCardEditor, "custom:unraid-docker-card"],
+        [UnraidDashboardCardEditor, "custom:unraid-dashboard-card"],
+      ] as const) {
+        const editor = new Editor();
+        editor.setConfig({ type });
+        editor.hass = createMockHass();
+        document.body.append(editor);
+        await editor.updateComplete;
+
+        expect(formFields(editor)).toContain("show_icons");
+        expect(haForm(editor).data!.show_icons).toBe(true);
+        expect(haForm(editor).computeLabel!({ name: "show_icons" })).toBe(
+          "Show container icons"
+        );
+        expect(haForm(editor).computeHelper!({ name: "show_icons" })).toContain("Docker icon");
+
+        const saved: Record<string, unknown>[] = [];
+        editor.addEventListener("config-changed", (ev) =>
+          saved.push((ev as CustomEvent).detail.config)
+        );
+        editForm(editor, { show_icons: false });
+        expect(saved.at(-1)).toEqual({ type, show_icons: false });
+
+        expect(() =>
+          editor.setConfig({ type, show_icons: "no" as unknown as boolean })
+        ).toThrow("show_icons");
+      }
+    });
+  });
+});
+
+describe("storage card disk role grouping (#516)", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  function sectionSummary(card: UnraidStorageCard): Array<{
+    heading: string;
+    disks: string[];
+  }> {
+    return [
+      ...card.shadowRoot!.querySelectorAll<HTMLElement>(".disk-section"),
+    ].map((section) => ({
+      heading:
+        section
+          .querySelector<HTMLElement>("h3.disk-section-heading")
+          ?.textContent?.trim() ?? "",
+      disks: [
+        ...section.querySelectorAll<HTMLElement>(".list-row .disk-name"),
+      ].map((el) => el.textContent?.trim() ?? ""),
+    }));
+  }
+
+  it("groups disks under Parity, Array Disks, Pools / Cache, and Flash (Boot) in fixed order using case-insensitive attributes.type first", async () => {
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_array_usage": {
+        entity_id: "sensor.cube_array_usage",
+        state: "40",
+        attributes: { used: "8 TB", total: "20 TB", free: "12 TB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Parity disk discovered from health (no type) + temperature (lowercase "parity")
+      "binary_sensor.cube_disk_spare_health": {
+        entity_id: "binary_sensor.cube_disk_spare_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk spare health",
+          device: "sdb",
+          status: "DISK_OK",
+          spinning: true,
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_spare_temperature": {
+        entity_id: "sensor.cube_disk_spare_temperature",
+        state: "34",
+        attributes: {
+          device: "sdb",
+          type: "parity",
+          unit_of_measurement: "°C",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Data disk whose name contains "cache" but attributes.type is "DATA" -> Array Disks
+      "sensor.cube_disk_cachedata_usage": {
+        entity_id: "sensor.cube_disk_cachedata_usage",
+        state: "50",
+        attributes: {
+          friendly_name: "Cube Disk cachedata usage",
+          device: "sdc",
+          type: "DATA",
+          used: "4 TB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "20",
+        attributes: {
+          friendly_name: "Cube Disk disk1 usage",
+          device: "sdd",
+          type: "data",
+          used: "2 TB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Custom-named pools without "cache"/"pool" in name, classified by attributes.type "CACHE" / "Cache"
+      "sensor.cube_disk_appdata_usage": {
+        entity_id: "sensor.cube_disk_appdata_usage",
+        state: "35",
+        attributes: {
+          friendly_name: "Cube Disk appdata usage",
+          device: "nvme0n1",
+          type: "CACHE",
+          used: "350 GB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "binary_sensor.cube_disk_nvme_health": {
+        entity_id: "binary_sensor.cube_disk_nvme_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk nvme health",
+          device: "nvme1n1",
+          status: "DISK_OK",
+          spinning: true,
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "switch.cube_disk_nvme_spin": {
+        entity_id: "switch.cube_disk_nvme_spin",
+        state: "on",
+        attributes: {
+          device: "nvme1n1",
+          type: "Cache",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Flash boot disk classified by attributes.type "FLASH"
+      "sensor.cube_disk_usbkey_usage": {
+        entity_id: "sensor.cube_disk_usbkey_usage",
+        state: "12",
+        attributes: {
+          friendly_name: "Cube Disk usbkey usage",
+          device: "sda",
+          type: "FLASH",
+          used: "2.5 GB",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {
+      "sensor.cube_array_usage": {
+        entity_id: "sensor.cube_array_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "array_usage",
+      },
+      "binary_sensor.cube_disk_spare_health": {
+        entity_id: "binary_sensor.cube_disk_spare_health",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_health",
+      },
+      "sensor.cube_disk_spare_temperature": {
+        entity_id: "sensor.cube_disk_spare_temperature",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_temperature",
+      },
+      "sensor.cube_disk_cachedata_usage": {
+        entity_id: "sensor.cube_disk_cachedata_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_usage",
+      },
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_usage",
+      },
+      "sensor.cube_disk_appdata_usage": {
+        entity_id: "sensor.cube_disk_appdata_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_usage",
+      },
+      "binary_sensor.cube_disk_nvme_health": {
+        entity_id: "binary_sensor.cube_disk_nvme_health",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_health",
+      },
+      "switch.cube_disk_nvme_spin": {
+        entity_id: "switch.cube_disk_nvme_spin",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_spin",
+      },
+      "sensor.cube_disk_usbkey_usage": {
+        entity_id: "sensor.cube_disk_usbkey_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_usage",
+      },
+    };
+
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(sectionSummary(card)).toEqual([
+      { heading: "Parity", disks: ["Spare"] },
+      { heading: "Array Disks", disks: ["Cachedata", "Disk 1"] },
+      { heading: "Pools / Cache", disks: ["Appdata", "Nvme"] },
+      { heading: "Flash (Boot)", disks: ["Usbkey"] },
+    ]);
+  });
+
+  it("hides empty sections and falls back to name heuristics when attributes.type is absent or unrecognized", async () => {
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "30",
+        attributes: {
+          friendly_name: "Cube Disk disk1 usage",
+          device: "sdc",
+          type: "UNRECOGNIZED",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_cache_fast_usage": {
+        entity_id: "sensor.cube_disk_cache_fast_usage",
+        state: "45",
+        attributes: {
+          friendly_name: "Cube Disk cache_fast usage",
+          device: "nvme0n1",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_media_pool_usage": {
+        entity_id: "sensor.cube_disk_media_pool_usage",
+        state: "55",
+        attributes: {
+          friendly_name: "Cube Disk media_pool usage",
+          device: "nvme1n1",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {};
+
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    // Parity and Flash (Boot) have zero disks so they must not render
+    expect(sectionSummary(card)).toEqual([
+      { heading: "Array Disks", disks: ["Disk 1"] },
+      { heading: "Pools / Cache", disks: ["Cache (FAST)", "Media_pool"] },
+    ]);
+    expect(card.shadowRoot!.textContent).not.toContain("Flash (Boot)");
+  });
+
+  it("classifies BOOT type attribute into Flash (Boot) and name-fallback parity/boot disks without type", async () => {
+    const hass = createMockHass();
+    hass.states = {
+      "binary_sensor.cube_disk_parity_health": {
+        entity_id: "binary_sensor.cube_disk_parity_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk parity health",
+          device: "sdb",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_stick_usage": {
+        entity_id: "sensor.cube_disk_stick_usage",
+        state: "15",
+        attributes: {
+          friendly_name: "Cube Disk stick usage",
+          device: "sda",
+          type: "BOOT",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {};
+
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(sectionSummary(card)).toEqual([
+      { heading: "Parity", disks: ["Parity"] },
+      { heading: "Flash (Boot)", disks: ["Stick"] },
+    ]);
+  });
+});
+
+describe("storage card live disk sorting (#516)", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  function disksInSection(card: UnraidStorageCard, role: string): string[] {
+    const section = card.shadowRoot!.querySelector<HTMLElement>(
+      `.disk-section[data-role="${role}"]`
+    );
+    if (!section) return [];
+    return [...section.querySelectorAll<HTMLElement>(".list-row .disk-name")].map(
+      (el) => el.textContent?.trim() ?? ""
+    );
+  }
+
+  function makeMultiDiskHass(): HomeAssistant {
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_array_usage": {
+        entity_id: "sensor.cube_array_usage",
+        state: "50",
+        attributes: { used: "10 TB", total: "20 TB", free: "10 TB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Two parity disks (must remain fixed in slot/name order)
+      "binary_sensor.cube_disk_parity2_health": {
+        entity_id: "binary_sensor.cube_disk_parity2_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk parity2 health",
+          device: "sdb",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_parity2_temperature": {
+        entity_id: "sensor.cube_disk_parity2_temperature",
+        state: "32",
+        attributes: { device: "sdb", type: "PARITY", unit_of_measurement: "°C" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "binary_sensor.cube_disk_parity_health": {
+        entity_id: "binary_sensor.cube_disk_parity_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk parity health",
+          device: "sda",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_parity_temperature": {
+        entity_id: "sensor.cube_disk_parity_temperature",
+        state: "31",
+        attributes: { device: "sda", type: "PARITY", unit_of_measurement: "°C" },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Array disks with varied percentages, natural numeric names (disk2 vs disk10), and sizes
+      "sensor.cube_disk_disk10_usage": {
+        entity_id: "sensor.cube_disk_disk10_usage",
+        state: "80",
+        attributes: {
+          friendly_name: "Cube Disk disk10 usage",
+          device: "sde",
+          type: "DATA",
+          used: "1.25 GB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk2_usage": {
+        entity_id: "sensor.cube_disk_disk2_usage",
+        state: "45",
+        attributes: {
+          friendly_name: "Cube Disk disk2 usage",
+          device: "sdd",
+          type: "DATA",
+          used: "4.8 TB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "45",
+        attributes: {
+          friendly_name: "Cube Disk disk1 usage",
+          device: "sdc",
+          type: "DATA",
+          used: "1.2 PB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk3_usage": {
+        entity_id: "sensor.cube_disk_disk3_usage",
+        state: "unknown",
+        attributes: {
+          friendly_name: "Cube Disk disk3 usage",
+          device: "sdf",
+          type: "DATA",
+          used: "250 MB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk4_usage": {
+        entity_id: "sensor.cube_disk_disk4_usage",
+        state: "unavailable",
+        attributes: {
+          friendly_name: "Cube Disk disk4 usage",
+          device: "sdg",
+          type: "DATA",
+          used: "10.5 KB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Pools / Cache disks
+      "sensor.cube_disk_appdata_usage": {
+        entity_id: "sensor.cube_disk_appdata_usage",
+        state: "25",
+        attributes: {
+          friendly_name: "Cube Disk appdata usage",
+          device: "nvme0n1",
+          type: "CACHE",
+          used: "1025 MB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_downloads_usage": {
+        entity_id: "sensor.cube_disk_downloads_usage",
+        state: "90",
+        attributes: {
+          friendly_name: "Cube Disk downloads usage",
+          device: "nvme1n1",
+          type: "CACHE",
+          used: "1 GB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_nvme_usage": {
+        entity_id: "sensor.cube_disk_nvme_usage",
+        state: "60",
+        attributes: {
+          friendly_name: "Cube Disk nvme usage",
+          device: "nvme2n1",
+          type: "CACHE",
+          fs_used: "1023 MB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Flash boot disk (fixed order)
+      "sensor.cube_disk_flash_usage": {
+        entity_id: "sensor.cube_disk_flash_usage",
+        state: "95",
+        attributes: {
+          friendly_name: "Cube Disk flash usage",
+          device: "sdz",
+          type: "FLASH",
+          fs_used: "512 B",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {};
+    return hass;
+  }
+
+  it("renders an accessible sort select and switches between Slot / Name, Fullest %, and Most data", async () => {
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = makeMultiDiskHass();
+    document.body.append(card);
+    await card.updateComplete;
+
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    );
+    expect(select).not.toBeNull();
+    const label = card.shadowRoot!.querySelector<HTMLLabelElement>(
+      `label[for="${select!.id}"]`
+    );
+    expect(label).not.toBeNull();
+    expect([...select!.options].map((o) => [o.value, o.textContent?.trim()])).toEqual([
+      ["slot", "Slot / Name"],
+      ["usage", "Fullest %"],
+      ["used", "Most data"],
+    ]);
+    expect(select!.value).toBe("slot");
+
+    // Default: Slot / Name natural numeric order
+    expect(disksInSection(card, "parity")).toEqual(["Parity", "Parity 2"]);
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+      "Disk 10",
+    ]);
+    expect(disksInSection(card, "cache")).toEqual(["Appdata", "Downloads", "Nvme"]);
+    expect(disksInSection(card, "boot")).toEqual(["Flash (Boot)"]);
+
+    // Switch to Fullest % (usage): sorts Array Disks & Pools / Cache descending, tie-breaks by name, missing at bottom
+    select!.value = "usage";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+
+    expect(disksInSection(card, "parity")).toEqual(["Parity", "Parity 2"]);
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 10",
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+    ]);
+    expect(disksInSection(card, "cache")).toEqual(["Downloads", "Nvme", "Appdata"]);
+    expect(disksInSection(card, "boot")).toEqual(["Flash (Boot)"]);
+
+    // Switch to Most data (used): sorts binary bytes descending (1.2 PB > 4.8 TB > 1.25 GB > 250 MB > 10.5 KB; 1025 MB > 1 GB > 1023 MB)
+    select!.value = "used";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+
+    expect(disksInSection(card, "parity")).toEqual(["Parity", "Parity 2"]);
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 1",
+      "Disk 2",
+      "Disk 10",
+      "Disk 3",
+      "Disk 4",
+    ]);
+    expect(disksInSection(card, "cache")).toEqual(["Appdata", "Downloads", "Nvme"]);
+    expect(disksInSection(card, "boot")).toEqual(["Flash (Boot)"]);
+
+    // Switch back to Slot / Name
+    select!.value = "slot";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+      "Disk 10",
+    ]);
+  });
+
+  it("handles IEC units, case-insensitivity, 0 B, ties, and places missing/unparsable used values at the bottom in slot/name order", async () => {
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "10",
+        attributes: { friendly_name: "Cube Disk disk1 usage", device: "sda", type: "DATA", used: "1024MiB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk2_usage": {
+        entity_id: "sensor.cube_disk_disk2_usage",
+        state: "20",
+        attributes: { friendly_name: "Cube Disk disk2 usage", device: "sdb", type: "DATA", used: "1 gib" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk3_usage": {
+        entity_id: "sensor.cube_disk_disk3_usage",
+        state: "5",
+        attributes: { friendly_name: "Cube Disk disk3 usage", device: "sdc", type: "DATA", used: "512 B" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk4_usage": {
+        entity_id: "sensor.cube_disk_disk4_usage",
+        state: "0",
+        attributes: { friendly_name: "Cube Disk disk4 usage", device: "sdd", type: "DATA", used: "0 B" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk5_usage": {
+        entity_id: "sensor.cube_disk_disk5_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk5 usage", device: "sde", type: "DATA", used: "-5 GB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk6_usage": {
+        entity_id: "sensor.cube_disk_disk6_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk6 usage", device: "sdf", type: "DATA", used: "NaN GB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk7_usage": {
+        entity_id: "sensor.cube_disk_disk7_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk7 usage", device: "sdg", type: "DATA", used: "Infinity TB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk8_usage": {
+        entity_id: "sensor.cube_disk_disk8_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk8 usage", device: "sdh", type: "DATA", used: "500 XB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk9_usage": {
+        entity_id: "sensor.cube_disk_disk9_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk9 usage", device: "sdi", type: "DATA", used: "500" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk10_usage": {
+        entity_id: "sensor.cube_disk_disk10_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk10 usage", device: "sdj", type: "DATA" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk11_usage": {
+        entity_id: "sensor.cube_disk_disk11_usage",
+        state: "80",
+        attributes: { friendly_name: "Cube Disk disk11 usage", device: "sdk", type: "DATA", used: "2.5TiB" },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {};
+
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    )!;
+    select.value = "used";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+
+    // 2.5 TiB > 1024 MiB == 1 GiB (tie-break Disk 1 before Disk 2) > 512 B > 0 B > unparsable/missing in slot order (Disk 5..10)
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 11",
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+      "Disk 5",
+      "Disk 6",
+      "Disk 7",
+      "Disk 8",
+      "Disk 9",
+      "Disk 10",
+    ]);
+  });
+
+  it("hides the sort control when no disks exist and keeps it usable in read_only mode with zero service calls", async () => {
+    const emptyHass = createMockHass();
+    emptyHass.states = {};
+    emptyHass.entities = {};
+    const emptyCard = new UnraidStorageCard();
+    emptyCard.setConfig({ type: "custom:unraid-storage-card" });
+    emptyCard.hass = emptyHass;
+    document.body.append(emptyCard);
+    await emptyCard.updateComplete;
+    expect(emptyCard.shadowRoot!.querySelector("select.storage-sort-select")).toBeNull();
+
+    const hass = makeMultiDiskHass();
+    const roCard = new UnraidStorageCard();
+    roCard.setConfig({ type: "custom:unraid-storage-card", read_only: true });
+    roCard.hass = hass;
+    document.body.append(roCard);
+    await roCard.updateComplete;
+
+    expect(roCard.shadowRoot!.querySelectorAll("button")).toHaveLength(0);
+    const select = roCard.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    )!;
+    select.value = "usage";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await roCard.updateComplete;
+    expect(disksInSection(roCard, "array")[0]).toBe("Disk 10");
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
+
+  it("initializes sort from config.default_sort, preserves live selection on hass updates, and falls back to slot on invalid values", async () => {
+    const hass = makeMultiDiskHass();
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card", default_sort: "usage" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    )!;
+    expect(select.value).toBe("usage");
+    expect(disksInSection(card, "array")[0]).toBe("Disk 10");
+
+    // Live switch to "used" persists across hass updates
+    select.value = "used";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+    expect(disksInSection(card, "array")[0]).toBe("Disk 1");
+
+    card.hass = { ...hass };
+    await card.updateComplete;
+    expect(select.value).toBe("used");
+    expect(disksInSection(card, "array")[0]).toBe("Disk 1");
+
+    // Changing config.default_sort externally updates sort; invalid value falls back to "slot"
+    card.setConfig({
+      type: "custom:unraid-storage-card",
+      default_sort: "invalid" as never,
+    });
+    await card.updateComplete;
+    expect(select.value).toBe("slot");
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+      "Disk 10",
+    ]);
+  });
+
+  it("exposes default_sort on standalone Storage editor, validates with assertCardConfig, and omits it on Dashboard editor", async () => {
+    const hass = makeMultiDiskHass();
+    const editor = new UnraidStorageCardEditor();
+    editor.setConfig({ type: "custom:unraid-storage-card" });
+    editor.hass = hass;
+    document.body.append(editor);
+    await editor.updateComplete;
+
+    const form = haForm(editor);
+    expect(formFields(editor)).toEqual([
+      "server",
+      "title",
+      "default_sort",
+      "read_only",
+    ]);
+    const sortField = form.schema!.find((f) => f.name === "default_sort")!;
+    expect(sortField.selector).toEqual({
+      select: {
+        mode: "dropdown",
+        options: [
+          { value: "slot", label: "Slot / Name" },
+          { value: "usage", label: "Fullest %" },
+          { value: "used", label: "Most data" },
+        ],
+      },
+    });
+    expect(form.computeLabel!({ name: "default_sort" })).toBe("Default sort");
+    expect(form.data!.default_sort).toBe("slot");
+
+    const saved: Record<string, unknown>[] = [];
+    editor.addEventListener("config-changed", (ev) =>
+      saved.push((ev as CustomEvent).detail.config)
+    );
+
+    // Editing title must not pollute default_sort: "slot" into saved YAML
+    editForm(editor, { title: "Main Array", default_sort: "slot" });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-storage-card",
+      title: "Main Array",
+    });
+
+    // Picking "used" persists default_sort
+    await editor.updateComplete;
+    editForm(editor, { default_sort: "used" });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-storage-card",
+      title: "Main Array",
+      default_sort: "used",
+    });
+
+    // Clearing default_sort removes it from config
+    await editor.updateComplete;
+    editForm(editor, { default_sort: "" });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-storage-card",
+      title: "Main Array",
+    });
+
+    // assertCardConfig accepts valid values and rejects unsupported values on Storage card
+    for (const valid of ["slot", "usage", "used"] as const) {
+      expect(() =>
+        editor.setConfig({ type: "custom:unraid-storage-card", default_sort: valid })
+      ).not.toThrow();
+    }
+    for (const bad of ["cpu", "name", "", 42, null]) {
+      expect(() =>
+        editor.setConfig({
+          type: "custom:unraid-storage-card",
+          default_sort: bad as never,
+        })
+      ).toThrow("default_sort");
+    }
+
+    // Dashboard editor omits default_sort and leaves unowned default_sort untouched
+    const dashboardEditor = new UnraidDashboardCardEditor();
+    expect(() =>
+      dashboardEditor.setConfig({
+        type: "custom:unraid-dashboard-card",
+        default_sort: "anything" as never,
+      })
+    ).not.toThrow();
+    dashboardEditor.hass = hass;
+    document.body.append(dashboardEditor);
+    await dashboardEditor.updateComplete;
+    expect(formFields(dashboardEditor)).not.toContain("default_sort");
+  });
+});
+
+describe("VM pause and resume controls (#515)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as unknown as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function makeVmLifecycleHass(options?: {
+    naming?: "ha" | "legacy";
+    withRegistry?: boolean;
+    pauseDetection?: "status_sensor" | "switch_attr";
+    includePauseResume?: boolean;
+  }): HomeAssistant {
+    const naming = options?.naming ?? "legacy";
+    const withRegistry = options?.withRegistry ?? false;
+    const pauseDetection = options?.pauseDetection ?? "status_sensor";
+    const includePauseResume = options?.includePauseResume ?? true;
+    const hass = createMockHass();
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    delete hass.states["sensor.cube_virtual_machine_status_ha"];
+
+    const mk = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+
+    const swHa =
+      naming === "ha"
+        ? "switch.cube_vm_home_assistant"
+        : "switch.cube_virtual_machine_ha";
+    const swWin =
+      naming === "ha"
+        ? "switch.cube_vm_windows_11"
+        : "switch.cube_virtual_machine_win11";
+    const swStopped =
+      naming === "ha"
+        ? "switch.cube_vm_my_vm_box"
+        : "switch.cube_virtual_machine_my_vm_box";
+
+    const stHa =
+      naming === "ha"
+        ? "sensor.cube_vm_home_assistant_status"
+        : "sensor.cube_virtual_machine_status_ha";
+    const stWin =
+      naming === "ha"
+        ? "sensor.cube_vm_windows_11_status"
+        : "sensor.cube_virtual_machine_status_win11";
+
+    const pauseHa =
+      naming === "ha"
+        ? "button.cube_pause_vm_home_assistant"
+        : "button.cube_vm_pause_ha";
+    const resumeHa =
+      naming === "ha"
+        ? "button.cube_resume_vm_home_assistant"
+        : "button.cube_vm_resume_ha";
+    const rebootHa =
+      naming === "ha"
+        ? "button.cube_reboot_vm_home_assistant"
+        : "button.cube_vm_reboot_ha";
+
+    const pauseWin =
+      naming === "ha"
+        ? "button.cube_pause_vm_windows_11"
+        : "button.cube_vm_pause_win11";
+    const resumeWin =
+      naming === "ha"
+        ? "button.cube_resume_vm_windows_11"
+        : "button.cube_vm_resume_win11";
+    const rebootWin =
+      naming === "ha"
+        ? "button.cube_reboot_vm_windows_11"
+        : "button.cube_vm_reboot_win11";
+
+    hass.states[swHa] = mk(swHa, "on", {
+      friendly_name: "Cube VM Home Assistant",
+      vm_name: "Home Assistant",
+      state: "running",
+    });
+    // VirtualMachineSwitch.state is "off" when paused!
+    hass.states[swWin] = mk(swWin, "off", {
+      friendly_name: "Cube VM Windows 11",
+      vm_name: "Windows 11",
+      ...(pauseDetection === "switch_attr" ? { state: "PAUSED" } : { state: "shutoff" }),
+    });
+    hass.states[swStopped] = mk(swStopped, "off", {
+      friendly_name: "Cube VM My VM Box",
+      vm_name: "My VM Box",
+      state: "shutoff",
+    });
+
+    hass.states[stHa] = mk(stHa, "running");
+    if (pauseDetection === "status_sensor") {
+      hass.states[stWin] = mk(stWin, "paused");
+    }
+
+    hass.states[rebootHa] = mk(rebootHa, "unknown");
+    hass.states[rebootWin] = mk(rebootWin, "unknown");
+    if (includePauseResume) {
+      hass.states[pauseHa] = mk(pauseHa, "unknown");
+      hass.states[resumeHa] = mk(resumeHa, "unknown");
+      hass.states[pauseWin] = mk(pauseWin, "unknown");
+      hass.states[resumeWin] = mk(resumeWin, "unknown");
+    }
+
+    if (withRegistry) {
+      const reg = (entity_id: string, translation_key: string) => ({
+        entity_id,
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key,
+      });
+      hass.entities = {
+        [swHa]: reg(swHa, "virtual_machine"),
+        [swWin]: reg(swWin, "virtual_machine"),
+        [swStopped]: reg(swStopped, "virtual_machine"),
+        [stHa]: reg(stHa, "virtual_machine_status"),
+        ...(pauseDetection === "status_sensor"
+          ? { [stWin]: reg(stWin, "virtual_machine_status") }
+          : {}),
+        [rebootHa]: reg(rebootHa, "vm_reboot"),
+        [rebootWin]: reg(rebootWin, "vm_reboot"),
+        ...(includePauseResume
+          ? {
+              [pauseHa]: reg(pauseHa, "vm_pause"),
+              [resumeHa]: reg(resumeHa, "vm_resume"),
+              [pauseWin]: reg(pauseWin, "vm_pause"),
+              [resumeWin]: reg(resumeWin, "vm_resume"),
+            }
+          : {}),
+      };
+    }
+
+    return hass;
+  }
+
+  it.each([
+    ["legacy", false, "status_sensor"],
+    ["legacy", true, "status_sensor"],
+    ["ha", true, "status_sensor"],
+    ["ha", false, "switch_attr"],
+  ] as const)(
+    "discovers Pause/Resume and paused state (%s naming, registry=%s, via=%s)",
+    async (naming, withRegistry, pauseDetection) => {
+      const showConfirmationDialog = vi.fn().mockResolvedValue(false);
+      (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+        vi.fn().mockResolvedValue({ showConfirmationDialog });
+
+      const hass = makeVmLifecycleHass({ naming, withRegistry, pauseDetection });
+      const card = new UnraidVmCard();
+      card.setConfig({ type: "custom:unraid-vm-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Default sort: Running -> Paused -> Stopped
+      expect(vmNames(card)).toEqual(["Home Assistant", "Windows 11", "My VM Box"]);
+
+      // Paused status indicator and text
+      const rows = [...card.shadowRoot!.querySelectorAll(".list-row")];
+      const winRow = rows.find((r) => r.textContent!.includes("Windows 11"))!;
+      expect(winRow.querySelector(".status-dot.paused")).not.toBeNull();
+      expect(winRow.querySelector(".workload-status")!.textContent!.trim()).toBe("Paused");
+
+      // Filter strip includes Paused (1) when paused VMs exist
+      const tabs = [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".tab-btn")];
+      expect(tabs.map((b) => b.textContent!.trim())).toEqual([
+        "All (3)",
+        "Running (1)",
+        "Paused (1)",
+        "Stopped (1)",
+      ]);
+
+      // Pause on running VM requires native confirmation
+      const pauseBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Pause Home Assistant"]'
+      )!;
+      expect(pauseBtn).not.toBeNull();
+      expect(
+        card.shadowRoot!.querySelector('button[aria-label="Resume Home Assistant"]')
+      ).toBeNull();
+
+      pauseBtn.click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(1));
+      expect(hass.callService).not.toHaveBeenCalled();
+
+      showConfirmationDialog.mockResolvedValueOnce(true);
+      pauseBtn.click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(1));
+      const expectedPauseId =
+        naming === "ha"
+          ? "button.cube_pause_vm_home_assistant"
+          : "button.cube_vm_pause_ha";
+      expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+        entity_id: expectedPauseId,
+      });
+
+      // Resume on paused VM executes single-tap without confirmation
+      vi.mocked(hass.callService).mockClear();
+      showConfirmationDialog.mockClear();
+      const resumeBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Resume Windows 11"]'
+      )!;
+      expect(resumeBtn).not.toBeNull();
+      expect(
+        card.shadowRoot!.querySelector('button[aria-label="Pause Windows 11"]')
+      ).toBeNull();
+      // Reboot and Start are disabled while paused
+      expect(
+        card.shadowRoot!.querySelector<HTMLButtonElement>(
+          'button[aria-label="Reboot Windows 11"]'
+        )!.disabled
+      ).toBe(true);
+      expect(
+        card.shadowRoot!.querySelector<HTMLButtonElement>(
+          'button[aria-label="Start Windows 11"]'
+        )!.disabled
+      ).toBe(true);
+
+      resumeBtn.click();
+      await Promise.resolve();
+      expect(showConfirmationDialog).not.toHaveBeenCalled();
+      const expectedResumeId =
+        naming === "ha"
+          ? "button.cube_resume_vm_windows_11"
+          : "button.cube_vm_resume_win11";
+      expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+        entity_id: expectedResumeId,
+      });
+
+      // Paused filter pill shows only paused VMs
+      tabs.find((b) => b.textContent!.includes("Paused"))!.click();
+      await card.updateComplete;
+      expect(vmNames(card)).toEqual(["Windows 11"]);
+    }
+  );
+
+  it("hides Pause/Resume when button entities are absent and hides all controls when read_only or protected", async () => {
+    const absentHass = makeVmLifecycleHass({ includePauseResume: false });
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card" });
+    card.hass = absentHass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelector('button[aria-label="Pause Home Assistant"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Resume Windows 11"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Stop Home Assistant"]')).not.toBeNull();
+
+    // Read-only hides Pause/Resume too
+    const fullHass = makeVmLifecycleHass({ includePauseResume: true });
+    card.setConfig({ type: "custom:unraid-vm-card", read_only: true });
+    card.hass = fullHass;
+    await card.updateComplete;
+    for (const label of [
+      "Pause Home Assistant",
+      "Resume Windows 11",
+      "Stop Home Assistant",
+      "Reboot Home Assistant",
+      "Start My VM Box",
+    ]) {
+      expect(card.shadowRoot!.querySelector(`button[aria-label="${label}"]`), label).toBeNull();
+    }
+
+    // Protected VMs hide Pause/Resume/Stop/Reboot and show lock indicator
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      protected_vms: ["Home Assistant", "Windows 11"],
+    });
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('button[aria-label="Pause Home Assistant"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Resume Windows 11"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Start My VM Box"]')).not.toBeNull();
+    expect(card.shadowRoot!.querySelectorAll(".protected-badge, .protected-indicator")).toHaveLength(2);
+  });
+});
+
+describe("VM live search (#515)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  function makeManyVmsHass(count: number): HomeAssistant {
+    const hass = createMockHass();
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    delete hass.states["sensor.cube_virtual_machine_status_ha"];
+    const entries: Array<[string, string, string, string?]> = [
+      ["alpha", "Alpha Box", "on", "running"],
+      ["beta", "Beta Lab", "off", "paused"],
+      ["gamma", "Gamma Server", "off", "shutoff"],
+      ["delta", "Delta Dev", "on", "running"],
+      ["epsilon", "Epsilon Media", "off", "shutoff"],
+      ["zeta", "Zeta Worker", "on", "running"],
+    ];
+    for (const [slug, vmName, state, rawState] of entries.slice(0, count)) {
+      const entityId = `switch.cube_virtual_machine_${slug}`;
+      hass.states[entityId] = {
+        entity_id: entityId,
+        state,
+        attributes: {
+          friendly_name: `Cube VM ${vmName}`,
+          vm_name: vmName,
+          ...(rawState ? { state: rawState } : {}),
+        },
+        last_changed: "",
+        last_updated: "",
+      };
+    }
+    return hass;
+  }
+
+  it("hides the search input when 4 or fewer VMs exist", async () => {
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card" });
+    card.hass = makeManyVmsHass(4);
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelector("input#vm-search")).toBeNull();
+  });
+
+  it("shows labeled search input for >4 VMs, filters display and raw names with status tabs, and announces live counts", async () => {
+    const card = new UnraidVmCard();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      vm_labels: { "Alpha Box": "Smart Home" },
+    });
+    card.hass = makeManyVmsHass(5);
+    document.body.append(card);
+    await card.updateComplete;
+
+    const label = card.shadowRoot!.querySelector<HTMLLabelElement>(
+      'label.sr-only[for="vm-search"]'
+    );
+    const input = card.shadowRoot!.querySelector<HTMLInputElement>(
+      'input#vm-search[type="search"]'
+    );
+    const live = card.shadowRoot!.querySelector<HTMLElement>(
+      '.sr-only[aria-live="polite"]'
+    );
+    expect(label).not.toBeNull();
+    expect(label!.textContent!.trim().length).toBeGreaterThan(0);
+    expect(input).not.toBeNull();
+    expect(live).not.toBeNull();
+    expect(live!.textContent!.trim()).toContain("5 of 5");
+
+    // Matches display label (case-insensitive)
+    input!.value = "smart";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    await card.updateComplete;
+    expect(vmNames(card)).toEqual(["Smart Home"]);
+    expect(live!.textContent!.trim()).toContain("1 of 5");
+
+    // Matches rawName even when display label differs
+    input!.value = "ALPHA";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    await card.updateComplete;
+    expect(vmNames(card)).toEqual(["Smart Home"]);
+
+    // Combines with status tab filter
+    input!.value = "e";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    await card.updateComplete;
+    // Smart Home (raw Alpha Box -> no 'e'? wait: Smart Home has 'e', Beta Lab, Gamma Server, Delta Dev, Epsilon Media -> all 5!)
+    const stoppedTab = [
+      ...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".tab-btn"),
+    ].find((b) => b.textContent!.includes("Stopped"))!;
+    stoppedTab.click();
+    await card.updateComplete;
+    expect(vmNames(card)).toEqual(["Epsilon Media", "Gamma Server"]);
+    expect(live!.textContent!.trim()).toContain("2 of 5");
+
+    // Empty search match shows distinct message
+    input!.value = "no-such-vm";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    await card.updateComplete;
+    expect(vmNames(card)).toEqual([]);
+    expect(card.shadowRoot!.querySelector(".empty-state")!.textContent).toContain(
+      "no-such-vm"
+    );
+    expect(live!.textContent!.trim()).toContain("0 of 5");
+  });
+});
+
+describe("VM live and persistent sorting (#515)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  function makeSortableVmsHass(): HomeAssistant {
+    const hass = createMockHass();
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    delete hass.states["sensor.cube_virtual_machine_status_ha"];
+    const vms: Array<[string, string, string, string?]> = [
+      ["vm10", "vm 10", "on", "running"],
+      ["alpha", "Alpha", "off", "shutoff"],
+      ["zeta", "Zeta", "on", "running"],
+      ["beta", "beta", "off", "paused"],
+      ["vm2", "VM 2", "off", "shutoff"],
+      ["ghost", "00 Ghost", "unavailable"],
+    ];
+    for (const [slug, vmName, state, rawState] of vms) {
+      const entityId = `switch.cube_virtual_machine_${slug}`;
+      hass.states[entityId] = {
+        entity_id: entityId,
+        state,
+        attributes: {
+          friendly_name: `Cube VM ${vmName}`,
+          vm_name: vmName,
+          ...(rawState ? { state: rawState } : {}),
+        },
+        last_changed: "",
+        last_updated: "",
+      };
+    }
+    return hass;
+  }
+
+  it("sorts by default (status then name) and switches live to Name A-Z", async () => {
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card" });
+    card.hass = makeSortableVmsHass();
+    document.body.append(card);
+    await card.updateComplete;
+
+    // Default: Running (vm 10, Zeta) -> Paused (beta) -> Stopped (Alpha, VM 2) -> Unavailable (00 Ghost)
+    expect(vmNames(card)).toEqual([
+      "vm 10",
+      "Zeta",
+      "beta",
+      "Alpha",
+      "VM 2",
+      "00 Ghost",
+    ]);
+
+    const label = card.shadowRoot!.querySelector<HTMLLabelElement>(
+      'label.sr-only[for="vm-sort"]'
+    );
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>("select#vm-sort");
+    expect(label).not.toBeNull();
+    expect(select).not.toBeNull();
+    expect(select!.value).toBe("default");
+
+    select!.value = "name";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+
+    // Name A-Z (case-insensitive, numeric): 00 Ghost, Alpha, beta, VM 2, vm 10, Zeta
+    expect(vmNames(card)).toEqual([
+      "00 Ghost",
+      "Alpha",
+      "beta",
+      "VM 2",
+      "vm 10",
+      "Zeta",
+    ]);
+  });
+
+  it("honors persistent default_sort without overwriting runtime changes on refresh", async () => {
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card", default_sort: "name" });
+    card.hass = makeSortableVmsHass();
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(vmNames(card)).toEqual([
+      "00 Ghost",
+      "Alpha",
+      "beta",
+      "VM 2",
+      "vm 10",
+      "Zeta",
+    ]);
+
+    // Switch live to default
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>("select#vm-sort")!;
+    select.value = "default";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+    expect(vmNames(card)[0]).toBe("vm 10");
+
+    // Unrelated hass/title updates preserve runtime sort
+    card.hass = makeSortableVmsHass();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      default_sort: "name",
+      title: "My VMs",
+    });
+    await card.updateComplete;
+    expect(vmNames(card)[0]).toBe("vm 10");
+
+    // Removing default_sort restores default
+    card.setConfig({ type: "custom:unraid-vm-card" });
+    await card.updateComplete;
+    expect(select.value).toBe("default");
+  });
+
+  it("exposes default_sort in standalone VM editor, validates via assertCardConfig, and omits it on Dashboard editor", async () => {
+    const vmEditor = new UnraidVmCardEditor();
+    vmEditor.setConfig({ type: "custom:unraid-vm-card" });
+    vmEditor.hass = createMockHass();
+    document.body.append(vmEditor);
+    await vmEditor.updateComplete;
+
+    expect(formFields(vmEditor)).toContain("default_sort");
+    expect(haForm(vmEditor).data!.default_sort).toBe("default");
+    expect(selectOptions(vmEditor, "default_sort")).toEqual(["default", "name"]);
+
+    let saved: Record<string, unknown> = {};
+    vmEditor.addEventListener("config-changed", (ev) => {
+      saved = (ev as CustomEvent).detail.config;
+    });
+    editForm(vmEditor, { default_sort: "name" });
+    expect(saved.default_sort).toBe("name");
+
+    expect(() =>
+      vmEditor.setConfig({ type: "custom:unraid-vm-card", default_sort: "name" })
+    ).not.toThrow();
+    expect(() =>
+      vmEditor.setConfig({
+        type: "custom:unraid-vm-card",
+        default_sort: "cpu" as "name",
+      })
+    ).toThrow("default_sort");
+
+    // Dashboard editor omits default_sort
+    const dashboardEditor = new UnraidDashboardCardEditor();
+    dashboardEditor.setConfig({ type: "custom:unraid-dashboard-card" });
+    dashboardEditor.hass = createMockHass();
+    document.body.append(dashboardEditor);
+    await dashboardEditor.updateComplete;
+    expect(formFields(dashboardEditor)).not.toContain("default_sort");
+  });
+});
+
+describe("VM grid, list, and compact view modes (#515)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as unknown as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function makeViewModeVmHass(): HomeAssistant {
+    const hass = createMockHass();
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    delete hass.states["sensor.cube_virtual_machine_status_ha"];
+    const mk = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+    hass.states["switch.cube_virtual_machine_ha"] = mk(
+      "switch.cube_virtual_machine_ha",
+      "on",
+      { vm_name: "Home Assistant", state: "running" }
+    );
+    hass.states["switch.cube_virtual_machine_win11"] = mk(
+      "switch.cube_virtual_machine_win11",
+      "off",
+      { vm_name: "Windows 11", state: "paused" }
+    );
+    hass.states["switch.cube_virtual_machine_backup"] = mk(
+      "switch.cube_virtual_machine_backup",
+      "off",
+      { vm_name: "Backup", state: "shutoff" }
+    );
+    hass.states["button.cube_vm_pause_ha"] = mk("button.cube_vm_pause_ha", "unknown");
+    hass.states["button.cube_vm_reboot_ha"] = mk("button.cube_vm_reboot_ha", "unknown");
+    hass.states["button.cube_vm_resume_win11"] = mk(
+      "button.cube_vm_resume_win11",
+      "unknown"
+    );
+    return hass;
+  }
+
+  it("switches live between list, grid, and compact views with aria-pressed states and controls", async () => {
+    const showConfirmationDialog = vi.fn().mockResolvedValue(true);
+    (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+      vi.fn().mockResolvedValue({ showConfirmationDialog });
+
+    const hass = makeViewModeVmHass();
+    const card = new UnraidVmCard();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      protected_vms: ["Backup"],
+    });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const viewGroup = card.shadowRoot!.querySelector<HTMLElement>(
+      '[role="group"][aria-label="View mode"]'
+    );
+    expect(viewGroup).not.toBeNull();
+    const gridBtn = viewGroup!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Grid view"]'
+    )!;
+    const listBtn = viewGroup!.querySelector<HTMLButtonElement>(
+      'button[aria-label="List view"]'
+    )!;
+    const compactBtn = viewGroup!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Compact view"]'
+    )!;
+
+    // Default is list view
+    expect(listBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(gridBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(compactBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(3);
+
+    // Switch to grid view
+    gridBtn.click();
+    await card.updateComplete;
+    expect(gridBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(listBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(card.shadowRoot!.querySelectorAll(".container-tile")).toHaveLength(3);
+    expect(card.shadowRoot!.querySelectorAll(".protected-indicator")).toHaveLength(1);
+    expect(
+      card.shadowRoot!.querySelector('button[aria-label="Pause Home Assistant"]')
+    ).not.toBeNull();
+    expect(
+      card.shadowRoot!.querySelector('button[aria-label="Resume Windows 11"]')
+    ).not.toBeNull();
+    expect(
+      card.shadowRoot!.querySelector('button[aria-label="Start Backup"]')
+    ).toBeNull();
+
+    // Switch to compact view
+    compactBtn.click();
+    await card.updateComplete;
+    expect(compactBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(gridBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(3);
+    expect(card.shadowRoot!.querySelectorAll(".protected-indicator")).toHaveLength(1);
+    expect(vmNames(card)).toEqual(["Home Assistant", "Windows 11", "Backup"]);
+
+    // Compact view Resume works single-tap without confirmation
+    card
+      .shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Resume Windows 11"]'
+      )!
+      .click();
+    await Promise.resolve();
+    expect(showConfirmationDialog).not.toHaveBeenCalled();
+    expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+      entity_id: "button.cube_vm_resume_win11",
+    });
+
+    // Compact view Pause uses native confirmation
+    card
+      .shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Pause Home Assistant"]'
+      )!
+      .click();
+    await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(1));
+    expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+      entity_id: "button.cube_vm_pause_ha",
+    });
+  });
+
+  it("honors persistent view_mode in config and read_only across all three views", async () => {
+    const hass = makeViewModeVmHass();
+    const card = new UnraidVmCard();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      view_mode: "compact",
+      read_only: true,
+    });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(3);
+    expect(card.shadowRoot!.querySelector('button[aria-label="Pause Home Assistant"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Resume Windows 11"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Stop Home Assistant"]')).toBeNull();
+
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      view_mode: "grid",
+      read_only: true,
+    });
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelectorAll(".container-tile")).toHaveLength(3);
+    expect(card.shadowRoot!.querySelector('button[aria-label="Stop Home Assistant"]')).toBeNull();
+  });
+
+  it("exposes view_mode (grid, list, compact) on VM editor and validates via assertCardConfig", async () => {
+    const editor = new UnraidVmCardEditor();
+    editor.setConfig({ type: "custom:unraid-vm-card" });
+    editor.hass = createMockHass();
+    document.body.append(editor);
+    await editor.updateComplete;
+
+    expect(formFields(editor)).toContain("view_mode");
+    expect(haForm(editor).data!.view_mode).toBe("list");
+    expect(selectOptions(editor, "view_mode")).toEqual(["grid", "list", "compact"]);
+
+    let saved: Record<string, unknown> = {};
+    editor.addEventListener("config-changed", (ev) => {
+      saved = (ev as CustomEvent).detail.config;
+    });
+    editForm(editor, { view_mode: "compact" });
+    expect(saved.view_mode).toBe("compact");
+
+    expect(() =>
+      editor.setConfig({ type: "custom:unraid-vm-card", view_mode: "compact" })
+    ).not.toThrow();
+    expect(() =>
+      editor.setConfig({
+        type: "custom:unraid-vm-card",
+        view_mode: "cards" as "grid",
+      })
+    ).toThrow("view_mode");
+  });
+});
+
+describe("Code review hardening & edge cases (#511)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as unknown as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  describe("1. validatedHttpUrl hardening", () => {
+    const malformedUrls = [
+      "http:foo",
+      "http:/foo",
+      "http:\\foo",
+      "http:\\\\evil.com",
+      "https:evil.com",
+      "http:///evil.com",
+      "https:///evil.com",
+      "javascript:alert(1)",
+      "http://example.com\\evil",
+      "http://example.com/\nfoo",
+      "http://example.com/\x00foo",
+      "http://example.com/\x7ffoo",
+      "http://",
+      "",
+      "   ",
+    ];
+
+    it.each(malformedUrls)("rejects malformed URL %j", (url) => {
+      expect(validatedHttpUrl(url)).toBeUndefined();
+    });
+
+    it("accepts valid http and https URLs", () => {
+      expect(validatedHttpUrl("http://192.168.1.10:32400/web")).toBe(
+        "http://192.168.1.10:32400/web"
+      );
+      expect(validatedHttpUrl(" https://plex.example.com/icon.png ")).toBe(
+        "https://plex.example.com/icon.png"
+      );
+    });
+
+    it.each([
+      "http:foo",
+      "http:/foo",
+      "http:\\foo",
+      "https:evil.com",
+      "javascript:alert(1)",
+    ])("rejects %j for both web_ui_url and icon_url on Docker card", async (badUrl) => {
+      const hass = createMockHass();
+      hass.states["switch.cube_docker_container_plex"] = {
+        entity_id: "switch.cube_docker_container_plex",
+        state: "on",
+        attributes: {
+          container_name: "plex",
+          status: "RUNNING",
+          web_ui_url: badUrl,
+          icon_url: badUrl,
+        },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "grid" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelector("a.webui-link")).toBeNull();
+      expect(card.shadowRoot!.querySelector(".workload-avatar img")).toBeNull();
+    });
+  });
+
+  describe("2. Read-only and post-confirmation re-checks", () => {
+    it("guards toggleEntity and pressButton directly when read_only is true", async () => {
+      const hass = createMockHass();
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", read_only: true });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      await (card as unknown as { toggleEntity: (id: string) => Promise<void> }).toggleEntity(
+        "switch.cube_docker_container_plex"
+      );
+      await (
+        card as unknown as { setSwitchState: (id: string, turnOn: boolean) => Promise<void> }
+      ).setSwitchState("switch.cube_docker_container_plex", false);
+      await (card as unknown as { pressButton: (id: string) => Promise<void> }).pressButton(
+        "button.cube_docker_container_restart_plex"
+      );
+      expect(hass.callService).not.toHaveBeenCalled();
+    });
+
+    it("cancels Docker stop/restart/pause when read_only or protected_containers flips mid-dialog", async () => {
+      const hass = createMockHass();
+      hass.states["button.cube_docker_container_restart_plex"] = {
+        entity_id: "button.cube_docker_container_restart_plex",
+        state: "unknown",
+        attributes: { container_name: "plex" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["button.cube_docker_container_pause_plex"] = {
+        entity_id: "button.cube_docker_container_pause_plex",
+        state: "unknown",
+        attributes: { container_name: "plex" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.entities = {
+        "switch.cube_docker_container_plex": {
+          entity_id: "switch.cube_docker_container_plex",
+          device_id: "dev_cube",
+          platform: "unraid",
+          translation_key: "docker_container",
+        },
+        "button.cube_docker_container_restart_plex": {
+          entity_id: "button.cube_docker_container_restart_plex",
+          device_id: "dev_cube",
+          platform: "unraid",
+          translation_key: "docker_container_restart",
+        },
+        "button.cube_docker_container_pause_plex": {
+          entity_id: "button.cube_docker_container_pause_plex",
+          device_id: "dev_cube",
+          platform: "unraid",
+          translation_key: "docker_container_pause",
+        },
+      };
+
+      const scenarios: Array<{
+        buttonLabel: string;
+        flipConfig: Record<string, unknown>;
+      }> = [
+        { buttonLabel: "Stop plex", flipConfig: { read_only: true } },
+        { buttonLabel: "Restart plex", flipConfig: { read_only: true } },
+        { buttonLabel: "Pause plex", flipConfig: { read_only: true } },
+        { buttonLabel: "Stop plex", flipConfig: { protected_containers: ["plex"] } },
+        { buttonLabel: "Restart plex", flipConfig: { protected_containers: ["plex"] } },
+        { buttonLabel: "Pause plex", flipConfig: { protected_containers: ["plex"] } },
+      ];
+
+      for (const { buttonLabel, flipConfig } of scenarios) {
+        const dialog = deferred<boolean>();
+        window.loadCardHelpers = vi.fn().mockResolvedValue({
+          showConfirmationDialog: vi.fn(() => dialog.promise),
+        });
+        const callService = vi.fn().mockResolvedValue(undefined);
+        const card = new UnraidDockerCard();
+        card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+        card.hass = { ...hass, callService };
+        document.body.append(card);
+        await card.updateComplete;
+
+        const btn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+          `button[aria-label="${buttonLabel}"]`
+        )!;
+        expect(btn).not.toBeNull();
+        btn.click();
+
+        // Wait a microtask for showConfirmationDialog to be awaited, then flip config.
+        await Promise.resolve();
+        card.setConfig({
+          type: "custom:unraid-docker-card",
+          view_mode: "list",
+          ...flipConfig,
+        });
+        dialog.resolve(true);
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(callService).not.toHaveBeenCalled();
+        card.remove();
+      }
+    });
+
+    it("cancels VM stop/pause/reboot when read_only or protected_vms flips mid-dialog", async () => {
+      const hass = createMockHass();
+      hass.states["switch.cube_virtual_machine_ha"] = {
+        entity_id: "switch.cube_virtual_machine_ha",
+        state: "on",
+        attributes: { friendly_name: "Cube VM Home Assistant", vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["button.cube_vm_pause_ha"] = {
+        entity_id: "button.cube_vm_pause_ha",
+        state: "unknown",
+        attributes: { vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["button.cube_vm_reboot_ha"] = {
+        entity_id: "button.cube_vm_reboot_ha",
+        state: "unknown",
+        attributes: { vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const scenarios: Array<{
+        buttonLabel: string;
+        flipConfig: Record<string, unknown>;
+      }> = [
+        { buttonLabel: "Stop Home Assistant", flipConfig: { read_only: true } },
+        { buttonLabel: "Pause Home Assistant", flipConfig: { read_only: true } },
+        { buttonLabel: "Reboot Home Assistant", flipConfig: { read_only: true } },
+        {
+          buttonLabel: "Stop Home Assistant",
+          flipConfig: { protected_vms: ["Home Assistant"] },
+        },
+        {
+          buttonLabel: "Pause Home Assistant",
+          flipConfig: { protected_vms: ["Home Assistant"] },
+        },
+        {
+          buttonLabel: "Reboot Home Assistant",
+          flipConfig: { protected_vms: ["Home Assistant"] },
+        },
+      ];
+
+      for (const { buttonLabel, flipConfig } of scenarios) {
+        const dialog = deferred<boolean>();
+        window.loadCardHelpers = vi.fn().mockResolvedValue({
+          showConfirmationDialog: vi.fn(() => dialog.promise),
+        });
+        const callService = vi.fn().mockResolvedValue(undefined);
+        const card = new UnraidVmCard();
+        card.setConfig({ type: "custom:unraid-vm-card", view_mode: "list" });
+        card.hass = { ...hass, callService };
+        document.body.append(card);
+        await card.updateComplete;
+
+        const btn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+          `button[aria-label="${buttonLabel}"]`
+        )!;
+        expect(btn).not.toBeNull();
+        btn.click();
+
+        await Promise.resolve();
+        card.setConfig({
+          type: "custom:unraid-vm-card",
+          view_mode: "list",
+          ...flipConfig,
+        });
+        dialog.resolve(true);
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(callService).not.toHaveBeenCalled();
+        card.remove();
+      }
+    });
+
+    it("cancels Storage parity cancel when read_only flips to true mid-dialog", async () => {
+      const dialog = deferred<boolean>();
+      window.loadCardHelpers = vi.fn().mockResolvedValue({
+        showConfirmationDialog: vi.fn(() => dialog.promise),
+      });
+      const hass = createMockHass();
+      hass.states["binary_sensor.cube_parity_check_running"] = {
+        entity_id: "binary_sensor.cube_parity_check_running",
+        state: "on",
+        attributes: { status: "running" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["switch.cube_parity_check"] = {
+        entity_id: "switch.cube_parity_check",
+        state: "on",
+        attributes: {},
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = new UnraidStorageCard();
+      card.setConfig({ type: "custom:unraid-storage-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const btn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Cancel parity check"]'
+      )!;
+      expect(btn).not.toBeNull();
+      btn.click();
+
+      await Promise.resolve();
+      card.setConfig({ type: "custom:unraid-storage-card", read_only: true });
+      dialog.resolve(true);
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(hass.callService).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("3. Search reset, hidden search guard, and Docker config resets", () => {
+    function makeManyVmsHass(count: number): HomeAssistant {
+      const hass = createMockHass();
+      delete hass.states["switch.cube_virtual_machine_ha"];
+      for (let i = 1; i <= count; i++) {
+        const id = `switch.cube_virtual_machine_vm_${i}`;
+        hass.states[id] = {
+          entity_id: id,
+          state: "on",
+          attributes: { vm_name: `VM ${i}` },
+          last_changed: "",
+          last_updated: "",
+        };
+      }
+      return hass;
+    }
+
+    it("ignores hidden search query on VM card when VM count drops to <= 4 and resets on server change", async () => {
+      const card = new UnraidVmCard();
+      card.setConfig({ type: "custom:unraid-vm-card", server: "dev_cube" });
+      card.hass = makeManyVmsHass(5);
+      document.body.append(card);
+      await card.updateComplete;
+
+      const input = card.shadowRoot!.querySelector<HTMLInputElement>("#vm-search")!;
+      expect(input).not.toBeNull();
+      input.value = "VM 5";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+
+      // Shrink to 3 VMs: search input hides and all 3 VMs are visible (not hidden by stale query)
+      card.hass = makeManyVmsHass(3);
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector("#vm-search")).toBeNull();
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(3);
+
+      // Restore 5 VMs, type query, then switch server -> query resets to ""
+      card.hass = makeManyVmsHass(5);
+      await card.updateComplete;
+      const input2 = card.shadowRoot!.querySelector<HTMLInputElement>("#vm-search")!;
+      input2.value = "VM 1";
+      input2.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+
+      card.setConfig({ type: "custom:unraid-vm-card", server: "other_server" });
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector<HTMLInputElement>("#vm-search")!.value).toBe(
+        ""
+      );
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(5);
+    });
+
+    it("resets Docker search query on server change and resets view_mode / default_sort when cleared", async () => {
+      const hass = createMockHass();
+      for (let i = 1; i <= 5; i++) {
+        const id = `switch.cube_docker_container_app${i}`;
+        hass.states[id] = {
+          entity_id: id,
+          state: "on",
+          attributes: { container_name: `app${i}`, status: "RUNNING" },
+          last_changed: "",
+          last_updated: "",
+        };
+        hass.states[`sensor.cube_container_app${i}_cpu`] = {
+          entity_id: `sensor.cube_container_app${i}_cpu`,
+          state: String(i * 10),
+          attributes: { container_name: `app${i}`, unit_of_measurement: "%" },
+          last_changed: "",
+          last_updated: "",
+        };
+      }
+
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        server: "dev_cube",
+        view_mode: "compact",
+        default_sort: "cpu",
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelectorAll(".compact-row").length).toBeGreaterThan(0);
+      expect(
+        card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!.value
+      ).toBe("cpu");
+
+      const search = card.shadowRoot!.querySelector<HTMLInputElement>("#docker-search")!;
+      search.value = "app5";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(1);
+
+      // Clear view_mode and default_sort and change server
+      card.setConfig({ type: "custom:unraid-docker-card" });
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelectorAll(".container-tile").length).toBeGreaterThan(
+        1
+      );
+      expect(
+        card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!.value
+      ).toBe("default");
+      expect(
+        card.shadowRoot!.querySelector<HTMLInputElement>("#docker-search")!.value
+      ).toBe("");
+    });
+  });
+
+  describe("4. Editor server scoping, assertCardConfig, and schema memoization", () => {
+    it("never leaks entities from another device into editor workload options", async () => {
+      const serverAId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+      const serverBId = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+      const hass: HomeAssistant = {
+        devices: {
+          [serverAId]: {
+            id: serverAId,
+            name: "nas",
+            identifiers: [["unraid", "uuid-a"]],
+          },
+          [serverBId]: {
+            id: serverBId,
+            name: "nas_backup",
+            identifiers: [["unraid", "uuid-b"]],
+          },
+        },
+        entities: {
+          // Server A has entities in the registry, but ZERO containers
+          "sensor.nas_cpu_usage": {
+            entity_id: "sensor.nas_cpu_usage",
+            device_id: serverAId,
+            platform: "unraid",
+            translation_key: "cpu_usage",
+          },
+          "switch.nas_backup_docker_container_vault_app": {
+            entity_id: "switch.nas_backup_docker_container_vault_app",
+            device_id: serverBId,
+            platform: "unraid",
+            translation_key: "docker_container",
+          },
+        },
+        states: {
+          "sensor.nas_cpu_usage": {
+            entity_id: "sensor.nas_cpu_usage",
+            state: "12",
+            attributes: {},
+            last_changed: "",
+            last_updated: "",
+          },
+          "switch.nas_backup_docker_container_vault_app": {
+            entity_id: "switch.nas_backup_docker_container_vault_app",
+            state: "on",
+            attributes: { container_name: "vault-app" },
+            last_changed: "",
+            last_updated: "",
+          },
+          // Even an unregistered state whose name happens to contain "nas" must not leak
+          // because Server A already has registry entries in hass.entities.
+          "switch.nas_backup_docker_container_unregistered": {
+            entity_id: "switch.nas_backup_docker_container_unregistered",
+            state: "on",
+            attributes: { container_name: "unregistered-other" },
+            last_changed: "",
+            last_updated: "",
+          },
+        },
+        callService: vi.fn(),
+      };
+
+      const editor = new UnraidDockerCardEditor();
+      editor.setConfig({ type: "custom:unraid-docker-card", server: serverAId });
+      editor.hass = hass;
+      document.body.append(editor);
+      await editor.updateComplete;
+
+      expect(selectOptions(editor, "protected_containers")).toEqual([]);
+
+      // Even if Server A has NO entries in hass.entities at all, entities registered to
+      // Server B must still never leak via fallback.
+      const hassNoServerAEntities: HomeAssistant = {
+        ...hass,
+        entities: {
+          "switch.nas_backup_docker_container_vault_app":
+            hass.entities!["switch.nas_backup_docker_container_vault_app"]!,
+        },
+      };
+      editor.hass = hassNoServerAEntities;
+      await editor.updateComplete;
+      expect(selectOptions(editor, "protected_containers")).not.toContain("vault-app");
+    });
+
+    it("discovers legacy _vm_ and _container_ switches when hass.entities is absent", async () => {
+      const hass = createMockHass();
+      hass.entities = undefined;
+      delete hass.states["switch.cube_virtual_machine_ha"];
+      delete hass.states["switch.cube_docker_container_plex"];
+      delete hass.states["switch.cube_docker_container_sonarr"];
+      hass.states["switch.cube_vm_ubuntu"] = {
+        entity_id: "switch.cube_vm_ubuntu",
+        state: "on",
+        attributes: { vm_name: "Ubuntu" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["switch.cube_container_jellyfin"] = {
+        entity_id: "switch.cube_container_jellyfin",
+        state: "on",
+        attributes: { container_name: "jellyfin" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const vmEditor = new UnraidVmCardEditor();
+      vmEditor.setConfig({ type: "custom:unraid-vm-card" });
+      vmEditor.hass = hass;
+      document.body.append(vmEditor);
+      await vmEditor.updateComplete;
+      expect(selectOptions(vmEditor, "protected_vms")).toEqual(["Ubuntu"]);
+
+      const dockerEditor = new UnraidDockerCardEditor();
+      dockerEditor.setConfig({ type: "custom:unraid-docker-card" });
+      dockerEditor.hass = hass;
+      document.body.append(dockerEditor);
+      await dockerEditor.updateComplete;
+      expect(selectOptions(dockerEditor, "protected_containers")).toEqual(["jellyfin"]);
+    });
+
+    it("assertCardConfig throws a clean Error on null, undefined, or non-object configs", () => {
+      for (const bad of [null, undefined, "bad", 42, {}]) {
+        expect(() => assertCardConfig(bad as never)).toThrow(
+          "Invalid card configuration"
+        );
+      }
+    });
+
+    it("memoizes editor schema across periodic hass ticks without rescanning states", async () => {
+      const hass = createMockHass();
+      const editor = new UnraidDockerCardEditor();
+      editor.setConfig({ type: "custom:unraid-docker-card" });
+      editor.hass = hass;
+      document.body.append(editor);
+      await editor.updateComplete;
+
+      const initialSchema = haForm(editor).schema;
+      const valuesSpy = vi.spyOn(Object, "values");
+
+      // Periodic hass tick with same states/entities/devices references
+      editor.hass = { ...hass };
+      await editor.updateComplete;
+
+      expect(haForm(editor).schema).toBe(initialSchema);
+      expect(valuesSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("5. Server Health Summary edge cases", () => {
+    const mkEntity = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+
+    it("flags running or paused parity_status on with errors or omitted error count as error and zero-error legacy activity as warning", () => {
+      for (const status of ["running", "PAUSED"]) {
+        const withErrors = evaluateServerHealth({
+          parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", {
+            status,
+            errors: 3,
+          }),
+          diskHealthEntities: [],
+          diskUsageEntities: [],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(withErrors.severity).toBe("error");
+        expect(withErrors.checks[0]).toMatchObject({
+          id: "parity",
+          detail: "3 errors",
+          severity: "error",
+        });
+
+        const withoutErrorsAttr = evaluateServerHealth({
+          parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", { status }),
+          diskHealthEntities: [],
+          diskUsageEntities: [],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(withoutErrorsAttr.severity).toBe("error");
+        expect(withoutErrorsAttr.checks[0]).toMatchObject({
+          id: "parity",
+          detail: "Invalid",
+          severity: "error",
+        });
+
+        const zeroErrorsLegacy = evaluateServerHealth({
+          parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", {
+            status,
+            errors: 0,
+          }),
+          diskHealthEntities: [],
+          diskUsageEntities: [],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(zeroErrorsLegacy.severity).toBe("warning");
+        expect(zeroErrorsLegacy.checks[0]).toMatchObject({
+          id: "parity",
+          detail: "Status unknown",
+          severity: "warning",
+        });
+        expect(zeroErrorsLegacy.checks[0]?.detail).not.toBe("Valid");
+      }
+
+      const invalid = evaluateServerHealth({
+        parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", {
+          status: "invalid",
+        }),
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(invalid.severity).toBe("error");
+      expect(invalid.checks[0]).toMatchObject({
+        id: "parity",
+        detail: "Invalid",
+        severity: "error",
+      });
+    });
+
+    it("flags array_state unavailable + array_started on symmetrically as a warning", () => {
+      const summary = evaluateServerHealth({
+        arrayState: mkEntity("sensor.cube_array_state", "unavailable"),
+        arrayStarted: mkEntity("binary_sensor.cube_array_started", "on"),
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(summary.severity).toBe("warning");
+      expect(summary.checks[0]).toMatchObject({
+        id: "array",
+        detail: "Unavailable",
+        severity: "warning",
+        entityId: "sensor.cube_array_state",
+      });
+
+      const stopped = evaluateServerHealth({
+        arrayState: mkEntity("sensor.cube_array_state", "unavailable"),
+        arrayStarted: mkEntity("binary_sensor.cube_array_started", "off"),
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(stopped.severity).toBe("error");
+      expect(stopped.checks[0]).toMatchObject({
+        id: "array",
+        detail: "Stopped",
+        severity: "error",
+      });
+    });
+
+    it("flags unavailable disk temperature sensor only for non-standby disks", () => {
+      const activeUnavailable = evaluateServerHealth({
+        diskHealthEntities: [
+          mkEntity("binary_sensor.cube_disk_1_health", "off", {
+            friendly_name: "Cube Disk 1 Health",
+            spinning: true,
+          }),
+        ],
+        diskUsageEntities: [],
+        diskTempEntities: [
+          mkEntity("sensor.cube_disk_1_temperature", "unavailable", {
+            friendly_name: "Cube Disk 1 Temperature",
+          }),
+        ],
+        diskErrorEntities: [],
+      });
+      expect(activeUnavailable.severity).toBe("warning");
+      expect(activeUnavailable.checks[0]).toMatchObject({
+        category: "disks",
+        label: "Disk 1",
+        detail: "Unavailable",
+        severity: "warning",
+        entityId: "sensor.cube_disk_1_temperature",
+      });
+
+      const standbyUnavailable = evaluateServerHealth({
+        diskHealthEntities: [
+          mkEntity("binary_sensor.cube_disk_1_health", "off", {
+            friendly_name: "Cube Disk 1 Health",
+            standby: true,
+          }),
+        ],
+        diskUsageEntities: [],
+        diskTempEntities: [
+          mkEntity("sensor.cube_disk_1_temperature", "unavailable", {
+            friendly_name: "Cube Disk 1 Temperature",
+          }),
+        ],
+        diskErrorEntities: [],
+      });
+      expect(standbyUnavailable.severity).toBe("healthy");
+    });
+  });
+
+  describe("6. UnraidDashboardCard panel config caching", () => {
+    it("reuses the exact panel config reference across periodic hass ticks and invalidates on tab/server/config change", async () => {
+      const hass = createMockHass();
+      hass.devices = {
+        dev_cube: {
+          id: "dev_cube",
+          name: "CUBE",
+          identifiers: [["unraid", "uuid-1"]],
+        },
+        dev_vault: {
+          id: "dev_vault",
+          name: "VAULT",
+          identifiers: [["unraid", "uuid-2"]],
+        },
+      };
+
+      const card = new UnraidDashboardCard();
+      card.setConfig({ type: "custom:unraid-dashboard-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const panel1 = card.shadowRoot!.querySelector<UnraidServerCard>(
+        "unraid-server-card"
+      )!;
+      const firstConfigRef = panel1.config;
+
+      // Periodic hass tick: child card receives identical config reference
+      card.hass = { ...hass };
+      await card.updateComplete;
+      expect(panel1.config).toBe(firstConfigRef);
+
+      // Switching server produces a new panel config with updated server ID
+      const switcher = card.shadowRoot!.querySelector<HTMLSelectElement>(
+        "select.server-switcher"
+      )!;
+      switcher.value = "dev_vault";
+      switcher.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(panel1.config).not.toBe(firstConfigRef);
+      expect(panel1.config.server).toBe("dev_vault");
+
+      // Switching tab mounts the new panel with matching type
+      card.shadowRoot!.querySelector<HTMLButtonElement>("#tab-docker")!.click();
+      await card.updateComplete;
+      const dockerPanel = card.shadowRoot!.querySelector<UnraidDockerCard>(
+        "unraid-docker-card"
+      )!;
+      expect(dockerPanel.config.type).toBe("custom:unraid-docker-card");
+      expect(dockerPanel.config.server).toBe("dev_vault");
+    });
+  });
+
+  describe("7. Shared card-utils and Server card legacy VM chip matching", () => {
+    it("excludes paused VMs with legacy _vm_ naming and vm_name attributes in Server card chips", async () => {
+      const hass = createMockHass();
+      delete hass.states["switch.cube_virtual_machine_ha"];
+      hass.states["switch.cube_vm_home_assistant"] = {
+        entity_id: "switch.cube_vm_home_assistant",
+        state: "on",
+        attributes: { vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_vm_home_assistant_status"] = {
+        entity_id: "sensor.cube_vm_home_assistant_status",
+        state: "paused",
+        attributes: { vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["switch.cube_vm_ubuntu"] = {
+        entity_id: "switch.cube_vm_ubuntu",
+        state: "on",
+        attributes: { vm_name: "Ubuntu" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_vm_ubuntu_status"] = {
+        entity_id: "sensor.cube_vm_ubuntu_status",
+        state: "running",
+        attributes: { vm_name: "Ubuntu" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = new UnraidServerCard();
+      card.setConfig({ type: "custom:unraid-server-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const vmChip = [...card.shadowRoot!.querySelectorAll(".service-chip")].find((el) =>
+        el.textContent?.includes("Virtual Machines")
+      );
+      expect(vmChip?.textContent).toContain("1 of 2 running");
+    });
+
+    it("handles shared parseByteSize and thermal threshold utilities", () => {
+      expect(parseByteSize("1024 MiB")).toBe(1024 ** 3);
+      expect(parseByteSize("1 GB")).toBe(1024 ** 3);
+      expect(parseByteSize("0 B")).toBe(0);
+      expect(parseByteSize("")).toBeUndefined();
+      expect(parseByteSize("nope")).toBeUndefined();
+      expect(parseByteSize(null)).toBeUndefined();
+
+      expect(isSsdOrNvme(false, undefined)).toBe(true);
+      expect(isSsdOrNvme(undefined, "NVMe")).toBe(true);
+      expect(isSsdOrNvme(true, "sata")).toBe(false);
+
+      expect(toCelsius(113, "°F")).toEqual({ celsius: 45, unit: "°F" });
+      expect(toCelsius(40, "°C")).toEqual({ celsius: 40, unit: "°C" });
+
+      expect(evaluateDiskTemperature(45, false)).toBe("normal");
+      expect(evaluateDiskTemperature(46, false)).toBe("warning");
+      expect(evaluateDiskTemperature(56, false)).toBe("critical");
+      expect(evaluateDiskTemperature(60, true)).toBe("normal");
+      expect(evaluateDiskTemperature(61, true)).toBe("warning");
+      expect(evaluateDiskTemperature(71, true)).toBe("critical");
+    });
+  });
+
+  describe("8. Greptile P1/P2 review fixes (#511)", () => {
+    const mkEntity = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+
+    it("Issue 1: matches VM controls by entity kind so 'media' and 'Pause/Resume/Reboot media' never collide", async () => {
+      expect(toVmSlug("Pause media")).toBe("pause_media");
+      expect(extractEntityVmSlug("switch.cube_vm_media", "cube", "switch")).toBe("media");
+      expect(extractEntityVmSlug("switch.cube_vm_pause_media", "cube", "switch")).toBe(
+        "pause_media"
+      );
+      expect(extractEntityVmSlug("button.cube_pause_vm_media", "cube", "pause")).toBe("media");
+      expect(extractEntityVmSlug("button.cube_pause_vm_pause_media", "cube", "pause")).toBe(
+        "pause_media"
+      );
+      expect(extractEntityVmSlug("button.cube_vm_pause_ha", "cube", "pause")).toBe("ha");
+      expect(extractEntityVmSlug("button.cube_resume_vm_resume_media", "cube", "resume")).toBe(
+        "resume_media"
+      );
+      expect(extractEntityVmSlug("button.cube_reboot_vm_reboot_media", "cube", "reboot")).toBe(
+        "reboot_media"
+      );
+
+      const hass = createMockHass();
+      delete hass.states["switch.cube_virtual_machine_ha"];
+      delete hass.states["sensor.cube_virtual_machine_status_ha"];
+
+      // VMs: "media", "Pause media", "Resume media", "Reboot media", plus legacy fixture "Home Assistant"
+      hass.states["switch.cube_vm_media"] = mkEntity("switch.cube_vm_media", "on", {
+        vm_name: "media",
+        state: "running",
+      });
+      hass.states["switch.cube_vm_pause_media"] = mkEntity("switch.cube_vm_pause_media", "on", {
+        vm_name: "Pause media",
+        state: "running",
+      });
+      hass.states["switch.cube_vm_resume_media"] = mkEntity("switch.cube_vm_resume_media", "off", {
+        vm_name: "Resume media",
+        state: "paused",
+      });
+      hass.states["switch.cube_vm_reboot_media"] = mkEntity("switch.cube_vm_reboot_media", "on", {
+        vm_name: "Reboot media",
+        state: "running",
+      });
+      hass.states["switch.cube_virtual_machine_ha"] = mkEntity(
+        "switch.cube_virtual_machine_ha",
+        "on",
+        { vm_name: "Home Assistant", state: "running" }
+      );
+
+      // Put "media" buttons BEFORE "pause_media" buttons in states map (exact bug trigger!)
+      hass.states["button.cube_pause_vm_media"] = mkEntity("button.cube_pause_vm_media", "unknown");
+      hass.states["button.cube_resume_vm_media"] = mkEntity(
+        "button.cube_resume_vm_media",
+        "unknown"
+      );
+      hass.states["button.cube_reboot_vm_media"] = mkEntity(
+        "button.cube_reboot_vm_media",
+        "unknown"
+      );
+
+      hass.states["button.cube_pause_vm_pause_media"] = mkEntity(
+        "button.cube_pause_vm_pause_media",
+        "unknown"
+      );
+      hass.states["button.cube_resume_vm_pause_media"] = mkEntity(
+        "button.cube_resume_vm_pause_media",
+        "unknown"
+      );
+      hass.states["button.cube_reboot_vm_pause_media"] = mkEntity(
+        "button.cube_reboot_vm_pause_media",
+        "unknown"
+      );
+
+      hass.states["button.cube_resume_vm_resume_media"] = mkEntity(
+        "button.cube_resume_vm_resume_media",
+        "unknown"
+      );
+      hass.states["button.cube_reboot_vm_reboot_media"] = mkEntity(
+        "button.cube_reboot_vm_reboot_media",
+        "unknown"
+      );
+
+      // Legacy fixture button ID
+      hass.states["button.cube_vm_pause_ha"] = mkEntity("button.cube_vm_pause_ha", "unknown");
+
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+
+      const card = new UnraidVmCard();
+      card.setConfig({ type: "custom:unraid-vm-card", view_mode: "list" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Pause "Pause media" -> must call button.cube_pause_vm_pause_media (NOT media)
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Pause Pause media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(1));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_pause_vm_pause_media",
+      });
+
+      // Pause "media" -> must call button.cube_pause_vm_media
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Pause media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(2));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_pause_vm_media",
+      });
+
+      // Reboot "Pause media" -> must call button.cube_reboot_vm_pause_media
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Reboot Pause media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(3));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_reboot_vm_pause_media",
+      });
+
+      // Resume "Resume media" -> must call button.cube_resume_vm_resume_media
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Resume Resume media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(4));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_resume_vm_resume_media",
+      });
+
+      // Reboot "Reboot media" -> must call button.cube_reboot_vm_reboot_media
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Reboot Reboot media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(5));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_reboot_vm_reboot_media",
+      });
+
+      // Legacy fixture "Home Assistant" -> matches button.cube_vm_pause_ha via switchSlug fallback
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Pause Home Assistant"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(6));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_vm_pause_ha",
+      });
+
+      // Also verify findMatchingVmEntity matches Resume on "Pause media" directly
+      const resumeMatch = findMatchingVmEntity(
+        [
+          hass.states["button.cube_resume_vm_media"]!,
+          hass.states["button.cube_resume_vm_pause_media"]!,
+        ],
+        "Pause media",
+        "pause_media",
+        "cube",
+        "resume"
+      );
+      expect(resumeMatch?.entity_id).toBe("button.cube_resume_vm_pause_media");
+    });
+
+    it("Issue 2: flags failed disk status and SMART failure when disk_health entity is absent/disabled", () => {
+      for (const badStatus of [
+        "DISK_DSBL",
+        "DISK_INVALID",
+        "DISK_WRONG",
+        "DISK_DSBL_NEW",
+        "DISK_NP_DSBL",
+        "DISK_MISSING",
+        "FAULT",
+        "FAILED",
+        "ERROR",
+      ]) {
+        expect(isProblemDiskStatus(badStatus)).toBe(true);
+        const summary = evaluateServerHealth({
+          diskHealthEntities: [],
+          diskUsageEntities: [
+            mkEntity("sensor.cube_disk_disk1_usage", "42", {
+              friendly_name: "Cube Disk disk1 usage",
+              device: "sdb",
+              status: badStatus,
+              num_errors: 0,
+              temperature_celsius: 32,
+              spin_state: "active",
+            }),
+          ],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(summary.severity).toBe("error");
+        expect(summary.summaryText).not.toBe("All systems healthy");
+        expect(summary.checks[0]).toMatchObject({
+          category: "disks",
+          label: "Disk 1",
+          detail: "Health problem",
+          severity: "error",
+          entityId: "sensor.cube_disk_disk1_usage",
+        });
+      }
+
+      // Healthy / empty slot statuses stay healthy
+      for (const okStatus of ["DISK_OK", "DISK_NP", "DISK_NP_MISSING"]) {
+        expect(isProblemDiskStatus(okStatus)).toBe(false);
+        const summary = evaluateServerHealth({
+          diskHealthEntities: [],
+          diskUsageEntities: [
+            mkEntity("sensor.cube_disk_disk1_usage", "42", {
+              friendly_name: "Cube Disk disk1 usage",
+              device: "sdb",
+              status: okStatus,
+              num_errors: 0,
+              temperature_celsius: 32,
+              spin_state: "active",
+            }),
+          ],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(summary.severity).toBe("healthy");
+      }
+
+      // Problem status reported via disk_spin or disk_temperature also surfaces as error
+      const spinProblem = evaluateServerHealth({
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+        diskSpinEntities: [
+          mkEntity("switch.cube_disk_disk2_spin", "on", {
+            friendly_name: "Cube Disk disk2 spin",
+            device: "sdc",
+            status: "DISK_DSBL",
+          }),
+        ],
+      });
+      expect(spinProblem.severity).toBe("error");
+      expect(spinProblem.checks[0]?.entityId).toBe("switch.cube_disk_disk2_spin");
+
+      // SMART failure without disk_health entity
+      expect(isProblemSmartStatus("FAILED")).toBe(true);
+      expect(isProblemSmartStatus("PASSED")).toBe(false);
+      expect(isProblemSmartStatus("OK")).toBe(false);
+      const smartFail = evaluateServerHealth({
+        diskHealthEntities: [],
+        diskUsageEntities: [
+          mkEntity("sensor.cube_disk_disk1_usage", "42", {
+            friendly_name: "Cube Disk disk1 usage",
+            device: "sdb",
+            status: "DISK_OK",
+            smart_status: "FAILED",
+          }),
+        ],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(smartFail.severity).toBe("error");
+      expect(smartFail.checks[0]).toMatchObject({
+        category: "disks",
+        label: "Disk 1",
+        detail: "SMART error",
+        severity: "error",
+        entityId: "sensor.cube_disk_disk1_usage",
+      });
+    });
+
+    it("Issue 3: reports running parity errors and parity_valid attribute errors accurately", () => {
+      const validWithAttrErrors = evaluateServerHealth({
+        parityValid: mkEntity("binary_sensor.cube_parity_valid", "off", { errors: 2 }),
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(validWithAttrErrors.severity).toBe("warning");
+      expect(validWithAttrErrors.checks[0]).toMatchObject({
+        id: "parity",
+        detail: "2 errors",
+        severity: "warning",
+      });
+    });
+
+    it("Issue 4: uses switch.turn_off when entity flips to off mid-confirmation for Storage, Docker, and VM", async () => {
+      let resolveDialog!: (accepted: boolean) => void;
+      const showConfirmationDialog = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveDialog = resolve;
+          })
+      );
+      (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+        vi.fn().mockResolvedValue({ showConfirmationDialog });
+
+      // 1. Storage Parity Cancel: flips to off while dialog is open -> MUST call switch.turn_off
+      const storageHass = createMockHass();
+      storageHass.states["switch.cube_parity_check"] = mkEntity("switch.cube_parity_check", "on");
+      storageHass.states["binary_sensor.cube_parity_check_running"] = mkEntity(
+        "binary_sensor.cube_parity_check_running",
+        "on",
+        { status: "running" }
+      );
+      const storageCard = new UnraidStorageCard();
+      storageCard.setConfig({ type: "custom:unraid-storage-card" });
+      storageCard.hass = storageHass;
+      document.body.append(storageCard);
+      await storageCard.updateComplete;
+
+      storageCard
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Cancel parity check"]')!
+        .click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(1));
+
+      // Parity check finishes while dialog is open
+      storageHass.states["switch.cube_parity_check"]!.state = "off";
+      storageHass.states["binary_sensor.cube_parity_check_running"]!.state = "off";
+      storageCard.hass = { ...storageHass };
+      await storageCard.updateComplete;
+
+      resolveDialog(true);
+      await vi.waitFor(() => expect(storageHass.callService).toHaveBeenCalledTimes(1));
+      expect(storageHass.callService).toHaveBeenCalledWith("switch", "turn_off", {
+        entity_id: "switch.cube_parity_check",
+      });
+
+      // 2. Docker Stop: flips to off while dialog is open -> MUST call switch.turn_off
+      const dockerHass = createMockHass();
+      const dockerCard = new UnraidDockerCard();
+      dockerCard.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      dockerCard.hass = dockerHass;
+      document.body.append(dockerCard);
+      await dockerCard.updateComplete;
+
+      dockerCard
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Stop plex"]')!
+        .click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(2));
+
+      dockerHass.states["switch.cube_docker_container_plex"]!.state = "off";
+      dockerCard.hass = { ...dockerHass };
+      await dockerCard.updateComplete;
+
+      resolveDialog(true);
+      await vi.waitFor(() => expect(dockerHass.callService).toHaveBeenCalledTimes(1));
+      expect(dockerHass.callService).toHaveBeenCalledWith("switch", "turn_off", {
+        entity_id: "switch.cube_docker_container_plex",
+      });
+
+      // 3. VM Shut down: flips to off while dialog is open -> MUST call switch.turn_off
+      const vmHass = createMockHass();
+      const vmCard = new UnraidVmCard();
+      vmCard.setConfig({ type: "custom:unraid-vm-card", view_mode: "list" });
+      vmCard.hass = vmHass;
+      document.body.append(vmCard);
+      await vmCard.updateComplete;
+
+      vmCard
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Stop Home Assistant"]')!
+        .click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(3));
+
+      vmHass.states["switch.cube_virtual_machine_ha"]!.state = "off";
+      vmCard.hass = { ...vmHass };
+      await vmCard.updateComplete;
+
+      resolveDialog(true);
+      await vi.waitFor(() => expect(vmHass.callService).toHaveBeenCalledTimes(1));
+      expect(vmHass.callService).toHaveBeenCalledWith("switch", "turn_off", {
+        entity_id: "switch.cube_virtual_machine_ha",
+      });
+    });
+
+    it("Issue 5: reports unknown health readings across all categories as warnings while keeping standby disk unknown temperature healthy", () => {
+      const cases: Array<{
+        name: string;
+        input: Parameters<typeof evaluateServerHealth>[0];
+        expectedId: string;
+      }> = [
+        {
+          name: "array_state unknown",
+          input: {
+            arrayState: mkEntity("sensor.cube_array_state", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "array",
+        },
+        {
+          name: "array_started unknown with array_state started",
+          input: {
+            arrayState: mkEntity("sensor.cube_array_state", "started"),
+            arrayStarted: mkEntity("binary_sensor.cube_array_started", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "array",
+        },
+        {
+          name: "array_state unknown with array_started on",
+          input: {
+            arrayState: mkEntity("sensor.cube_array_state", "unknown"),
+            arrayStarted: mkEntity("binary_sensor.cube_array_started", "on"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "array",
+        },
+        {
+          name: "parity_valid unknown",
+          input: {
+            parityValid: mkEntity("binary_sensor.cube_parity_valid", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "parity",
+        },
+        {
+          name: "parity_status unknown",
+          input: {
+            parityStatus: mkEntity("binary_sensor.cube_parity_status", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "parity",
+        },
+        {
+          name: "last_parity_check_errors unknown",
+          input: {
+            lastParityCheckErrors: mkEntity("sensor.cube_last_parity_check_errors", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "parity",
+        },
+        {
+          name: "disk_health unknown",
+          input: {
+            diskHealthEntities: [
+              mkEntity("binary_sensor.cube_disk_disk1_health", "unknown", {
+                friendly_name: "Cube Disk disk1 health",
+              }),
+            ],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "disk:token:disk1",
+        },
+        {
+          name: "notifications_unread_alert unknown",
+          input: {
+            unreadAlerts: mkEntity("sensor.cube_notifications_unread_alert", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "notifications",
+        },
+        {
+          name: "notifications_unread_warning unknown",
+          input: {
+            unreadWarnings: mkEntity("sensor.cube_notifications_unread_warning", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "notifications",
+        },
+        {
+          name: "notifications_unread_alert non-numeric",
+          input: {
+            unreadAlerts: mkEntity("sensor.cube_notifications_unread_alert", "not-a-number"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "notifications",
+        },
+        {
+          name: "ups_connected unknown",
+          input: {
+            upsConnected: mkEntity("binary_sensor.cube_ups_connected", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "ups",
+        },
+        {
+          name: "ups_status unknown",
+          input: {
+            upsStatus: mkEntity("sensor.cube_ups_status", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "ups",
+        },
+        {
+          name: "ups_status empty",
+          input: {
+            upsStatus: mkEntity("sensor.cube_ups_status", ""),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "ups",
+        },
+      ];
+
+      for (const { name, input, expectedId } of cases) {
+        const summary = evaluateServerHealth(input);
+        expect(summary.severity, name).toBe("warning");
+        expect(summary.summaryText, name).not.toBe("All systems healthy");
+        expect(summary.checks[0]?.id, name).toBe(expectedId);
+        expect(summary.checks[0]?.severity, name).toBe("warning");
+        expect(summary.checks[0]?.detail, name).not.toBe("Valid");
+        expect(summary.checks[0]?.detail, name).not.toBe("Online");
+      }
+
+      // Standby disk with unknown temperature MUST remain healthy
+      const standbyUnknownTemp = evaluateServerHealth({
+        diskHealthEntities: [
+          mkEntity("binary_sensor.cube_disk_disk1_health", "off", {
+            friendly_name: "Cube Disk disk1 health",
+            standby: true,
+          }),
+        ],
+        diskUsageEntities: [],
+        diskTempEntities: [
+          mkEntity("sensor.cube_disk_disk1_temperature", "unknown", {
+            friendly_name: "Cube Disk disk1 temperature",
+          }),
+        ],
+        diskErrorEntities: [],
+      });
+      expect(standbyUnknownTemp.severity).toBe("healthy");
+      expect(standbyUnknownTemp.summaryText).toBe("All systems healthy");
+    });
+
+    it("surfaces critical temperature from disk_spin when usage, health, and temp entities are disabled", () => {
+      const hotSpinOnly = evaluateServerHealth({
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+        diskSpinEntities: [
+          mkEntity("switch.cube_disk_disk1_spin", "on", {
+            friendly_name: "Cube Disk 1 spin",
+            device: "sdb",
+            status: "DISK_OK",
+            temperature: 65,
+          }),
+        ],
+      });
+      expect(hotSpinOnly.severity).toBe("error");
+      expect(hotSpinOnly.checks[0]?.severity).toBe("error");
+      expect(hotSpinOnly.checks[0]?.detail).toContain("65");
+      expect(hotSpinOnly.checks[0]?.entityId).toBe("switch.cube_disk_disk1_spin");
+
+      // Standby spin-only disk ignores stale temperature
+      const standbySpinOnly = evaluateServerHealth({
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+        diskSpinEntities: [
+          mkEntity("switch.cube_disk_disk1_spin", "off", {
+            friendly_name: "Cube Disk 1 spin",
+            device: "sdb",
+            status: "DISK_OK",
+            temperature: 65,
+          }),
+        ],
+      });
+      expect(standbySpinOnly.severity).toBe("healthy");
+      expect(standbySpinOnly.summaryText).toBe("All systems healthy");
+    });
+  });
 });

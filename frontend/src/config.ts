@@ -22,18 +22,28 @@ export const NETWORK_EDITOR_TAG = "unraid-network-card-editor";
 export const DASHBOARD_CARD_TAG = "unraid-dashboard-card";
 export const DASHBOARD_EDITOR_TAG = "unraid-dashboard-card-editor";
 
+export type ViewMode = "grid" | "list" | "compact";
+export type DockerSortMode = "default" | "name" | "cpu" | "ram";
+export type StorageSortMode = "slot" | "usage" | "used";
+export type VmSortMode = "default" | "name";
+
 export interface CardConfig {
   type: string;
   server?: string;
   name?: string;
   title?: string;
-  view_mode?: "grid" | "list";
+  view_mode?: ViewMode;
   container_labels?: Record<string, string>;
   vm_labels?: Record<string, string>;
   default_filter?: "all" | "running" | "paused" | "stopped" | "updates";
+  default_sort?: DockerSortMode | StorageSortMode | VmSortMode;
+  show_icons?: boolean;
   show_system_info?: boolean;
   show_motherboard?: boolean;
   show_user_shares?: boolean;
+  read_only?: boolean;
+  protected_containers?: string[];
+  protected_vms?: string[];
   embedded?: boolean;
   hide_header?: boolean;
   [key: string]: unknown;

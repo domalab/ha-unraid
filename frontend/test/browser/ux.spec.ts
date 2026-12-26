@@ -147,7 +147,7 @@ test("editors load Home Assistant's form and only show the fields that apply", a
     customElements.define("hui-button-card", ButtonCard);
 
     const result: Record<string, string[]> = {};
-    for (const type of ["docker", "vm", "server", "dashboard"]) {
+    for (const type of ["docker", "vm", "storage", "server", "dashboard"]) {
       const editor = document.createElement(
         `unraid-${type}-card-editor`
       ) as HTMLElement & {
@@ -168,10 +168,38 @@ test("editors load Home Assistant's form and only show the fields that apply", a
     return result;
   });
   expect(fields).toEqual({
-    docker: ["server", "title", "view_mode", "default_filter"],
-    vm: ["server", "title", "default_filter"],
+    docker: [
+      "server",
+      "title",
+      "view_mode",
+      "default_filter",
+      "default_sort",
+      "show_icons",
+      "read_only",
+      "protected_containers",
+    ],
+    vm: [
+      "server",
+      "title",
+      "view_mode",
+      "default_filter",
+      "default_sort",
+      "read_only",
+      "protected_vms",
+    ],
+    storage: ["server", "title", "default_sort", "read_only"],
     server: ["server", "title", "show_system_info"],
-    dashboard: ["server", "title", "view_mode", "default_filter", "show_system_info"],
+    dashboard: [
+      "server",
+      "title",
+      "view_mode",
+      "default_filter",
+      "show_system_info",
+      "show_icons",
+      "read_only",
+      "protected_containers",
+      "protected_vms",
+    ],
   });
 });
 
@@ -296,7 +324,7 @@ for (const [theme, variables] of Object.entries({
       const borderRows = [...container.children].flatMap((card) =>
         [
           ...card.shadowRoot!.querySelectorAll<HTMLElement>(
-            ".btn, button.ring-card, button.list-row, .tab-btn.active"
+            ".btn, button.ring-card, button.list-row, .tab-btn.active, .storage-sort-select"
           ),
         ]
           .filter((el) => el.getClientRects().length && !el.matches(":disabled"))
@@ -547,7 +575,15 @@ for (const type of ["server", "ups"]) {
       await card.updateComplete;
     }, type);
     const card = page.locator(`#${type}-card`);
-    const buttons = card.locator("button:enabled");
+    const selector =
+      type === "server"
+        ? "button.ring-card:enabled, button.detail-item:enabled"
+        : "button:enabled";
+    const disabledSelector =
+      type === "server"
+        ? "button.ring-card:disabled, button.detail-item:disabled"
+        : "button:disabled";
+    const buttons = card.locator(selector);
     const count = type === "server" ? 8 : 6;
     await expect(buttons).toHaveCount(count);
     for (const button of await buttons.all()) {
@@ -568,7 +604,7 @@ for (const type of ["server", "ups"]) {
       card.hass = { ...fixture.mockHass, states: {} };
       await card.updateComplete;
     }, type);
-    await expect(card.locator("button:disabled")).toHaveCount(count);
+    await expect(card.locator(disabledSelector)).toHaveCount(count);
   });
 }
 
@@ -602,12 +638,12 @@ test("parity and disk-spin controls keep existing mocked service payloads", asyn
       () => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls
     )
   ).toEqual([
-    ["switch", "toggle", { entity_id: "switch.cube_parity_check" }],
+    ["switch", "turn_on", { entity_id: "switch.cube_parity_check" }],
     ["switch", "toggle", { entity_id: "switch.cube_disk_cache_spin" }],
   ]);
 });
 
-for (const mode of ["grid", "list"]) {
+for (const mode of ["grid", "list", "compact"]) {
   test(`Docker ${mode} pause cancellation and resume work by keyboard at 300px`, async ({ page }) => {
     await page.evaluate(async (view_mode) => {
       const card = document.querySelector("#docker-card") as HTMLElement & {
@@ -793,4 +829,117 @@ test("tab-strip carries ha-scrollbar, scroll styles, and isolates touch only on 
       "touchend",
     ]);
   }
+});
+
+test("expanded health summary, service chips, and multi-server switcher fit 280px RTL with HA touch targets and contrast", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.evaluate(async () => {
+    document.documentElement.dir = "rtl";
+    document.body.style.padding = "8px";
+    const fixture = window as unknown as {
+      mockHass: {
+        devices: Record<string, unknown>;
+        states: Record<string, { state: string; attributes: Record<string, unknown> }>;
+      };
+    };
+    fixture.mockHass.devices["dev_2"] = {
+      id: "dev_2",
+      name: "Backup Storage Vault Long Name",
+      identifiers: [["unraid", "uuid-5678"]],
+      model: "Rack Server",
+      sw_version: "7.3.2",
+    };
+    fixture.mockHass.states["sensor.cube_array_state"]!.state = "stopped";
+    fixture.mockHass.states["sensor.cube_notifications_unread_warning"] = {
+      entity_id: "sensor.cube_notifications_unread_warning",
+      state: "2",
+      attributes: {},
+    } as never;
+
+    const dash = document.querySelector("#dashboard-card") as HTMLElement & {
+      hass: unknown;
+      updateComplete: Promise<unknown>;
+    };
+    dash.style.width = "280px";
+    dash.hass = { ...fixture.mockHass };
+    await dash.updateComplete;
+  });
+
+  const dashboard = page.locator("#dashboard-card");
+  const overview = dashboard.locator("unraid-server-card");
+  await overview.locator(".health-toggle").click();
+  await expect(overview.locator("#health-summary-panel")).toBeVisible();
+
+  const metrics = await dashboard.evaluate((card) => {
+    const inner = card.shadowRoot!.querySelector("ha-card")!;
+    const switcher = card.shadowRoot!.querySelector<HTMLElement>("select.server-switcher")!;
+    const embedded = card.shadowRoot!.querySelector("unraid-server-card")!;
+    const toggle = embedded.shadowRoot!.querySelector<HTMLElement>(".health-toggle")!;
+    const rows = [
+      ...embedded.shadowRoot!.querySelectorAll<HTMLElement>("button.health-row"),
+    ];
+    const chips = [
+      ...embedded.shadowRoot!.querySelectorAll<HTMLElement>("button.service-chip"),
+    ];
+    return {
+      width: inner.clientWidth,
+      scroll: inner.scrollWidth,
+      switcherHeight: switcher.getBoundingClientRect().height,
+      toggleHeight: toggle.getBoundingClientRect().height,
+      rowHeights: rows.map((el) => el.getBoundingClientRect().height),
+      chipHeights: chips.map((el) => el.getBoundingClientRect().height),
+    };
+  });
+
+  expect(metrics.scroll).toBeLessThanOrEqual(metrics.width + 1);
+  expect(metrics.switcherHeight).toBeGreaterThanOrEqual(40);
+  expect(metrics.toggleHeight).toBeGreaterThanOrEqual(40);
+  expect(metrics.rowHeights.length).toBeGreaterThanOrEqual(3);
+  for (const h of metrics.rowHeights) expect(h).toBeGreaterThanOrEqual(40);
+  expect(metrics.chipHeights).toHaveLength(2);
+  for (const h of metrics.chipHeights) expect(h).toBeGreaterThanOrEqual(40);
+});
+
+test("storage card disk role sections and sort select fit 280px RTL with HA touch target height (#516)", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.evaluate(async () => {
+    document.documentElement.dir = "rtl";
+    document.body.style.padding = "8px";
+    const storage = document.querySelector("#storage-card") as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    storage.style.width = "280px";
+    await storage.updateComplete;
+  });
+
+  const metrics = await page.locator("#storage-card").evaluate((card) => {
+    const inner = card.shadowRoot!.querySelector("ha-card")!;
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    )!;
+    const headings = [
+      ...card.shadowRoot!.querySelectorAll<HTMLElement>("h3.disk-section-heading"),
+    ].map((el) => el.textContent?.trim());
+    return {
+      width: inner.clientWidth,
+      scroll: inner.scrollWidth,
+      selectHeight: select.getBoundingClientRect().height,
+      headings,
+    };
+  });
+
+  expect(metrics.scroll).toBeLessThanOrEqual(metrics.width + 1);
+  expect(metrics.selectHeight).toBeGreaterThanOrEqual(40);
+  expect(metrics.headings).toEqual([
+    "Parity",
+    "Array Disks",
+    "Pools / Cache",
+    "Flash (Boot)",
+  ]);
 });

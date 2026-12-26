@@ -7,6 +7,38 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Added
+
+- Add native Home Assistant confirmations, **Read-only mode**, and **Protected workload** controls to the bundled dashboard cards ([#512](https://github.com/tinkerologie/ha-unraid/issues/512)):
+  - Confirm disruptive actions through Home Assistant's `showConfirmationDialog` helper, with a browser confirmation fallback. This covers container stop, pause, and restart, VM shut down and reboot, and parity check cancel. Non-destructive actions stay single-tap.
+  - Support `read_only: true` on the Docker, VM, Storage, and Unified Dashboard cards to hide state-changing controls while keeping `more-info` dialogs active.
+  - Support `protected_containers` and `protected_vms` on the Docker, VM, and Unified Dashboard cards to hide power controls and show a lock indicator.
+  - Expose `read_only`, `protected_containers`, and `protected_vms` in the visual `ha-form` card editor with dynamic multi-select pickers that accept custom names.
+- Add a collapsible Health Summary banner and workload summary chips to the Server Overview card, plus a multi-server switcher to the Unified Dashboard card ([#513](https://github.com/tinkerologie/ha-unraid/issues/513)):
+  - The Health Summary banner stays collapsed by default below the card header. It shows `"All systems healthy"` or a color-coded error and warning count.
+  - The banner checks array state, parity validity and last-check errors, disk health, errors, and temperatures, unread notifications, and UPS status.
+  - Expanding the banner shows clickable rows that open Home Assistant `more-info` dialogs. The banner omits disabled monitoring categories and flags `unavailable` health entities as warnings.
+  - Docker and Virtual Machines summary chips show running workload counts when those entities exist. Inside the Unified Dashboard card, clicking a chip opens the Docker or VMs tab.
+  - The Unified Dashboard card shows a server switcher in the header when two or more Unraid server devices exist. Switching servers updates the embedded panel and keeps the active tab selected. Standalone cards stay fixed to their configured server.
+- Upgrade the Docker Containers card with Compact view, live search, sorting, Open WebUI links, and external icon control ([#514](https://github.com/tinkerologie/ha-unraid/issues/514)):
+  - Add a `compact` view mode (`view_mode: "grid" | "list" | "compact"`) and a live toolbar switcher in the Docker card.
+  - Show a labeled search input when more than four Docker containers exist. Search filters with the active status tab and announces filtered counts to screen readers.
+  - Add live sorting by Default, Name A–Z, CPU usage, and RAM usage. The card hides CPU and RAM sort choices when no container reports those sensors. The standalone Docker card editor persists `default_sort`.
+  - Show an Open WebUI link on running containers that report a valid `http:` or `https:` `web_ui_url`. The link opens in a new tab and stays visible in **Read-only mode** and on **Protected workloads**.
+  - Add `show_icons` (default `true`) to the Docker and Unified Dashboard cards and editors. Setting `show_icons: false` omits external icon images and renders the built-in Docker icon.
+- Upgrade the Virtual Machines dashboard card with Pause and Resume controls, Grid, List, and Compact views, live search, and sorting ([#515](https://github.com/tinkerologie/ha-unraid/issues/515)):
+  - Discover `vm_pause` and `vm_resume` button entities across both Home Assistant generated and legacy entity IDs. Detect paused virtual machines from `virtual_machine_status` and switch state attributes.
+  - Show a **Pause** button on running virtual machines with a native Home Assistant confirmation dialog. Show a single-tap **Resume** button on paused virtual machines. Hide both controls when their entities do not exist, in **Read-only mode**, or for **Protected workloads**.
+  - Support `grid`, `list`, and `compact` values for `view_mode` through a live toolbar switcher and the visual `ha-form` editor.
+  - Show a labeled search box when more than four virtual machines exist. Filter display names and raw names together with status tabs, and announce visible counts for screen readers.
+  - Support live and persistent sorting by **Default** (status, then name) and **Name (A–Z)** through `default_sort` on the standalone Virtual Machines card and its visual editor.
+- Add disk role grouping and disk sorting to the Storage Array & Disks dashboard card ([#516](https://github.com/tinkerologie/ha-unraid/issues/516)):
+  - The Storage card groups disks under **Parity**, **Array Disks**, **Pools / Cache**, and **Flash (Boot)** headings in fixed order. It hides sections that have zero disks.
+  - Disk classification checks `attributes.type` first without case sensitivity, then uses disk name matching when `type` is absent.
+  - A live sort selector switches between **Slot / Name**, **Fullest %**, and **Most data**. Sorting applies to **Array Disks** and **Pools / Cache** while **Parity** and **Flash (Boot)** keep their fixed order.
+  - **Most data** compares formatted `used` byte values across binary units from `B` to `PB`. It places disks without parseable values at the bottom in slot order.
+  - Expose `default_sort` (`slot`, `usage`, `used`) in the standalone Storage card configuration and visual `ha-form` editor. Omit it from the Unified Dashboard card editor.
+
 ### Fixed
 
 - Use a 4-tier nominal power order for UPS Power and UPS Energy sensors ([#507](https://github.com/tinkerologie/ha-unraid/issues/507)). A positive **UPS nominal power (W)** option overrides the server value. A value of `0` uses Unraid **Override UPS Capacity** or the API reading automatically. This change requires `unraid-api>=1.16.3`.

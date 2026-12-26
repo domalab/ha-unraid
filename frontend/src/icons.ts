@@ -1,4 +1,5 @@
 import {
+  mdiAlert,
   mdiAlertCircle,
   mdiArrowDown,
   mdiArrowUp,
@@ -20,8 +21,10 @@ import {
   mdiHarddisk,
   mdiInformation,
   mdiLanConnect,
+  mdiLockOutline,
   mdiMemory,
   mdiMonitor,
+  mdiOpenInNew,
   mdiPause,
   mdiPlay,
   mdiPower,
@@ -33,12 +36,14 @@ import {
   mdiStop,
   mdiUpload,
   mdiUsbFlashDrive,
+  mdiViewCompact,
   mdiViewGrid,
   mdiViewList,
 } from "@mdi/js";
 import { html, type TemplateResult } from "lit";
 
 export {
+  mdiAlert,
   mdiAlertCircle,
   mdiArrowDown,
   mdiArrowUp,
@@ -60,8 +65,10 @@ export {
   mdiHarddisk,
   mdiInformation,
   mdiLanConnect,
+  mdiLockOutline,
   mdiMemory,
   mdiMonitor,
+  mdiOpenInNew,
   mdiPause,
   mdiPlay,
   mdiPower,
@@ -73,6 +80,7 @@ export {
   mdiStop,
   mdiUpload,
   mdiUsbFlashDrive,
+  mdiViewCompact,
   mdiViewGrid,
   mdiViewList,
 };

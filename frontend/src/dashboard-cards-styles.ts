@@ -128,6 +128,28 @@ export const dashboardCardStyles = [
       flex-wrap: wrap;
       gap: var(--ha-space-2, 8px);
       margin-inline-start: auto;
+      max-inline-size: 100%;
+      min-width: 0;
+    }
+    .server-switcher,
+    .storage-sort-select,
+    .toolbar-select {
+      min-block-size: var(--ha-space-10, 40px);
+      max-inline-size: 100%;
+      min-width: 0;
+      padding: var(--ha-space-1, 4px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid var(--unraid-control-border);
+      background: var(--unraid-card-bg);
+      color: var(--unraid-text);
+      font-size: var(--ha-font-size-m, 14px);
+      font-weight: var(--ha-font-weight-medium, 500);
+      cursor: pointer;
+    }
+    .server-switcher:hover,
+    .storage-sort-select:hover,
+    .toolbar-select:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
     }
     .badge {
       display: inline-flex;
@@ -165,11 +187,145 @@ export const dashboardCardStyles = [
     .badge-standby {
       background: color-mix(in srgb, var(--unraid-standby) 12%, var(--unraid-card-bg));
     }
+    .protected-badge {
+      background: color-mix(in srgb, var(--unraid-standby) 12%, var(--unraid-card-bg));
+      color: var(--unraid-text);
+    }
+    .protected-indicator {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--ha-space-1, 4px);
+      color: var(--unraid-subtext);
+      flex-shrink: 0;
+    }
     .pulse-dot {
       inline-size: var(--ha-space-2, 8px);
       block-size: var(--ha-space-2, 8px);
       border-radius: 50%;
       background: currentColor;
+    }
+    .health-summary {
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-2, 8px);
+    }
+    .health-toggle {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--ha-space-2, 8px);
+      width: 100%;
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-lg, 12px);
+      border: 1px solid var(--unraid-control-border);
+      background: color-mix(in srgb, var(--unraid-online) 10%, var(--unraid-card-bg));
+      color: var(--unraid-text);
+      font-size: var(--ha-font-size-m, 14px);
+      min-width: 0;
+      transition: background-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    .health-toggle.health-warning {
+      background: color-mix(in srgb, var(--unraid-warning) 12%, var(--unraid-card-bg));
+    }
+    .health-toggle.health-error {
+      background: color-mix(in srgb, var(--unraid-error) 12%, var(--unraid-card-bg));
+    }
+    .health-toggle:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
+    .health-toggle-main {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      flex: 1;
+    }
+    .health-toggle-text {
+      font-weight: var(--ha-font-weight-medium, 500);
+      overflow-wrap: anywhere;
+    }
+    .health-indicator {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .health-indicator-healthy {
+      color: var(--unraid-online);
+    }
+    .health-indicator-warning {
+      color: var(--unraid-warning);
+    }
+    .health-indicator-error {
+      color: var(--unraid-error);
+    }
+    .health-panel[hidden] {
+      display: none;
+    }
+    .health-list {
+      list-style: none;
+      margin: 0;
+      padding: 0;
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-2, 8px);
+    }
+    .health-check-label {
+      font-weight: var(--ha-font-weight-medium, 500);
+      overflow-wrap: anywhere;
+    }
+    .service-chips {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+      gap: var(--ha-space-2, 8px);
+    }
+    .service-chip {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-2, 8px);
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-lg, 12px);
+      background: color-mix(in srgb, var(--unraid-text) 3%, transparent);
+      border: 1px solid var(--unraid-border);
+      color: var(--unraid-text);
+      min-width: 0;
+      transition: border-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    button.service-chip {
+      width: 100%;
+      border-color: var(--unraid-control-border);
+    }
+    button.service-chip:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+      background: color-mix(in srgb, var(--unraid-text) 6%, transparent);
+    }
+    .service-chip-icon {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      color: var(--unraid-accent);
+      flex-shrink: 0;
+    }
+    .service-chip-text {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+    }
+    .service-chip-label {
+      font-size: var(--ha-font-size-m, 14px);
+      font-weight: var(--ha-font-weight-medium, 500);
+      line-height: var(--ha-line-height-condensed, 1.2);
+      overflow-wrap: anywhere;
+    }
+    .service-chip-count {
+      font-size: var(--ha-font-size-s, 12px);
+      color: var(--unraid-subtext);
+      line-height: var(--ha-line-height-condensed, 1.2);
+      overflow-wrap: anywhere;
     }
     .rings-grid {
       display: grid;
@@ -248,6 +404,38 @@ export const dashboardCardStyles = [
       flex-direction: column;
       gap: var(--ha-space-2, 8px);
     }
+    .storage-sort-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+    }
+    .storage-sort-label {
+      font-size: var(--ha-font-size-s, 12px);
+      font-weight: var(--ha-font-weight-medium, 500);
+      color: var(--unraid-subtext);
+    }
+    .disk-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+    }
+    .disk-section + .disk-section {
+      margin-block-start: var(--ha-space-1, 4px);
+    }
+    .disk-section-heading {
+      margin: 0;
+      padding-inline: var(--ha-space-1, 4px);
+      font-size: var(--ha-font-size-s, 12px);
+      font-weight: var(--ha-font-weight-bold, 700);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--unraid-subtext);
+      overflow-wrap: anywhere;
+    }
     .list-row {
       display: flex;
       align-items: center;
@@ -322,6 +510,116 @@ export const dashboardCardStyles = [
       color: var(--unraid-subtext);
     }
     .btn-icon:hover {
+      background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
+      color: var(--unraid-text);
+    }
+    a.btn,
+    a.btn-icon,
+    a.compact-btn {
+      text-decoration: none;
+    }
+    .view-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid var(--unraid-control-border);
+      background: color-mix(in srgb, var(--unraid-text) 4%, var(--unraid-card-bg));
+      flex-shrink: 0;
+    }
+    .view-mode-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: var(--ha-space-10, 40px);
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-1, 4px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--unraid-subtext);
+      transition: background-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    .view-mode-btn:hover {
+      background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
+      color: var(--unraid-text);
+    }
+    .view-mode-btn.active {
+      background: color-mix(in srgb, var(--unraid-primary) 12%, var(--unraid-card-bg));
+      color: var(--unraid-text);
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
+    .compact-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-1, 4px);
+    }
+    .compact-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px);
+      border-radius: var(--ha-border-radius-md, 8px);
+      background: color-mix(in srgb, var(--unraid-text) 3%, transparent);
+      border: 1px solid var(--unraid-border);
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      transition: border-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    .compact-row:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
+    .compact-name-button {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      min-block-size: var(--ha-space-10, 40px);
+      flex: 1;
+      border: 0;
+      background: transparent;
+      padding: var(--ha-space-1, 4px);
+      border-radius: var(--ha-border-radius-md, 8px);
+      color: var(--unraid-text);
+    }
+    .compact-name-button .workload-avatar {
+      width: 22px;
+      height: 22px;
+    }
+    .compact-meta {
+      font-size: var(--ha-font-size-s, 12px);
+      color: var(--unraid-subtext);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .compact-status {
+      font-size: var(--ha-font-size-s, 12px);
+      color: var(--unraid-subtext);
+      margin-inline-start: auto;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .compact-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-1, 4px);
+      flex-shrink: 0;
+    }
+    .compact-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: var(--ha-space-10, 40px);
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--unraid-subtext);
+      transition: background-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    .compact-btn:hover {
       background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
       color: var(--unraid-text);
     }
@@ -513,6 +811,57 @@ export const dashboardCardStyles = [
       min-block-size: var(--ha-space-14, 56px);
       font: inherit;
     }
+    .workload-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+    }
+    .workload-search {
+      display: flex;
+      min-width: 0;
+    }
+    .workload-controls > .workload-search {
+      flex: 1 1 160px;
+    }
+    .workload-search input[type="search"],
+    input[type="search"].search-input {
+      width: 100%;
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-lg, 12px);
+      border: 1px solid var(--unraid-control-border);
+      background: var(--unraid-card-bg);
+      color: var(--unraid-text);
+      font-size: var(--ha-font-size-m, 14px);
+      min-width: 0;
+      box-sizing: border-box;
+    }
+    .workload-search input[type="search"]::placeholder,
+    input[type="search"].search-input::placeholder {
+      color: var(--unraid-subtext);
+    }
+    .workload-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--ha-space-2, 8px);
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .workload-toolbar > .tab-strip {
+      flex: 1 1 auto;
+      max-inline-size: 100%;
+    }
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      max-inline-size: 100%;
+    }
     label {
       font-size: var(--ha-font-size-s, 12px);
       color: var(--unraid-subtext);
@@ -554,6 +903,18 @@ export const dashboardCardStyles = [
       }
       .tile-main {
         flex-basis: 100%;
+      }
+      .compact-row {
+        flex-wrap: wrap;
+      }
+      .compact-name-button {
+        flex-basis: 100%;
+      }
+      .compact-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-inline-start: auto;
+        max-width: 100%;
       }
       .network-row .row-left {
         flex-wrap: wrap;
