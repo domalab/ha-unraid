@@ -14,4 +14,4 @@
 
 # Repository specific
 .github/workflows/*.lock.yml linguist-generated=true merge=ours
-custom_components/unraid/frontend/** -whitespace
+custom_components/unraid/frontend/** -whitespace linguist-generated=true
