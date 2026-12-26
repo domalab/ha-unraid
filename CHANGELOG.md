@@ -7,6 +7,15 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Added
+
+- Add a collapsible Health Summary banner and workload summary chips to the Server Overview card, plus a multi-server switcher to the Unified Dashboard card ([#513](https://github.com/tinkerologie/ha-unraid/issues/513)):
+  - The Health Summary banner stays collapsed by default below the card header. It shows `"All systems healthy"` or a color-coded error and warning count.
+  - The banner checks array state, parity validity and last-check errors, disk health, errors, and temperatures, unread notifications, and UPS status.
+  - Expanding the banner shows clickable rows that open Home Assistant `more-info` dialogs. The banner omits disabled monitoring categories and flags `unavailable` health entities as warnings.
+  - Docker and Virtual Machines summary chips show running workload counts when those entities exist. Inside the Unified Dashboard card, clicking a chip opens the Docker or VMs tab.
+  - The Unified Dashboard card shows a server switcher in the header when two or more Unraid server devices exist. Switching servers updates the embedded panel and keeps the active tab selected. Standalone cards stay fixed to their configured server.
+
 ### Fixed
 
 - Use a 4-tier nominal power order for UPS Power and UPS Energy sensors ([#507](https://github.com/tinkerologie/ha-unraid/issues/507)). A positive **UPS nominal power (W)** option overrides the server value. A value of `0` uses Unraid **Override UPS Capacity** or the API reading automatically. This change requires `unraid-api>=1.16.3`.

@@ -2,11 +2,259 @@ import { html, nothing, type TemplateResult } from "lit";
 import { SERVER_CARD_TAG, SERVER_EDITOR_TAG } from "./config";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidServerCardEditor } from "./dashboard-cards-editor";
-import { iconTemplate, mdiAlertCircle, mdiServer } from "./icons";
+import { fireEvent, type HassEntity } from "./ha-types";
+import {
+  iconTemplate,
+  mdiAlert,
+  mdiAlertCircle,
+  mdiCheckCircle,
+  mdiChevronDown,
+  mdiChevronUp,
+  mdiDocker,
+  mdiMonitor,
+  mdiServer,
+} from "./icons";
 import { registerDashboardCard } from "./register-dashboard-card";
+import {
+  evaluateServerHealth,
+  type HealthSeverity,
+  type ServerHealthSummary,
+} from "./server-health";
 
 export class UnraidServerCard extends BaseUnraidCard {
   static override editorTag = SERVER_EDITOR_TAG;
+
+  static override properties = {
+    ...BaseUnraidCard.properties,
+    _healthExpanded: { state: true },
+  };
+
+  declare _healthExpanded: boolean;
+
+  constructor() {
+    super();
+    this._healthExpanded = false;
+  }
+
+  private healthIcon(severity: HealthSeverity): string {
+    if (severity === "error") return mdiAlertCircle;
+    if (severity === "warning") return mdiAlert;
+    return mdiCheckCircle;
+  }
+
+  private healthBadgeClass(severity: HealthSeverity): string {
+    if (severity === "error") return "badge-error";
+    if (severity === "warning") return "badge-warning";
+    return "badge-online";
+  }
+
+  private getHealthSummary(): ServerHealthSummary {
+    return evaluateServerHealth({
+      arrayState: this.getEntity("array_state"),
+      arrayStarted: this.getEntity("array_started", "binary_sensor"),
+      parityValid: this.getEntity("parity_valid", "binary_sensor"),
+      parityStatus: this.getEntity("parity_status", "binary_sensor"),
+      lastParityCheckErrors: this.getEntity(
+        "last_parity_check_errors",
+        "sensor"
+      ),
+      diskHealthEntities: this.getEntities("disk_health", "binary_sensor"),
+      diskUsageEntities: this.getEntities("disk_usage"),
+      diskTempEntities: this.getEntities("disk_temperature"),
+      diskErrorEntities: this.getEntities("disk_error_count"),
+      unreadAlerts: this.getEntity("notifications_unread_alert"),
+      unreadWarnings: this.getEntity("notifications_unread_warning"),
+      upsConnected: this.getEntity("ups_connected", "binary_sensor"),
+      upsStatus: this.getEntity("ups_status", "sensor"),
+      entityRegistry: this.hass?.entities,
+    });
+  }
+
+  private extractVmSlug(entityId: string): string {
+    const objectId = entityId.split(".")[1] || "";
+    return (
+      objectId
+        .replace(/^.*?_virtual_machine_status_/, "")
+        .replace(/^virtual_machine_status_/, "")
+        .replace(/^.*?_virtual_machine_/, "")
+        .replace(/^virtual_machine_/, "")
+        .replace(/_status$/, "")
+        .replace(/_virtual_machine$/, "") || objectId
+    );
+  }
+
+  private getServiceChips(): Array<{
+    tab: "docker" | "vms";
+    label: string;
+    icon: string;
+    running: number;
+    total: number;
+  }> {
+    const chips: Array<{
+      tab: "docker" | "vms";
+      label: string;
+      icon: string;
+      running: number;
+      total: number;
+    }> = [];
+
+    const autostartIds = new Set(
+      this.getEntities("docker_container_autostart", "switch").map(
+        (entity) => entity.entity_id
+      )
+    );
+    const dockerSwitches = this.getEntities(
+      "docker_container",
+      "switch"
+    ).filter((entity) => !autostartIds.has(entity.entity_id));
+
+    if (dockerSwitches.length > 0) {
+      const running = dockerSwitches.filter((sw) => {
+        const isPaused =
+          typeof sw.attributes.status === "string" &&
+          sw.attributes.status.trim().toLowerCase() === "paused";
+        return sw.state === "on" && !isPaused;
+      }).length;
+      chips.push({
+        tab: "docker",
+        label: "Docker",
+        icon: mdiDocker,
+        running,
+        total: dockerSwitches.length,
+      });
+    }
+
+    const vmSwitches = this.getEntities("virtual_machine", "switch");
+    if (vmSwitches.length > 0) {
+      const vmStatuses = this.getEntities("virtual_machine_status", "sensor");
+      const statusBySlug = new Map<string, HassEntity>();
+      for (const status of vmStatuses) {
+        statusBySlug.set(this.extractVmSlug(status.entity_id), status);
+      }
+      const running = vmSwitches.filter((sw) => {
+        const slug = this.extractVmSlug(sw.entity_id);
+        const statusEntity = statusBySlug.get(slug);
+        const attrState =
+          typeof sw.attributes.state === "string"
+            ? sw.attributes.state.trim().toLowerCase()
+            : "";
+        const sensorState = statusEntity?.state.trim().toLowerCase() ?? "";
+        const isPaused = attrState === "paused" || sensorState === "paused";
+        return sw.state === "on" && !isPaused;
+      }).length;
+      chips.push({
+        tab: "vms",
+        label: "Virtual Machines",
+        icon: mdiMonitor,
+        running,
+        total: vmSwitches.length,
+      });
+    }
+
+    return chips;
+  }
+
+  private renderServiceChips(): TemplateResult | typeof nothing {
+    const chips = this.getServiceChips();
+    if (chips.length === 0) return nothing;
+
+    return html`
+      <div class="service-chips">
+        ${chips.map((chip) => {
+          const summary = `${chip.running} of ${chip.total} running`;
+          const inner = html`
+            <span class="service-chip-icon" aria-hidden="true">
+              ${iconTemplate(chip.icon, 18)}
+            </span>
+            <span class="service-chip-text">
+              <span class="service-chip-label">${chip.label}</span>
+              <span class="service-chip-count">${summary}</span>
+            </span>
+          `;
+          return this.config.embedded
+            ? html`
+                <button
+                  type="button"
+                  class="service-chip"
+                  data-tab=${chip.tab}
+                  @click=${() =>
+                    fireEvent(this, "unraid-navigate-tab", { tab: chip.tab })}
+                >
+                  ${inner}
+                </button>
+              `
+            : html`<div class="service-chip service-chip-static">${inner}</div>`;
+        })}
+      </div>
+    `;
+  }
+
+  private renderHealthSummary(
+    summary: ServerHealthSummary
+  ): TemplateResult | typeof nothing {
+    if (summary.checks.length === 0) return nothing;
+    return html`
+      <div class="health-summary">
+        <button
+          type="button"
+          class="health-toggle health-${summary.severity}"
+          aria-expanded=${this._healthExpanded ? "true" : "false"}
+          aria-controls="health-summary-panel"
+          @click=${() => {
+            this._healthExpanded = !this._healthExpanded;
+          }}
+        >
+          <span class="health-toggle-main">
+            <span
+              class="health-indicator health-indicator-${summary.severity}"
+              aria-hidden="true"
+            >
+              ${iconTemplate(this.healthIcon(summary.severity), 18)}
+            </span>
+            <span class="health-toggle-text">${summary.summaryText}</span>
+          </span>
+          ${iconTemplate(
+            this._healthExpanded ? mdiChevronUp : mdiChevronDown,
+            20
+          )}
+        </button>
+        <div
+          id="health-summary-panel"
+          class="health-panel"
+          ?hidden=${!this._healthExpanded}
+        >
+          <ul class="health-list" role="list">
+            ${summary.checks.map(
+              (check) => html`
+                <li>
+                  <button
+                    type="button"
+                    class="list-row health-row health-row-${check.severity}"
+                    @click=${() => this.openMoreInfo(check.entityId)}
+                  >
+                    <span class="row-left">
+                      <span
+                        class="health-indicator health-indicator-${check.severity}"
+                        aria-hidden="true"
+                      >
+                        ${iconTemplate(this.healthIcon(check.severity), 18)}
+                      </span>
+                      <span class="health-check-label">${check.label}</span>
+                    </span>
+                    <span class="row-right">
+                      <span class="badge ${this.healthBadgeClass(check.severity)}"
+                        >${check.detail}</span
+                      >
+                    </span>
+                  </button>
+                </li>
+              `
+            )}
+          </ul>
+        </div>
+      </div>
+    `;
+  }
 
   private formatUptime(secondsOrIso: string | undefined): string {
     if (!secondsOrIso) return "Unknown";
@@ -122,6 +370,8 @@ export class UnraidServerCard extends BaseUnraidCard {
       }
     `;
 
+    const healthSummary = this.getHealthSummary();
+
     return html`
       <ha-card>
         ${this.renderHeader(
@@ -130,6 +380,7 @@ export class UnraidServerCard extends BaseUnraidCard {
           mdiServer,
           badge
         )}
+        ${this.renderHealthSummary(healthSummary)}
         <div class="rings-grid">
           <button
             type="button"
@@ -191,6 +442,8 @@ export class UnraidServerCard extends BaseUnraidCard {
             >
           </button>
         </div>
+
+        ${this.renderServiceChips()}
 
         ${
           this.config.show_system_info !== false
