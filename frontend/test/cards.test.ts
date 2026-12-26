@@ -1548,6 +1548,7 @@ describe("dashboard accessibility and action safeguards", () => {
       "view_mode",
       "default_filter",
       "show_system_info",
+      "show_icons",
       "read_only",
       "protected_containers",
       "protected_vms",
@@ -3529,7 +3530,16 @@ describe("safety and protection card editors (#512)", () => {
     [
       UnraidDockerCardEditor,
       "custom:unraid-docker-card",
-      ["server", "title", "view_mode", "default_filter", "read_only", "protected_containers"],
+      [
+        "server",
+        "title",
+        "view_mode",
+        "default_filter",
+        "default_sort",
+        "show_icons",
+        "read_only",
+        "protected_containers",
+      ],
     ],
     [
       UnraidVmCardEditor,
@@ -3545,6 +3555,7 @@ describe("safety and protection card editors (#512)", () => {
         "view_mode",
         "default_filter",
         "show_system_info",
+        "show_icons",
         "read_only",
         "protected_containers",
         "protected_vms",
@@ -4539,6 +4550,885 @@ describe("unified dashboard multi-server switcher (#513)", () => {
     expect(vaultCard.shadowRoot!.querySelector("select.server-switcher")).toBeNull();
     expect(cubeCard.shadowRoot!.textContent).toContain("15%");
     expect(vaultCard.shadowRoot!.textContent).toContain("64%");
+  });
+});
+
+describe("Docker card ergonomics (#514)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function makeDockerErgonomicsHass(
+    containers: Array<{
+      slug: string;
+      name: string;
+      state: "on" | "off" | "unavailable";
+      status?: string;
+      cpu?: string;
+      memUsage?: string;
+      memUsed?: { state: string; unit?: string };
+      memPct?: string;
+      webUiUrl?: unknown;
+      iconUrl?: string;
+      hasUpdate?: boolean;
+      hasRestart?: boolean;
+      hasPause?: boolean;
+      hasUnpause?: boolean;
+    }>
+  ): HomeAssistant {
+    const hass = createMockHass();
+    for (const key of Object.keys(hass.states)) {
+      if (key.includes("docker_container") || key.includes("container_")) {
+        delete hass.states[key];
+      }
+    }
+    hass.entities = {};
+    const add = (
+      entity_id: string,
+      stateVal: string,
+      translation_key: string,
+      attributes: Record<string, unknown> = {}
+    ) => {
+      hass.states[entity_id] = {
+        entity_id,
+        state: stateVal,
+        attributes,
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.entities![entity_id] = {
+        entity_id,
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key,
+      };
+    };
+
+    for (const c of containers) {
+      const attrs: Record<string, unknown> = {
+        friendly_name: `Cube Container ${c.name}`,
+        container_name: c.name,
+        status: c.status ?? (c.state === "on" ? "RUNNING" : "EXITED"),
+      };
+      if (c.webUiUrl !== undefined) attrs.web_ui_url = c.webUiUrl;
+      if (c.iconUrl !== undefined) attrs.entity_picture = c.iconUrl;
+      add(`switch.cube_docker_container_${c.slug}`, c.state, "docker_container", attrs);
+
+      if (c.cpu !== undefined) {
+        add(`sensor.cube_container_${c.slug}_cpu`, c.cpu, "container_cpu", {
+          container_name: c.name,
+          unit_of_measurement: "%",
+        });
+      }
+      if (c.memUsage !== undefined) {
+        add(
+          `sensor.cube_container_${c.slug}_memory_usage`,
+          c.memUsage,
+          "container_memory_usage",
+          { container_name: c.name }
+        );
+      }
+      if (c.memUsed !== undefined) {
+        add(
+          `sensor.cube_container_${c.slug}_memory_used`,
+          c.memUsed.state,
+          "container_memory_used",
+          {
+            container_name: c.name,
+            ...(c.memUsed.unit ? { unit_of_measurement: c.memUsed.unit } : {}),
+          }
+        );
+      }
+      if (c.memPct !== undefined) {
+        add(
+          `sensor.cube_container_${c.slug}_memory_percent`,
+          c.memPct,
+          "container_memory_percent",
+          { container_name: c.name, unit_of_measurement: "%" }
+        );
+      }
+      if (c.hasUpdate) {
+        add(`update.cube_docker_container_update_${c.slug}`, "on", "docker_container_update", {
+          container_name: c.name,
+        });
+      }
+      if (c.hasRestart) {
+        add(`button.cube_docker_container_restart_${c.slug}`, "unknown", "docker_container_restart", {
+          container_name: c.name,
+        });
+      }
+      if (c.hasPause) {
+        add(`button.cube_docker_container_pause_${c.slug}`, "unknown", "docker_container_pause", {
+          container_name: c.name,
+        });
+      }
+      if (c.hasUnpause) {
+        add(`button.cube_docker_container_unpause_${c.slug}`, "unknown", "docker_container_unpause", {
+          container_name: c.name,
+        });
+      }
+    }
+    return hass;
+  }
+
+  describe("Compact view mode and live view switcher", () => {
+    it("supports grid, list, and compact view_mode via config and live toolbar switching with aria-pressed", async () => {
+      const hass = makeDockerErgonomicsHass([
+        {
+          slug: "plex",
+          name: "plex",
+          state: "on",
+          cpu: "12.5",
+          memUsage: "245.5MiB / 15.61GiB",
+          hasRestart: true,
+          hasPause: true,
+        },
+        {
+          slug: "sleeping",
+          name: "sleeping",
+          state: "on",
+          status: "PAUSED",
+          hasUnpause: true,
+        },
+        {
+          slug: "backup",
+          name: "backup",
+          state: "off",
+        },
+      ]);
+
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "compact" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Configured compact view renders .compact-row items and marks Compact button pressed
+      expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(3);
+      expect(card.shadowRoot!.querySelector(".container-grid")).toBeNull();
+      expect(card.shadowRoot!.querySelector(".item-list")).toBeNull();
+
+      const gridBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Grid view"]'
+      )!;
+      const listBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="List view"]'
+      )!;
+      const compactBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Compact view"]'
+      )!;
+      expect(gridBtn).not.toBeNull();
+      expect(listBtn).not.toBeNull();
+      expect(compactBtn).not.toBeNull();
+      expect(compactBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(gridBtn.getAttribute("aria-pressed")).toBe("false");
+      expect(listBtn.getAttribute("aria-pressed")).toBe("false");
+
+      // Switch live to grid
+      gridBtn.click();
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".container-tile")).toHaveLength(3);
+      expect(gridBtn.getAttribute("aria-pressed")).toBe("true");
+      expect(compactBtn.getAttribute("aria-pressed")).toBe("false");
+
+      // Switch live to list
+      listBtn.click();
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(3);
+      expect(listBtn.getAttribute("aria-pressed")).toBe("true");
+
+      // Switch live back to compact
+      compactBtn.click();
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(3);
+      expect(compactBtn.getAttribute("aria-pressed")).toBe("true");
+    });
+
+    it("supports more-info, actions, read-only mode, and protected containers in compact view", async () => {
+      const showConfirmationDialog = vi.fn().mockResolvedValue(true);
+      (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+        vi.fn().mockResolvedValue({ showConfirmationDialog });
+
+      const hass = makeDockerErgonomicsHass([
+        {
+          slug: "plex",
+          name: "plex",
+          state: "on",
+          hasRestart: true,
+          hasPause: true,
+          hasUpdate: true,
+        },
+        {
+          slug: "sleeping",
+          name: "sleeping",
+          state: "on",
+          status: "PAUSED",
+          hasUnpause: true,
+        },
+        {
+          slug: "backup",
+          name: "backup",
+          state: "off",
+        },
+      ]);
+
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "compact",
+        protected_containers: ["plex"],
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Protected plex hides power controls and displays lock indicator
+      expect(card.shadowRoot!.querySelector('button[aria-label="Stop plex"]')).toBeNull();
+      expect(card.shadowRoot!.querySelector('button[aria-label="Pause plex"]')).toBeNull();
+      expect(card.shadowRoot!.querySelector('button[aria-label="Restart plex"]')).toBeNull();
+      const plexRow = [...card.shadowRoot!.querySelectorAll(".compact-row")].find((r) =>
+        r.textContent!.includes("plex")
+      )!;
+      expect(plexRow.querySelector(".protected-indicator")).not.toBeNull();
+
+      // More-info works on compact row name button
+      const details: string[] = [];
+      card.addEventListener("hass-more-info", (e) =>
+        details.push((e as CustomEvent).detail.entityId)
+      );
+      plexRow
+        .querySelector<HTMLButtonElement>('button[aria-label="Show details for plex, Running"]')!
+        .click();
+      expect(details).toEqual(["switch.cube_docker_container_plex"]);
+
+      // Unprotected resume & start work in compact view
+      card.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Resume sleeping"]')!.click();
+      card.shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Start backup"]')!.click();
+      expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+        entity_id: "button.cube_docker_container_unpause_sleeping",
+      });
+      expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", {
+        entity_id: "switch.cube_docker_container_backup",
+      });
+
+      // Read-only hides all service buttons in compact view
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "compact",
+        read_only: true,
+      });
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector('button[aria-label="Start backup"]')).toBeNull();
+      expect(card.shadowRoot!.querySelector('button[aria-label="Resume sleeping"]')).toBeNull();
+    });
+
+    it("exposes compact option in Docker and Dashboard editors and accepts view_mode: compact", async () => {
+      for (const [Editor, type] of [
+        [UnraidDockerCardEditor, "custom:unraid-docker-card"],
+        [UnraidDashboardCardEditor, "custom:unraid-dashboard-card"],
+      ] as const) {
+        const editor = new Editor();
+        editor.setConfig({ type, view_mode: "compact" });
+        editor.hass = createMockHass();
+        document.body.append(editor);
+        await editor.updateComplete;
+        expect(selectOptions(editor, "view_mode")).toEqual(["grid", "list", "compact"]);
+        expect(haForm(editor).data!.view_mode).toBe("compact");
+      }
+    });
+  });
+
+  describe("Live search and accessible live count", () => {
+    it("hides search input when 4 or fewer containers exist and shows labeled search when more than 4 exist", async () => {
+      const four = [1, 2, 3, 4].map((i) => ({
+        slug: `app${i}`,
+        name: `app${i}`,
+        state: "on" as const,
+      }));
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      card.hass = makeDockerErgonomicsHass(four);
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelector("#docker-search")).toBeNull();
+      expect(card.shadowRoot!.querySelector('label[for="docker-search"]')).toBeNull();
+
+      // Add a 5th container -> search appears with sr-only label
+      card.hass = makeDockerErgonomicsHass([
+        ...four,
+        { slug: "plex", name: "plex", state: "on" },
+      ]);
+      await card.updateComplete;
+
+      const label = card.shadowRoot!.querySelector('label[for="docker-search"]');
+      const input = card.shadowRoot!.querySelector<HTMLInputElement>("#docker-search");
+      expect(label).not.toBeNull();
+      expect(label!.classList.contains("sr-only")).toBe(true);
+      expect(input).not.toBeNull();
+      expect(input!.type).toBe("search");
+    });
+
+    it("filters case-insensitively on display name and rawName with status tabs and announces live count", async () => {
+      const hass = makeDockerErgonomicsHass([
+        { slug: "plex", name: "plex-server", state: "on" },
+        { slug: "sonarr", name: "sonarr", state: "on" },
+        { slug: "radarr", name: "radarr", state: "off" },
+        { slug: "bazarr", name: "bazarr", state: "on" },
+        { slug: "nginx", name: "nginx-proxy", state: "off" },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        container_labels: { "plex-server": "Media Hub" },
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const status = () =>
+        card.shadowRoot!.querySelector<HTMLElement>('.sr-only[aria-live="polite"]');
+      expect(status()).not.toBeNull();
+      expect(status()!.textContent!.trim()).toBe("Showing 5 of 5 containers");
+
+      const input = card.shadowRoot!.querySelector<HTMLInputElement>("#docker-search")!;
+
+      // Match by custom display name (case-insensitive)
+      input.value = "MEDIA";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+      expect(card.shadowRoot!.querySelector(".list-row")!.textContent).toContain("Media Hub");
+      expect(status()!.textContent!.trim()).toBe("Showing 1 of 5 containers");
+
+      // Match by rawName (case-insensitive)
+      input.value = "PLEX";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+      expect(status()!.textContent!.trim()).toBe("Showing 1 of 5 containers");
+
+      // Combine search with status tab ("arr" matches sonarr [on], radarr [off], bazarr [on])
+      input.value = "ARR";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(3);
+      expect(status()!.textContent!.trim()).toBe("Showing 3 of 5 containers");
+
+      const stoppedTab = [
+        ...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".tab-btn"),
+      ].find((b) => b.textContent!.includes("Stopped"))!;
+      stoppedTab.click();
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+      expect(card.shadowRoot!.querySelector(".list-row")!.textContent).toContain("radarr");
+      expect(status()!.textContent!.trim()).toBe("Showing 1 of 5 containers");
+
+      // Zero matches shows empty state and updates live count
+      input.value = "nonexistent";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(0);
+      expect(card.shadowRoot!.querySelector(".empty-state")!.textContent).toContain(
+        "No matching containers"
+      );
+      expect(status()!.textContent!.trim()).toBe("Showing 0 of 5 containers");
+    });
+  });
+
+  describe("Live and persistent sorting", () => {
+    const rowNames = (card: UnraidDockerCard): string[] =>
+      [...card.shadowRoot!.querySelectorAll(".list-row .tile-name")].map((el) =>
+        el.textContent!.trim()
+      );
+
+    it("sorts by default (status then name), name (A-Z numeric), CPU (high to low), and RAM (high to low)", async () => {
+      const hass = makeDockerErgonomicsHass([
+        {
+          slug: "zeta",
+          name: "zeta",
+          state: "on",
+          cpu: "5.2",
+          memUsage: "512 KiB / 16 GiB",
+        },
+        {
+          slug: "app10",
+          name: "app10",
+          state: "off",
+          cpu: "0.0",
+          memUsage: "0B / 0B",
+        },
+        {
+          slug: "app2",
+          name: "app2",
+          state: "on",
+          status: "PAUSED",
+          cpu: "unknown",
+          memUsage: "1.2 GB / 32 GB",
+        },
+        {
+          slug: "alpha",
+          name: "Alpha",
+          state: "on",
+          cpu: "42.8",
+          memUsage: "245.5MiB / 15.61GiB",
+        },
+        {
+          slug: "nocpu",
+          name: "beta",
+          state: "off",
+        },
+      ]);
+
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Default: running (Alpha, zeta), paused (app2), stopped (app10, beta)
+      expect(rowNames(card)).toEqual(["Alpha", "zeta", "app2", "app10", "beta"]);
+
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      expect(select).not.toBeNull();
+      expect([...select.options].map((o) => o.value)).toEqual([
+        "default",
+        "name",
+        "cpu",
+        "ram",
+      ]);
+
+      // Name A-Z (case-insensitive, numeric: Alpha, app2, app10, beta, zeta)
+      select.value = "name";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["Alpha", "app2", "app10", "beta", "zeta"]);
+
+      // CPU high -> low: Alpha (42.8), zeta (5.2), app10 (0.0), then missing (app2, beta) in name order
+      select.value = "cpu";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["Alpha", "zeta", "app10", "app2", "beta"]);
+
+      // RAM high -> low: app2 (1.2 GB), Alpha (245.5 MiB), zeta (512 KiB), app10 (0 B), then missing (beta)
+      select.value = "ram";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["app2", "Alpha", "zeta", "app10", "beta"]);
+    });
+
+    it("parses container_memory_used units, binary/decimal units up to PiB, and falls back to memory_percent", async () => {
+      // 1. container_memory_used takes precedence and handles units
+      const usedHass = makeDockerErgonomicsHass([
+        { slug: "a", name: "a", state: "on", memUsed: { state: "2", unit: "GiB" } },
+        { slug: "b", name: "b", state: "on", memUsed: { state: "500", unit: "MB" } },
+        { slug: "c", name: "c", state: "on", memUsed: { state: "1.5", unit: "TiB" } },
+        { slug: "d", name: "d", state: "on", memUsage: "2000 KB / 16 GB" },
+        { slug: "e", name: "e", state: "on", memUsage: "1 PiB / 2 PiB" },
+        { slug: "f", name: "f", state: "on", memUsage: "not-a-size" },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "ram",
+      });
+      card.hass = usedHass;
+      document.body.append(card);
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["e", "c", "a", "b", "d", "f"]);
+
+      // 2. Fallback to container_memory_percent when no byte sensors exist
+      const pctHass = makeDockerErgonomicsHass([
+        { slug: "low", name: "low", state: "on", memPct: "4.5" },
+        { slug: "high", name: "high", state: "on", memPct: "62.1" },
+        { slug: "none", name: "none", state: "off" },
+      ]);
+      card.hass = pctHass;
+      await card.updateComplete;
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      expect([...select.options].map((o) => o.value)).toEqual(["default", "name", "ram"]);
+      expect(rowNames(card)).toEqual(["high", "low", "none"]);
+    });
+
+    it("hides CPU and RAM sort options when no container reports those numeric sensors", async () => {
+      const hass = makeDockerErgonomicsHass([
+        { slug: "plex", name: "plex", state: "on", cpu: "unavailable", memUsage: "unknown" },
+        { slug: "sonarr", name: "sonarr", state: "off" },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      expect([...select.options].map((o) => o.value)).toEqual(["default", "name"]);
+    });
+
+    it("discovers container CPU and memory sensors by entity_id fallback when entity registry is absent", async () => {
+      const hass = createMockHass();
+      hass.entities = undefined;
+      hass.states["switch.cube_docker_container_alpha"] = {
+        entity_id: "switch.cube_docker_container_alpha",
+        state: "on",
+        attributes: { container_name: "alpha", status: "RUNNING" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_container_plex_cpu"] = {
+        entity_id: "sensor.cube_container_plex_cpu",
+        state: "10",
+        attributes: { container_name: "plex", unit_of_measurement: "%" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_container_alpha_cpu"] = {
+        entity_id: "sensor.cube_container_alpha_cpu",
+        state: "55",
+        attributes: { container_name: "alpha", unit_of_measurement: "%" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_container_plex_memory"] = {
+        entity_id: "sensor.cube_container_plex_memory",
+        state: "2 GiB / 16 GiB",
+        attributes: { container_name: "plex" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_container_alpha_memory"] = {
+        entity_id: "sensor.cube_container_alpha_memory",
+        state: "256 MiB / 16 GiB",
+        attributes: { container_name: "alpha" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "cpu",
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(rowNames(card)).toEqual(["alpha", "plex"]);
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      select.value = "ram";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["plex", "alpha"]);
+    });
+
+    it("honors default_sort config, preserves live sort on hass refresh, and re-syncs when config.default_sort changes", async () => {
+      const hass = makeDockerErgonomicsHass([
+        { slug: "zeta", name: "zeta", state: "on", cpu: "10" },
+        { slug: "alpha", name: "alpha", state: "off", cpu: "50" },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "name",
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["alpha", "zeta"]);
+
+      // User changes sort live to default -> preserved across hass update & unrelated config change
+      const select = card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!;
+      select.value = "default";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["zeta", "alpha"]);
+
+      card.hass = { ...hass };
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "name",
+        title: "Docker",
+      });
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["zeta", "alpha"]);
+
+      // Changing default_sort in config re-syncs live sort
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        view_mode: "list",
+        default_sort: "cpu",
+      });
+      await card.updateComplete;
+      expect(rowNames(card)).toEqual(["alpha", "zeta"]);
+    });
+
+    it("exposes default_sort only on standalone Docker editor, omits it on Dashboard editor, and validates config", async () => {
+      const dockerEditor = new UnraidDockerCardEditor();
+      dockerEditor.setConfig({ type: "custom:unraid-docker-card" });
+      dockerEditor.hass = createMockHass();
+      document.body.append(dockerEditor);
+      await dockerEditor.updateComplete;
+
+      expect(formFields(dockerEditor)).toContain("default_sort");
+      expect(selectOptions(dockerEditor, "default_sort")).toEqual([
+        "default",
+        "name",
+        "cpu",
+        "ram",
+      ]);
+      expect(haForm(dockerEditor).data!.default_sort).toBe("default");
+
+      const saved: Record<string, unknown>[] = [];
+      dockerEditor.addEventListener("config-changed", (ev) =>
+        saved.push((ev as CustomEvent).detail.config)
+      );
+      editForm(dockerEditor, { default_sort: "cpu" });
+      expect(saved.at(-1)).toEqual({
+        type: "custom:unraid-docker-card",
+        default_sort: "cpu",
+      });
+
+      // Invalid default_sort throws on Docker editor
+      expect(() =>
+        dockerEditor.setConfig({
+          type: "custom:unraid-docker-card",
+          default_sort: "slot",
+        })
+      ).toThrow("default_sort");
+
+      // Dashboard editor omits default_sort and preserves hidden default_sort if present
+      const dashboardEditor = new UnraidDashboardCardEditor();
+      dashboardEditor.setConfig({
+        type: "custom:unraid-dashboard-card",
+        default_sort: "slot",
+      });
+      dashboardEditor.hass = createMockHass();
+      document.body.append(dashboardEditor);
+      await dashboardEditor.updateComplete;
+      expect(formFields(dashboardEditor)).not.toContain("default_sort");
+    });
+  });
+
+  describe("Open WebUI link", () => {
+    it.each(["grid", "list", "compact"] as const)(
+      "renders Open WebUI link on running containers in %s view, keeps it visible in read-only and protected modes, and stops propagation",
+      async (view_mode) => {
+        const hass = makeDockerErgonomicsHass([
+          {
+            slug: "plex",
+            name: "plex",
+            state: "on",
+            webUiUrl: "https://plex.local:32400/web",
+          },
+          {
+            slug: "radarr",
+            name: "radarr",
+            state: "on",
+            webUiUrl: "http://192.168.1.20:7878",
+          },
+          {
+            slug: "sleeping",
+            name: "sleeping",
+            state: "on",
+            status: "PAUSED",
+            webUiUrl: "http://192.168.1.20:8080",
+          },
+          {
+            slug: "backup",
+            name: "backup",
+            state: "off",
+            webUiUrl: "https://backup.local",
+          },
+          {
+            slug: "offline",
+            name: "offline",
+            state: "unavailable",
+            webUiUrl: "https://offline.local",
+          },
+        ]);
+
+        const card = new UnraidDockerCard();
+        card.setConfig({
+          type: "custom:unraid-docker-card",
+          view_mode,
+          container_labels: { plex: "Media" },
+          protected_containers: ["plex"],
+          read_only: true,
+        });
+        card.hass = hass;
+        document.body.append(card);
+        await card.updateComplete;
+
+        const plexLink = card.shadowRoot!.querySelector<HTMLAnchorElement>(
+          'a[aria-label="Open WebUI for Media"]'
+        );
+        const radarrLink = card.shadowRoot!.querySelector<HTMLAnchorElement>(
+          'a[aria-label="Open WebUI for radarr"]'
+        );
+        expect(plexLink).not.toBeNull();
+        expect(plexLink!.getAttribute("href")).toBe("https://plex.local:32400/web");
+        expect(plexLink!.getAttribute("target")).toBe("_blank");
+        expect(plexLink!.getAttribute("rel")).toBe("noopener noreferrer");
+
+        expect(radarrLink).not.toBeNull();
+        expect(radarrLink!.getAttribute("href")).toBe("http://192.168.1.20:7878");
+
+        // Hidden on paused, stopped, unavailable containers
+        expect(
+          card.shadowRoot!.querySelector('a[aria-label="Open WebUI for sleeping"]')
+        ).toBeNull();
+        expect(
+          card.shadowRoot!.querySelector('a[aria-label="Open WebUI for backup"]')
+        ).toBeNull();
+        expect(
+          card.shadowRoot!.querySelector('a[aria-label="Open WebUI for offline"]')
+        ).toBeNull();
+
+        // Clicking link stops propagation and does not open more-info
+        const moreInfo: string[] = [];
+        card.addEventListener("hass-more-info", (ev) =>
+          moreInfo.push((ev as CustomEvent).detail.entityId)
+        );
+        const clickEvent = new MouseEvent("click", { bubbles: true, cancelable: true });
+        clickEvent.preventDefault();
+        plexLink!.dispatchEvent(clickEvent);
+        expect(moreInfo).toEqual([]);
+      }
+    );
+
+    it.each([
+      "javascript:alert(1)",
+      "JAVASCRIPT:alert(1)",
+      "data:text/html,<script>alert(1)</script>",
+      "ftp://nas.local/share",
+      "file:///etc/passwd",
+      "http:///no-host",
+      "http://[IP]:[PORT:8080]",
+      "not a url",
+      "",
+      "   ",
+      42,
+      null,
+    ])("rejects invalid or non-HTTP(S) web_ui_url %j", async (badUrl) => {
+      const hass = makeDockerErgonomicsHass([
+        { slug: "plex", name: "plex", state: "on", webUiUrl: badUrl },
+      ]);
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelector("a.webui-link")).toBeNull();
+    });
+  });
+
+  describe("External icon privacy toggle (show_icons)", () => {
+    it.each(["grid", "list", "compact"] as const)(
+      "skips rendering <img> elements when show_icons is false in %s view and renders built-in Docker icon",
+      async (view_mode) => {
+        const hass = makeDockerErgonomicsHass([
+          {
+            slug: "plex",
+            name: "plex",
+            state: "on",
+            iconUrl: "https://cdn.example.com/plex.png",
+          },
+          {
+            slug: "backup",
+            name: "backup",
+            state: "off",
+            iconUrl: "https://cdn.example.com/backup.png",
+          },
+        ]);
+
+        const card = new UnraidDockerCard();
+        card.setConfig({
+          type: "custom:unraid-docker-card",
+          view_mode,
+          show_icons: false,
+        });
+        card.hass = hass;
+        document.body.append(card);
+        await card.updateComplete;
+
+        expect(card.shadowRoot!.querySelectorAll("img")).toHaveLength(0);
+        expect(card.shadowRoot!.querySelectorAll(".workload-avatar svg")).toHaveLength(2);
+        expect(card.shadowRoot!.querySelector(".workload-avatar .status-dot.online")).not.toBeNull();
+
+        // Turning show_icons back to true (or omitting it) renders <img> again
+        card.setConfig({ type: "custom:unraid-docker-card", view_mode });
+        await card.updateComplete;
+        expect(card.shadowRoot!.querySelectorAll(".workload-avatar img")).toHaveLength(2);
+      }
+    );
+
+    it("forwards show_icons: false from Unified Dashboard card to embedded Docker tab", async () => {
+      const hass = makeDockerErgonomicsHass([
+        {
+          slug: "plex",
+          name: "plex",
+          state: "on",
+          iconUrl: "https://cdn.example.com/plex.png",
+        },
+      ]);
+
+      const dashboard = new UnraidDashboardCard();
+      dashboard.setConfig({
+        type: "custom:unraid-dashboard-card",
+        show_icons: false,
+      });
+      dashboard.hass = hass;
+      document.body.append(dashboard);
+      await dashboard.updateComplete;
+
+      dashboard.shadowRoot!.querySelector<HTMLButtonElement>("#tab-docker")!.click();
+      await dashboard.updateComplete;
+      const dockerCard =
+        dashboard.shadowRoot!.querySelector<UnraidDockerCard>("unraid-docker-card")!;
+      await dockerCard.updateComplete;
+
+      expect(dockerCard.shadowRoot!.querySelectorAll("img")).toHaveLength(0);
+      expect(dockerCard.shadowRoot!.querySelectorAll(".workload-avatar svg")).toHaveLength(1);
+    });
+
+    it("exposes show_icons in Docker and Dashboard editors with default true and validates boolean type", async () => {
+      for (const [Editor, type] of [
+        [UnraidDockerCardEditor, "custom:unraid-docker-card"],
+        [UnraidDashboardCardEditor, "custom:unraid-dashboard-card"],
+      ] as const) {
+        const editor = new Editor();
+        editor.setConfig({ type });
+        editor.hass = createMockHass();
+        document.body.append(editor);
+        await editor.updateComplete;
+
+        expect(formFields(editor)).toContain("show_icons");
+        expect(haForm(editor).data!.show_icons).toBe(true);
+        expect(haForm(editor).computeLabel!({ name: "show_icons" })).toBe(
+          "Show container icons"
+        );
+        expect(haForm(editor).computeHelper!({ name: "show_icons" })).toContain("Docker icon");
+
+        const saved: Record<string, unknown>[] = [];
+        editor.addEventListener("config-changed", (ev) =>
+          saved.push((ev as CustomEvent).detail.config)
+        );
+        editForm(editor, { show_icons: false });
+        expect(saved.at(-1)).toEqual({ type, show_icons: false });
+
+        expect(() =>
+          editor.setConfig({ type, show_icons: "no" as unknown as boolean })
+        ).toThrow("show_icons");
+      }
+    });
   });
 });
 

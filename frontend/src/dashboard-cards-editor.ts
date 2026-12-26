@@ -7,7 +7,20 @@ import {
   type HomeAssistant,
 } from "./ha-types";
 
-type SortKind = "storage";
+interface SelectOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+const VIEW_MODE_OPTIONS: readonly SelectOption[] = [
+  { value: "grid", label: "Grid (icons and status)" },
+  { value: "list", label: "List (detailed table)" },
+  { value: "compact", label: "Compact (dense rows)" },
+];
+
+const VALID_VIEW_MODES = new Set(VIEW_MODE_OPTIONS.map((option) => option.value));
+
+type SortKind = "docker" | "storage";
 
 interface CardFields {
   systemInfo?: boolean;
@@ -16,6 +29,7 @@ interface CardFields {
   /** Docker workloads can also be paused or have an update. */
   updates?: boolean;
   sort?: SortKind;
+  showIcons?: boolean;
   readOnly?: boolean;
   protectedContainers?: boolean;
   protectedVms?: boolean;
@@ -30,6 +44,8 @@ const fieldsByType: Record<string, CardFields> = {
     viewMode: true,
     filter: true,
     updates: true,
+    sort: "docker",
+    showIcons: true,
     readOnly: true,
     protectedContainers: true,
   },
@@ -43,6 +59,7 @@ const fieldsByType: Record<string, CardFields> = {
     viewMode: true,
     filter: true,
     updates: true,
+    showIcons: true,
     readOnly: true,
     protectedContainers: true,
     protectedVms: true,
@@ -63,6 +80,7 @@ const LABELS: Record<string, string> = {
   default_filter: "Default filter",
   default_sort: "Default sort",
   show_system_info: "Show system details",
+  show_icons: "Show container icons",
   read_only: "Read-only mode",
   protected_containers: "Protected containers",
   protected_vms: "Protected virtual machines",
@@ -71,6 +89,8 @@ const LABELS: Record<string, string> = {
 const HELPERS: Record<string, string> = {
   server: "Leave empty to use the first Unraid server.",
   title: "Leave empty for the default title.",
+  show_icons:
+    "Load external Docker container icon images. Turn off to use the built-in Docker icon only.",
   read_only: "Hide state-changing controls on this card while keeping details active.",
   protected_containers:
     "Hide power controls for selected containers. Type a name to protect an offline container.",
@@ -83,6 +103,7 @@ const DEFAULTS: Partial<CardConfig> = {
   view_mode: "grid",
   default_filter: "all",
   show_system_info: true,
+  show_icons: true,
   read_only: false,
   protected_containers: [],
   protected_vms: [],
@@ -105,7 +126,13 @@ const FILTER_LABELS: Record<string, string> = {
   updates: "Updates",
 };
 
-const SORT_OPTIONS: Record<SortKind, ReadonlyArray<{ value: string; label: string }>> = {
+const SORT_OPTIONS: Record<SortKind, readonly SelectOption[]> = {
+  docker: [
+    { value: "default", label: "Default (status, then name)" },
+    { value: "name", label: "Name (A–Z)" },
+    { value: "cpu", label: "CPU usage (high to low)" },
+    { value: "ram", label: "RAM usage (high to low)" },
+  ],
   storage: [
     { value: "slot", label: "Slot / Name" },
     { value: "usage", label: "Fullest %" },
@@ -114,6 +141,7 @@ const SORT_OPTIONS: Record<SortKind, ReadonlyArray<{ value: string; label: strin
 };
 
 const SORT_DEFAULTS: Record<SortKind, string> = {
+  docker: "default",
   storage: "slot",
 };
 
@@ -267,10 +295,7 @@ export function cardFormSchema(
       selector: {
         select: {
           mode: "dropdown",
-          options: [
-            { value: "grid", label: "Grid (icons and status)" },
-            { value: "list", label: "List (detailed table)" },
-          ],
+          options: [...VIEW_MODE_OPTIONS],
         },
       },
     });
@@ -302,6 +327,9 @@ export function cardFormSchema(
   }
   if (fields.systemInfo) {
     schema.push({ name: "show_system_info", selector: { boolean: {} } });
+  }
+  if (fields.showIcons) {
+    schema.push({ name: "show_icons", selector: { boolean: {} } });
   }
   if (fields.readOnly) {
     schema.push({ name: "read_only", selector: { boolean: {} } });
@@ -363,6 +391,7 @@ export function assertCardConfig(config: CardConfig): void {
     default_filter,
     default_sort,
     show_system_info,
+    show_icons,
     read_only,
     protected_containers,
     protected_vms,
@@ -374,7 +403,11 @@ export function assertCardConfig(config: CardConfig): void {
     throw new Error("'title' must be text.");
   }
   // Options this card's form doesn't show are kept as they are.
-  if (fields.viewMode && view_mode !== undefined && !["grid", "list"].includes(view_mode)) {
+  if (
+    fields.viewMode &&
+    view_mode !== undefined &&
+    (typeof view_mode !== "string" || !VALID_VIEW_MODES.has(view_mode))
+  ) {
     throw new Error(`'view_mode: ${String(view_mode)}' is not supported here.`);
   }
   if (
@@ -396,6 +429,13 @@ export function assertCardConfig(config: CardConfig): void {
     typeof show_system_info !== "boolean"
   ) {
     throw new Error("'show_system_info' must be true or false.");
+  }
+  if (
+    fields.showIcons &&
+    show_icons !== undefined &&
+    typeof show_icons !== "boolean"
+  ) {
+    throw new Error("'show_icons' must be true or false.");
   }
   if (fields.readOnly && read_only !== undefined && typeof read_only !== "boolean") {
     throw new Error("'read_only' must be true or false.");

@@ -20,6 +20,12 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - Expanding the banner shows clickable rows that open Home Assistant `more-info` dialogs. The banner omits disabled monitoring categories and flags `unavailable` health entities as warnings.
   - Docker and Virtual Machines summary chips show running workload counts when those entities exist. Inside the Unified Dashboard card, clicking a chip opens the Docker or VMs tab.
   - The Unified Dashboard card shows a server switcher in the header when two or more Unraid server devices exist. Switching servers updates the embedded panel and keeps the active tab selected. Standalone cards stay fixed to their configured server.
+- Upgrade the Docker Containers card with Compact view, live search, sorting, Open WebUI links, and external icon control ([#514](https://github.com/tinkerologie/ha-unraid/issues/514)):
+  - Add a `compact` view mode (`view_mode: "grid" | "list" | "compact"`) and a live toolbar switcher in the Docker card.
+  - Show a labeled search input when more than four Docker containers exist. Search filters with the active status tab and announces filtered counts to screen readers.
+  - Add live sorting by Default, Name A–Z, CPU usage, and RAM usage. The card hides CPU and RAM sort choices when no container reports those sensors. The standalone Docker card editor persists `default_sort`.
+  - Show an Open WebUI link on running containers that report a valid `http:` or `https:` `web_ui_url`. The link opens in a new tab and stays visible in **Read-only mode** and on **Protected workloads**.
+  - Add `show_icons` (default `true`) to the Docker and Unified Dashboard cards and editors. Setting `show_icons: false` omits external icon images and renders the built-in Docker icon.
 - Add disk role grouping and disk sorting to the Storage Array & Disks dashboard card ([#516](https://github.com/tinkerologie/ha-unraid/issues/516)):
   - The Storage card groups disks under **Parity**, **Array Disks**, **Pools / Cache**, and **Flash (Boot)** headings in fixed order. It hides sections that have zero disks.
   - Disk classification checks `attributes.type` first without case sensitivity, then uses disk name matching when `type` is absent.

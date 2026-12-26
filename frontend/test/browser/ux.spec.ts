@@ -173,6 +173,8 @@ test("editors load Home Assistant's form and only show the fields that apply", a
       "title",
       "view_mode",
       "default_filter",
+      "default_sort",
+      "show_icons",
       "read_only",
       "protected_containers",
     ],
@@ -185,6 +187,7 @@ test("editors load Home Assistant's form and only show the fields that apply", a
       "view_mode",
       "default_filter",
       "show_system_info",
+      "show_icons",
       "read_only",
       "protected_containers",
       "protected_vms",
@@ -632,7 +635,7 @@ test("parity and disk-spin controls keep existing mocked service payloads", asyn
   ]);
 });
 
-for (const mode of ["grid", "list"]) {
+for (const mode of ["grid", "list", "compact"]) {
   test(`Docker ${mode} pause cancellation and resume work by keyboard at 300px`, async ({ page }) => {
     await page.evaluate(async (view_mode) => {
       const card = document.querySelector("#docker-card") as HTMLElement & {

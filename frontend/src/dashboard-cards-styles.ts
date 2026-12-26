@@ -525,6 +525,103 @@ export const dashboardCardStyles = [
       background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
       color: var(--unraid-text);
     }
+    a.btn,
+    a.btn-icon,
+    a.compact-btn {
+      text-decoration: none;
+    }
+    .view-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--ha-space-1, 4px);
+    }
+    .view-mode-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: var(--ha-space-10, 40px);
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid var(--unraid-control-border);
+      background: transparent;
+      color: var(--unraid-subtext);
+      transition: background-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    .view-mode-btn:hover {
+      background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
+      color: var(--unraid-text);
+    }
+    .view-mode-btn.active {
+      background: color-mix(in srgb, var(--unraid-primary) 12%, var(--unraid-card-bg));
+      color: var(--unraid-text);
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
+    .compact-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-1, 4px);
+    }
+    .compact-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px);
+      border-radius: var(--ha-border-radius-md, 8px);
+      background: color-mix(in srgb, var(--unraid-text) 3%, transparent);
+      border: 1px solid var(--unraid-border);
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      transition: border-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    .compact-row:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
+    .compact-name-button {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      min-block-size: var(--ha-space-10, 40px);
+      flex: 1;
+      border: 0;
+      background: transparent;
+      padding: var(--ha-space-1, 4px);
+      border-radius: var(--ha-border-radius-md, 8px);
+      color: var(--unraid-text);
+    }
+    .compact-name-button .workload-avatar {
+      width: 22px;
+      height: 22px;
+    }
+    .compact-meta {
+      font-size: var(--ha-font-size-s, 12px);
+      color: var(--unraid-subtext);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .compact-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-1, 4px);
+      flex-shrink: 0;
+    }
+    .compact-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: var(--ha-space-10, 40px);
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--unraid-subtext);
+    }
+    .compact-btn:hover {
+      background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
+      color: var(--unraid-text);
+    }
     .container-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
@@ -713,6 +810,47 @@ export const dashboardCardStyles = [
       min-block-size: var(--ha-space-14, 56px);
       font: inherit;
     }
+    .workload-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+    }
+    .workload-search {
+      flex: 1 1 160px;
+      min-width: 0;
+    }
+    input[type="search"].search-input {
+      width: 100%;
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-lg, 12px);
+      border: 1px solid var(--unraid-control-border);
+      background: var(--unraid-card-bg);
+      color: var(--unraid-text);
+      font-size: var(--ha-font-size-m, 14px);
+      box-sizing: border-box;
+    }
+    input[type="search"].search-input::placeholder {
+      color: var(--unraid-subtext);
+    }
+    .toolbar-select {
+      min-block-size: var(--ha-space-10, 40px);
+      max-inline-size: 100%;
+      min-width: 0;
+      padding: var(--ha-space-1, 4px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid var(--unraid-control-border);
+      background: var(--unraid-card-bg);
+      color: var(--unraid-text);
+      font-size: var(--ha-font-size-m, 14px);
+      font-weight: var(--ha-font-weight-medium, 500);
+      cursor: pointer;
+    }
+    .toolbar-select:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
     label {
       font-size: var(--ha-font-size-s, 12px);
       color: var(--unraid-subtext);
@@ -754,6 +892,18 @@ export const dashboardCardStyles = [
       }
       .tile-main {
         flex-basis: 100%;
+      }
+      .compact-row {
+        flex-wrap: wrap;
+      }
+      .compact-name-button {
+        flex-basis: 100%;
+      }
+      .compact-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-inline-start: auto;
+        max-width: 100%;
       }
       .network-row .row-left {
         flex-wrap: wrap;
