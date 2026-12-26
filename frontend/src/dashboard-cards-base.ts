@@ -589,14 +589,14 @@ export abstract class BaseUnraidCard extends LitElement {
 
   /** Toggle switch service call */
   protected async toggleEntity(entityId: string): Promise<void> {
-    if (!this.hass) return;
+    if (!this.hass || this.isReadOnly()) return;
     const domain = entityId.split(".")[0] || "homeassistant";
     await this.hass.callService(domain, "toggle", { entity_id: entityId });
   }
 
   /** Press button service call */
   protected async pressButton(entityId: string): Promise<void> {
-    if (!this.hass) return;
+    if (!this.hass || this.isReadOnly()) return;
     await this.hass.callService("button", "press", { entity_id: entityId });
   }
 

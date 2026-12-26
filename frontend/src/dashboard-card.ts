@@ -1,5 +1,9 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
-import { DASHBOARD_CARD_TAG, DASHBOARD_EDITOR_TAG } from "./config";
+import {
+  DASHBOARD_CARD_TAG,
+  DASHBOARD_EDITOR_TAG,
+  type CardConfig,
+} from "./config";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidDashboardCardEditor } from "./dashboard-cards-editor";
 import type { DeviceRegistryEntry } from "./ha-types";
@@ -34,6 +38,16 @@ const dashboardTabs = [
 ] as const;
 type ActiveTab = (typeof dashboardTabs)[number]["id"];
 
+const PANEL_CARD_TYPES: Record<ActiveTab, string> = {
+  overview: "custom:unraid-server-card",
+  storage: "custom:unraid-storage-card",
+  shares: "custom:unraid-shares-card",
+  network: "custom:unraid-network-card",
+  docker: "custom:unraid-docker-card",
+  ups: "custom:unraid-ups-card",
+  vms: "custom:unraid-vm-card",
+};
+
 export class UnraidDashboardCard extends BaseUnraidCard {
   static override editorTag = DASHBOARD_EDITOR_TAG;
 
@@ -46,6 +60,12 @@ export class UnraidDashboardCard extends BaseUnraidCard {
   declare _activeTab: ActiveTab;
   declare _selectedServer: string | undefined;
   private _lastConfigServer: string | undefined;
+  private _panelConfigCache?: {
+    sourceConfig: CardConfig;
+    serverId: string | undefined;
+    tab: ActiveTab;
+    config: CardConfig;
+  };
 
   constructor() {
     super();
@@ -64,14 +84,50 @@ export class UnraidDashboardCard extends BaseUnraidCard {
     }
   }
 
-  private resolveSelectedDevice(): DeviceRegistryEntry | undefined {
-    const devices = this.getUnraidDevices();
+  private resolveSelectedDevice(
+    devices: readonly DeviceRegistryEntry[]
+  ): DeviceRegistryEntry | undefined {
     if (devices.length === 0) return undefined;
     if (this._selectedServer) {
       const selected = devices.find((d) => d.id === this._selectedServer);
       if (selected) return selected;
     }
-    return this.getActiveDevice();
+    if (this.config.server) {
+      const normalized = this.config.server.toLowerCase();
+      const match = devices.find(
+        (d) =>
+          d.id === this.config.server ||
+          d.name?.toLowerCase() === normalized ||
+          d.name_by_user?.toLowerCase() === normalized
+      );
+      if (match) return match;
+    }
+    return devices[0];
+  }
+
+  private getPanelConfig(activeServerId: string | undefined): CardConfig {
+    const cache = this._panelConfigCache;
+    if (
+      cache &&
+      cache.sourceConfig === this.config &&
+      cache.serverId === activeServerId &&
+      cache.tab === this._activeTab
+    ) {
+      return cache.config;
+    }
+    const config: CardConfig = {
+      ...this.config,
+      embedded: true,
+      ...(activeServerId ? { server: activeServerId } : {}),
+      type: PANEL_CARD_TYPES[this._activeTab],
+    };
+    this._panelConfigCache = {
+      sourceConfig: this.config,
+      serverId: activeServerId,
+      tab: this._activeTab,
+      config,
+    };
+    return config;
   }
 
   private handleServerChange = (event: Event): void => {
@@ -111,53 +167,49 @@ export class UnraidDashboardCard extends BaseUnraidCard {
   private renderActivePanel(
     activeServerId?: string
   ): TemplateResult | typeof nothing {
-    const config = {
-      ...this.config,
-      embedded: true,
-      ...(activeServerId ? { server: activeServerId } : {}),
-    };
+    const panelConfig = this.getPanelConfig(activeServerId);
     switch (this._activeTab) {
       case "overview":
         return html`<unraid-server-card
           .hass=${this.hass}
-          .config=${{ ...config, type: "custom:unraid-server-card" }}
+          .config=${panelConfig}
         ></unraid-server-card>`;
       case "storage":
         return html`<unraid-storage-card
           .hass=${this.hass}
-          .config=${{ ...config, type: "custom:unraid-storage-card" }}
+          .config=${panelConfig}
         ></unraid-storage-card>`;
       case "shares":
         return html`<unraid-shares-card
           .hass=${this.hass}
-          .config=${{ ...config, type: "custom:unraid-shares-card" }}
+          .config=${panelConfig}
         ></unraid-shares-card>`;
       case "network":
         return html`<unraid-network-card
           .hass=${this.hass}
-          .config=${{ ...config, type: "custom:unraid-network-card" }}
+          .config=${panelConfig}
         ></unraid-network-card>`;
       case "docker":
         return html`<unraid-docker-card
           .hass=${this.hass}
-          .config=${{ ...config, type: "custom:unraid-docker-card" }}
+          .config=${panelConfig}
         ></unraid-docker-card>`;
       case "ups":
         return html`<unraid-ups-card
           .hass=${this.hass}
-          .config=${{ ...config, type: "custom:unraid-ups-card" }}
+          .config=${panelConfig}
         ></unraid-ups-card>`;
       case "vms":
         return html`<unraid-vm-card
           .hass=${this.hass}
-          .config=${{ ...config, type: "custom:unraid-vm-card" }}
+          .config=${panelConfig}
         ></unraid-vm-card>`;
     }
   }
 
   protected override render(): TemplateResult {
     const devices = this.getUnraidDevices();
-    const device = this.resolveSelectedDevice();
+    const device = this.resolveSelectedDevice(devices);
     const serverName =
       this.config.title || device?.name_by_user || device?.name || "Unraid Server";
     return html`

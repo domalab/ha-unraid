@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { extractEntityVmSlug, findMatchingVmEntity } from "./card-utils";
 import { VM_CARD_TAG, VM_EDITOR_TAG } from "./config";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidVmCardEditor } from "./dashboard-cards-editor";
@@ -32,80 +33,6 @@ interface VmItem {
   rebootEntityId?: string;
 }
 
-const VM_ENTITY_PREFIXES = [
-  /^.*?_vm_reboot_/,
-  /^vm_reboot_/,
-  /^.*?_reboot_vm_/,
-  /^reboot_vm_/,
-  /^.*?_vm_pause_/,
-  /^vm_pause_/,
-  /^.*?_pause_vm_/,
-  /^pause_vm_/,
-  /^.*?_vm_resume_/,
-  /^vm_resume_/,
-  /^.*?_resume_vm_/,
-  /^resume_vm_/,
-  /^.*?_virtual_machine_status_/,
-  /^virtual_machine_status_/,
-  /^.*?_virtual_machine_/,
-  /^virtual_machine_/,
-  /^.*?_vm_/,
-  /^vm_/,
-];
-
-function extractEntityVmSlug(entityId: string): string {
-  const objectId = entityId.split(".")[1] || "";
-  let slug = objectId;
-  for (const prefix of VM_ENTITY_PREFIXES) {
-    if (prefix.test(slug)) {
-      slug = slug.replace(prefix, "");
-      break;
-    }
-  }
-  slug = slug.replace(/_status$/, "").replace(/_virtual_machine$/, "");
-  return slug || objectId;
-}
-
-function slugifyVmName(name: string): string {
-  return name
-    .trim()
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "_")
-    .replace(/^_|_$/g, "");
-}
-
-function findMatchingVmEntity(
-  entities: readonly HassEntity[],
-  sw: HassEntity,
-  slug: string
-): HassEntity | undefined {
-  const vmName =
-    typeof sw.attributes.vm_name === "string" && sw.attributes.vm_name.trim()
-      ? sw.attributes.vm_name.trim()
-      : undefined;
-  if (vmName) {
-    const byAttr = entities.find(
-      (entity) =>
-        typeof entity.attributes.vm_name === "string" &&
-        entity.attributes.vm_name.trim() === vmName
-    );
-    if (byAttr) return byAttr;
-  }
-  const bySlug = entities.find(
-    (entity) => extractEntityVmSlug(entity.entity_id) === slug
-  );
-  if (bySlug) return bySlug;
-  if (vmName) {
-    const nameSlug = slugifyVmName(vmName);
-    if (nameSlug && nameSlug !== slug) {
-      return entities.find(
-        (entity) => extractEntityVmSlug(entity.entity_id) === nameSlug
-      );
-    }
-  }
-  return undefined;
-}
-
 export class UnraidVmCard extends BaseUnraidCard {
   static override editorTag = VM_EDITOR_TAG;
 
@@ -134,7 +61,16 @@ export class UnraidVmCard extends BaseUnraidCard {
     super.willUpdate(changedProperties);
     if (changedProperties.has("config")) {
       const previous = changedProperties.get("config") as
-        { default_filter?: string; default_sort?: string; view_mode?: string } | undefined;
+        | {
+            server?: string;
+            default_filter?: string;
+            default_sort?: string;
+            view_mode?: string;
+          }
+        | undefined;
+      if (previous?.server !== this.config.server) {
+        this._searchQuery = "";
+      }
       if (previous?.default_filter !== this.config.default_filter) {
         const filter = this.config.default_filter;
         this._filter =
@@ -155,11 +91,20 @@ export class UnraidVmCard extends BaseUnraidCard {
     }
   }
 
+  private isVmActionBlocked(rawName: string): boolean {
+    return (
+      this.isReadOnly() ||
+      this.getProtectedSet(this.config.protected_vms).has(rawName.trim())
+    );
+  }
+
   private async handleToggle(
     entityId: string,
     isRunning: boolean,
-    name: string
+    name: string,
+    rawName: string
   ): Promise<void> {
+    if (this.isVmActionBlocked(rawName)) return;
     if (isRunning) {
       const confirmed = await this.confirmAction({
         title: "Shut down virtual machine",
@@ -167,34 +112,49 @@ export class UnraidVmCard extends BaseUnraidCard {
         confirmText: "Shut down",
         destructive: true,
       });
-      if (!confirmed) {
+      if (!confirmed || this.isVmActionBlocked(rawName)) {
         return;
       }
     }
     await this.toggleEntity(entityId);
   }
 
-  private async handlePause(entityId: string, name: string): Promise<void> {
+  private async handlePause(
+    entityId: string,
+    name: string,
+    rawName: string
+  ): Promise<void> {
+    if (this.isVmActionBlocked(rawName)) return;
     const confirmed = await this.confirmAction({
       title: "Pause virtual machine",
       text: `Are you sure you want to pause virtual machine "${name}"?`,
       confirmText: "Pause",
       destructive: true,
     });
-    if (!confirmed) {
+    if (!confirmed || this.isVmActionBlocked(rawName)) {
       return;
     }
     await this.pressButton(entityId);
   }
 
-  private async handleReboot(entityId: string, name: string): Promise<void> {
+  private async handleResume(entityId: string, rawName: string): Promise<void> {
+    if (this.isVmActionBlocked(rawName)) return;
+    await this.pressButton(entityId);
+  }
+
+  private async handleReboot(
+    entityId: string,
+    name: string,
+    rawName: string
+  ): Promise<void> {
+    if (this.isVmActionBlocked(rawName)) return;
     const confirmed = await this.confirmAction({
       title: "Reboot virtual machine",
       text: `Are you sure you want to reboot virtual machine "${name}"?`,
       confirmText: "Reboot",
       destructive: true,
     });
-    if (!confirmed) {
+    if (!confirmed || this.isVmActionBlocked(rawName)) {
       return;
     }
     await this.pressButton(entityId);
@@ -209,7 +169,7 @@ export class UnraidVmCard extends BaseUnraidCard {
     const resume = v.isPaused;
     const label = `${resume ? "Resume" : "Pause"} ${v.name}`;
     const btnClass =
-      mode === "grid" ? "btn-icon" : mode === "compact" ? "btn-compact" : "btn";
+      mode === "grid" ? "btn-icon" : mode === "compact" ? "compact-btn" : "btn";
     const iconSize = mode === "grid" ? 20 : mode === "compact" ? 18 : 13;
     return html`
       <button
@@ -219,12 +179,12 @@ export class UnraidVmCard extends BaseUnraidCard {
         title=${label}
         aria-label=${label}
         ?disabled=${!v.isAvailable || action.state === "unavailable"}
-        @click=${async (event: Event) => {
+        @click=${(event: Event) => {
           event.stopPropagation();
           if (resume) {
-            await this.pressButton(action.entity_id);
+            void this.handleResume(action.entity_id, v.rawName);
           } else {
-            await this.handlePause(action.entity_id, v.name);
+            void this.handlePause(action.entity_id, v.name, v.rawName);
           }
         }}
       >
@@ -241,7 +201,7 @@ export class UnraidVmCard extends BaseUnraidCard {
     isProtected: boolean
   ): TemplateResult {
     const btnClass =
-      mode === "grid" ? "btn-icon" : mode === "compact" ? "btn-compact" : "btn";
+      mode === "grid" ? "btn-icon" : mode === "compact" ? "compact-btn" : "btn";
     const iconSize = mode === "grid" ? 20 : mode === "compact" ? 18 : 13;
     const powerLabel = `${v.isRunning ? "Stop" : "Start"} ${v.name}`;
     return html`
@@ -278,7 +238,7 @@ export class UnraidVmCard extends BaseUnraidCard {
                         ?disabled=${!v.isRunning}
                         @click=${(e: Event) => {
                           e.stopPropagation();
-                          void this.handleReboot(v.rebootEntityId!, v.name);
+                          void this.handleReboot(v.rebootEntityId!, v.name, v.rawName);
                         }}
                       >
                         ${iconTemplate(mdiRestart, iconSize)}
@@ -300,7 +260,12 @@ export class UnraidVmCard extends BaseUnraidCard {
                 ?disabled=${!v.isRunning && !v.isStopped}
                 @click=${(e: Event) => {
                   e.stopPropagation();
-                  void this.handleToggle(v.switchEntityId, v.isRunning, v.name);
+                  void this.handleToggle(
+                    v.switchEntityId,
+                    v.isRunning,
+                    v.name,
+                    v.rawName
+                  );
                 }}
               >
                 ${iconTemplate(mdiPower, iconSize)}
@@ -393,8 +358,9 @@ export class UnraidVmCard extends BaseUnraidCard {
     const runningCount = vms.filter((v) => v.isRunning).length;
     const pausedCount = vms.filter((v) => v.isPaused).length;
     const stoppedCount = vms.filter((v) => v.isStopped).length;
-    const query = this._searchQuery.trim();
-    const queryLower = query.toLowerCase();
+    const showSearch = vms.length > 4;
+    const rawQuery = showSearch ? this._searchQuery.trim() : "";
+    const queryLower = rawQuery.toLowerCase();
     const filtered = vms.filter((vm) => {
       const statusMatch =
         this._filter === "running"
@@ -486,7 +452,7 @@ export class UnraidVmCard extends BaseUnraidCard {
             <label for="vm-sort" class="sr-only">Sort virtual machines</label>
             <select
               id="vm-sort"
-              class="sort-select"
+              class="toolbar-select"
               .value=${this._sort}
               @change=${(e: Event) => {
                 const value = (e.target as HTMLSelectElement).value;
@@ -499,7 +465,7 @@ export class UnraidVmCard extends BaseUnraidCard {
             <div class="view-switcher" role="group" aria-label="View mode">
               <button
                 type="button"
-                class="view-btn ${this._viewMode === "grid" ? "active" : ""}"
+                class="view-mode-btn ${this._viewMode === "grid" ? "active" : ""}"
                 title="Grid view"
                 aria-label="Grid view"
                 aria-pressed=${this._viewMode === "grid"}
@@ -509,7 +475,7 @@ export class UnraidVmCard extends BaseUnraidCard {
               </button>
               <button
                 type="button"
-                class="view-btn ${this._viewMode === "list" ? "active" : ""}"
+                class="view-mode-btn ${this._viewMode === "list" ? "active" : ""}"
                 title="List view"
                 aria-label="List view"
                 aria-pressed=${this._viewMode === "list"}
@@ -519,7 +485,7 @@ export class UnraidVmCard extends BaseUnraidCard {
               </button>
               <button
                 type="button"
-                class="view-btn ${this._viewMode === "compact" ? "active" : ""}"
+                class="view-mode-btn ${this._viewMode === "compact" ? "active" : ""}"
                 title="Compact view"
                 aria-label="Compact view"
                 aria-pressed=${this._viewMode === "compact"}
@@ -532,7 +498,7 @@ export class UnraidVmCard extends BaseUnraidCard {
         </div>
 
         ${
-          vms.length > 4
+          showSearch
             ? html`
                 <div class="workload-search">
                   <label for="vm-search" class="sr-only">
@@ -560,8 +526,8 @@ export class UnraidVmCard extends BaseUnraidCard {
             ? html`<div class="empty-state" role="status">
                 ${vms.length === 0
                   ? "No virtual machines found. VM monitoring can be off in the integration options."
-                  : query
-                    ? `No virtual machines match "${query}"`
+                  : rawQuery
+                    ? `No virtual machines match "${rawQuery}"`
                     : `No ${this._filter} virtual machines`}
               </div>`
             : this._viewMode === "grid"
@@ -614,7 +580,7 @@ export class UnraidVmCard extends BaseUnraidCard {
                           <div class="compact-row">
                             <button
                               type="button"
-                              class="compact-main"
+                              class="compact-name-button"
                               title="${v.rawName}"
                               aria-label="Show details for ${v.name}, ${v.status}"
                               @click=${() => this.openMoreInfo(v.switchEntityId)}

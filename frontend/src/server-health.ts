@@ -1,3 +1,9 @@
+import {
+  evaluateDiskTemperature,
+  isSsdOrNvme,
+  parseTemperatureReading,
+  type TemperatureReading,
+} from "./card-utils";
 import type { EntityRegistryEntry, HassEntity } from "./ha-types";
 import { formatDiskName } from "./storage-card";
 
@@ -44,11 +50,6 @@ export interface ServerHealthInput {
   entityRegistry?: Record<string, EntityRegistryEntry>;
 }
 
-const HDD_TEMP_WARNING_C = 45;
-const HDD_TEMP_CRITICAL_C = 55;
-const SSD_TEMP_WARNING_C = 60;
-const SSD_TEMP_CRITICAL_C = 70;
-
 const UPS_ERROR_TOKENS = new Set([
   "LOWBATT",
   "LB",
@@ -91,40 +92,6 @@ function parseNonNegativeInt(value: unknown): number | null {
     return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : null;
   }
   return null;
-}
-
-function parseTemperatureNumber(value: unknown): number | undefined {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : undefined;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed) return undefined;
-    const parsed = Number(trimmed);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-  return undefined;
-}
-
-interface ParsedTemperature {
-  display: string;
-  celsius: number;
-}
-
-function parseTemperature(
-  state: unknown,
-  unitAttr?: unknown
-): ParsedTemperature | undefined {
-  const displayValue = parseTemperatureNumber(state);
-  if (displayValue === undefined) return undefined;
-  const rawUnit = typeof unitAttr === "string" ? unitAttr.trim() : "";
-  const isFahrenheit = rawUnit === "°F" || rawUnit.toUpperCase() === "F";
-  const unit = isFahrenheit ? "°F" : "°C";
-  const celsius = isFahrenheit ? ((displayValue - 32) * 5) / 9 : displayValue;
-  return {
-    display: `${displayValue}${unit}`,
-    celsius,
-  };
 }
 
 function extractDiskToken(entityId: string): string {
@@ -240,12 +207,32 @@ function evaluateArrayCheck(
 
   if (arrayStarted && !isUnavailable(arrayStarted) && !isUnknown(arrayStarted)) {
     const started = arrayStarted.state.trim().toLowerCase() === "on";
+    if (!started) {
+      return {
+        id: "array",
+        category: "array",
+        label: "Array",
+        detail: "Stopped",
+        severity: "error",
+        entityId: arrayStarted.entity_id,
+      };
+    }
+    if (isUnavailable(arrayState)) {
+      return {
+        id: "array",
+        category: "array",
+        label: "Array",
+        detail: "Unavailable",
+        severity: "warning",
+        entityId: arrayState!.entity_id,
+      };
+    }
     return {
       id: "array",
       category: "array",
       label: "Array",
-      detail: started ? "Started" : "Stopped",
-      severity: started ? "healthy" : "error",
+      detail: "Started",
+      severity: "healthy",
       entityId: arrayStarted.entity_id,
     };
   }
@@ -273,7 +260,14 @@ function evaluateParityCheck(
   const validEntity = parityValid ?? parityStatus;
   if (!validEntity && !lastParityCheckErrors) return null;
 
-  if (validEntity?.state.trim().toLowerCase() === "on") {
+  const isLegacyParityActive =
+    !parityValid &&
+    parityStatus?.state.trim().toLowerCase() === "on" &&
+    ["running", "paused"].includes(
+      String(parityStatus.attributes?.status ?? "").trim().toLowerCase()
+    );
+
+  if (validEntity?.state.trim().toLowerCase() === "on" && !isLegacyParityActive) {
     return {
       id: "parity",
       category: "parity",
@@ -340,7 +334,7 @@ interface DiskRecord {
   rotational?: boolean;
   transport?: string;
   standby?: boolean;
-  temp?: ParsedTemperature;
+  temp?: TemperatureReading;
   errorCount: number;
 }
 
@@ -478,7 +472,7 @@ function evaluateDiskChecks(
     if (usageErrors !== null && usageErrors > record.errorCount) {
       record.errorCount = usageErrors;
     }
-    const usageTemp = parseTemperature(
+    const usageTemp = parseTemperatureReading(
       usage.attributes.temperature_celsius ?? usage.attributes.temperature
     );
     if (usageTemp) record.temp ??= usageTemp;
@@ -489,7 +483,7 @@ function evaluateDiskChecks(
     record.healthEntity ??= health;
     mergeDiskDriveMeta(record, health);
     mergeSpinState(record, health);
-    const healthTemp = parseTemperature(health.attributes.temperature);
+    const healthTemp = parseTemperatureReading(health.attributes.temperature);
     if (healthTemp) record.temp ??= healthTemp;
   }
 
@@ -499,7 +493,7 @@ function evaluateDiskChecks(
     mergeDiskDriveMeta(record, tempEntity);
     mergeSpinState(record, tempEntity);
     if (!isUnavailable(tempEntity) && !isUnknown(tempEntity)) {
-      const reading = parseTemperature(
+      const reading = parseTemperatureReading(
         tempEntity.state,
         tempEntity.attributes.unit_of_measurement
       );
@@ -528,12 +522,12 @@ function evaluateDiskChecks(
     if (!primaryEntityId) continue;
     firstEntityId ??= primaryEntityId;
 
-    const isSsd =
-      disk.rotational === false ||
-      disk.transport?.trim().toLowerCase() === "nvme";
-    const warnC = isSsd ? SSD_TEMP_WARNING_C : HDD_TEMP_WARNING_C;
-    const critC = isSsd ? SSD_TEMP_CRITICAL_C : HDD_TEMP_CRITICAL_C;
+    const isSsd = isSsdOrNvme(disk.rotational, disk.transport);
     const isStandby = disk.standby === true;
+    const thermal =
+      !isStandby && disk.temp
+        ? evaluateDiskTemperature(disk.temp.celsius, isSsd)
+        : "normal";
 
     if (disk.healthEntity?.state.trim().toLowerCase() === "on") {
       degradedChecks.push({
@@ -547,7 +541,7 @@ function evaluateDiskChecks(
       continue;
     }
 
-    if (!isStandby && disk.temp && disk.temp.celsius > critC) {
+    if (thermal === "critical" && disk.temp) {
       degradedChecks.push({
         id: `disk:${disk.key}`,
         category: "disks",
@@ -577,7 +571,7 @@ function evaluateDiskChecks(
       continue;
     }
 
-    if (!isStandby && disk.temp && disk.temp.celsius > warnC) {
+    if (thermal === "warning" && disk.temp) {
       degradedChecks.push({
         id: `disk:${disk.key}`,
         category: "disks",
@@ -612,6 +606,18 @@ function evaluateDiskChecks(
         detail: "Unavailable",
         severity: "warning",
         entityId: disk.errorEntity!.entity_id,
+      });
+      continue;
+    }
+
+    if (!isStandby && isUnavailable(disk.tempEntity)) {
+      degradedChecks.push({
+        id: `disk:${disk.key}`,
+        category: "disks",
+        label: disk.name,
+        detail: "Unavailable",
+        severity: "warning",
+        entityId: disk.tempEntity!.entity_id,
       });
       continue;
     }

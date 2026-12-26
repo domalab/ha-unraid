@@ -1,5 +1,13 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import {
+  evaluateDiskTemperature,
+  isSsdOrNvme,
+  parseByteSize,
+  parseTemperatureReading,
+  type TemperatureReading,
+  type TemperatureUnit,
+} from "./card-utils";
+import {
   STORAGE_CARD_TAG,
   STORAGE_EDITOR_TAG,
   type StorageSortMode,
@@ -29,20 +37,11 @@ const ARRAY_OPERATION_LABELS = new Map<string, string>([
   ["other", "Array Operation"],
 ]);
 
-// Unraid default.cfg disk temperature thresholds (°C, strict > matching exceed()).
-// Do not use ArrayDisk warning_temp/critical_temp attributes here: in Unraid's
-// GraphQL schema, ArrayDisk.warning and ArrayDisk.critical are disk space %
-// thresholds, not temperature thresholds.
-const HDD_TEMP_WARNING_C = 45;
-const HDD_TEMP_CRITICAL_C = 55;
-const SSD_TEMP_WARNING_C = 60;
-const SSD_TEMP_CRITICAL_C = 70;
-
 export type DiskHealthLevel = "healthy" | "warning" | "error";
 
 export type DiskRole = "parity" | "array" | "cache" | "boot";
 
-export type TemperatureUnit = "°C" | "°F";
+export type { TemperatureUnit };
 
 const DISK_SECTIONS: ReadonlyArray<{ role: DiskRole; label: string }> = [
   { role: "parity", label: "Parity" },
@@ -57,39 +56,12 @@ const STORAGE_SORT_OPTIONS: ReadonlyArray<{ value: StorageSortMode; label: strin
   { value: "used", label: "Most data" },
 ];
 
-const STORAGE_BYTE_MULTIPLIERS: Record<string, number> = {
-  b: 1,
-  kb: 1024,
-  kib: 1024,
-  mb: 1024 ** 2,
-  mib: 1024 ** 2,
-  gb: 1024 ** 3,
-  gib: 1024 ** 3,
-  tb: 1024 ** 4,
-  tib: 1024 ** 4,
-  pb: 1024 ** 5,
-  pib: 1024 ** 5,
-};
-
 function isStorageSortMode(value: unknown): value is StorageSortMode {
   return value === "slot" || value === "usage" || value === "used";
 }
 
 export function parseStorageBytes(value: unknown): number | null {
-  if (typeof value !== "string") return null;
-  const trimmed = value.trim();
-  if (!trimmed) return null;
-  const match = trimmed.match(
-    /^(\d+(?:\.\d+)?|\.\d+)\s*(b|kib|kb|mib|mb|gib|gb|tib|tb|pib|pb)$/i
-  );
-  if (!match || !match[1] || !match[2]) return null;
-  const amount = Number(match[1]);
-  const multiplier = STORAGE_BYTE_MULTIPLIERS[match[2].toLowerCase()];
-  if (!Number.isFinite(amount) || amount < 0 || multiplier === undefined) {
-    return null;
-  }
-  const bytes = amount * multiplier;
-  return Number.isFinite(bytes) ? bytes : null;
+  return parseByteSize(value) ?? null;
 }
 
 function parseNumericUsage(entity: HassEntity | undefined): number | null {
@@ -125,42 +97,8 @@ export interface DiskItem {
   totalSpace?: string;
 }
 
-interface TemperatureReading {
-  displayValue: number;
-  celsius: number;
-  unit: TemperatureUnit;
-}
-
-function parseTemperatureAttribute(value: unknown): number | undefined {
-  if (typeof value === "number") {
-    return Number.isFinite(value) ? value : undefined;
-  }
-  if (typeof value === "string") {
-    const trimmed = value.trim();
-    if (!trimmed) return undefined;
-    const parsed = Number(trimmed);
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-  return undefined;
-}
-
 function celsiusReading(value: unknown): TemperatureReading | undefined {
-  const celsius = parseTemperatureAttribute(value);
-  if (celsius === undefined) return undefined;
-  return { displayValue: celsius, celsius, unit: "°C" };
-}
-
-function parseTemperatureReading(
-  state: string,
-  unitAttr: unknown
-): TemperatureReading | undefined {
-  const displayValue = parseTemperatureAttribute(state);
-  if (displayValue === undefined) return undefined;
-  const rawUnit = typeof unitAttr === "string" ? unitAttr.trim() : "";
-  const isFahrenheit = rawUnit === "°F" || rawUnit.toUpperCase() === "F";
-  const unit: TemperatureUnit = isFahrenheit ? "°F" : "°C";
-  const celsius = isFahrenheit ? ((displayValue - 32) * 5) / 9 : displayValue;
-  return { displayValue, celsius, unit };
+  return parseTemperatureReading(value, "°C");
 }
 
 function applyTemperature(
@@ -168,24 +106,16 @@ function applyTemperature(
   reading: TemperatureReading | undefined
 ): void {
   if (!reading) return;
-  disk.temp = `${reading.displayValue}${reading.unit}`;
+  disk.temp = reading.display;
   disk.tempNum = reading.displayValue;
   disk.tempCelsius = reading.celsius;
   disk.tempUnit = reading.unit;
 }
 
-function isSolidStateDisk(
-  rotational: boolean | undefined,
-  transport: string | undefined
-): boolean {
-  return rotational === false || transport?.trim().toLowerCase() === "nvme";
-}
-
 function diskTempColor(tempCelsius: number, isSsd: boolean): string {
-  const warning = isSsd ? SSD_TEMP_WARNING_C : HDD_TEMP_WARNING_C;
-  const critical = isSsd ? SSD_TEMP_CRITICAL_C : HDD_TEMP_CRITICAL_C;
-  if (tempCelsius > critical) return "var(--unraid-error)";
-  if (tempCelsius > warning) return "var(--unraid-warning)";
+  const level = evaluateDiskTemperature(tempCelsius, isSsd);
+  if (level === "critical") return "var(--unraid-error)";
+  if (level === "warning") return "var(--unraid-warning)";
   return "var(--unraid-online)";
 }
 
@@ -643,6 +573,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
   }
 
   private async handleParityToggle(entityId: string, isChecking: boolean): Promise<void> {
+    if (this.isReadOnly()) return;
     if (isChecking) {
       const confirmed = await this.confirmAction({
         title: "Cancel parity check",
@@ -651,7 +582,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
         dismissText: "Keep running",
         destructive: true,
       });
-      if (!confirmed) {
+      if (!confirmed || this.isReadOnly()) {
         return;
       }
     }
@@ -737,7 +668,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
       Number.isFinite(tempCelsius) &&
       disk.temp !== "*" &&
       disk.temp !== "unavailable";
-    const isSsd = isSolidStateDisk(disk.rotational, disk.transport);
+    const isSsd = isSsdOrNvme(disk.rotational, disk.transport);
     const tempColor = hasValidTemp
       ? diskTempColor(tempCelsius, isSsd)
       : "var(--unraid-standby)";

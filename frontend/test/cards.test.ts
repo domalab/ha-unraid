@@ -3,12 +3,20 @@ import "../src/index";
 import { UnraidServerCard } from "../src/server-card";
 import { UnraidStorageCard, formatDiskName } from "../src/storage-card";
 import { UnraidSharesCard, formatShareName } from "../src/shares-card";
-import { UnraidDockerCard } from "../src/docker-card";
+import { UnraidDockerCard, validatedHttpUrl } from "../src/docker-card";
 import { UnraidUpsCard, formatRuntime } from "../src/ups-card";
 import { UnraidVmCard } from "../src/vm-card";
 import { UnraidDashboardCard } from "../src/dashboard-card";
 import { UnraidNetworkCard } from "../src/network-card";
+import { evaluateServerHealth } from "../src/server-health";
 import {
+  evaluateDiskTemperature,
+  isSsdOrNvme,
+  parseByteSize,
+  toCelsius,
+} from "../src/card-utils";
+import {
+  assertCardConfig,
   UnraidDashboardCardEditor,
   UnraidDockerCardEditor,
   UnraidVmCardEditor,
@@ -7013,5 +7021,808 @@ describe("VM grid, list, and compact view modes (#515)", () => {
         view_mode: "cards" as "grid",
       })
     ).toThrow("view_mode");
+  });
+});
+
+describe("Code review hardening & edge cases (#511)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as unknown as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function deferred<T>() {
+    let resolve!: (value: T) => void;
+    const promise = new Promise<T>((res) => {
+      resolve = res;
+    });
+    return { promise, resolve };
+  }
+
+  describe("1. validatedHttpUrl hardening", () => {
+    const malformedUrls = [
+      "http:foo",
+      "http:/foo",
+      "http:\\foo",
+      "http:\\\\evil.com",
+      "https:evil.com",
+      "http:///evil.com",
+      "https:///evil.com",
+      "javascript:alert(1)",
+      "http://example.com\\evil",
+      "http://example.com/\nfoo",
+      "http://example.com/\x00foo",
+      "http://example.com/\x7ffoo",
+      "http://",
+      "",
+      "   ",
+    ];
+
+    it.each(malformedUrls)("rejects malformed URL %j", (url) => {
+      expect(validatedHttpUrl(url)).toBeUndefined();
+    });
+
+    it("accepts valid http and https URLs", () => {
+      expect(validatedHttpUrl("http://192.168.1.10:32400/web")).toBe(
+        "http://192.168.1.10:32400/web"
+      );
+      expect(validatedHttpUrl(" https://plex.example.com/icon.png ")).toBe(
+        "https://plex.example.com/icon.png"
+      );
+    });
+
+    it.each([
+      "http:foo",
+      "http:/foo",
+      "http:\\foo",
+      "https:evil.com",
+      "javascript:alert(1)",
+    ])("rejects %j for both web_ui_url and icon_url on Docker card", async (badUrl) => {
+      const hass = createMockHass();
+      hass.states["switch.cube_docker_container_plex"] = {
+        entity_id: "switch.cube_docker_container_plex",
+        state: "on",
+        attributes: {
+          container_name: "plex",
+          status: "RUNNING",
+          web_ui_url: badUrl,
+          icon_url: badUrl,
+        },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", view_mode: "grid" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelector("a.webui-link")).toBeNull();
+      expect(card.shadowRoot!.querySelector(".workload-avatar img")).toBeNull();
+    });
+  });
+
+  describe("2. Read-only and post-confirmation re-checks", () => {
+    it("guards toggleEntity and pressButton directly when read_only is true", async () => {
+      const hass = createMockHass();
+      const card = new UnraidDockerCard();
+      card.setConfig({ type: "custom:unraid-docker-card", read_only: true });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      await (card as unknown as { toggleEntity: (id: string) => Promise<void> }).toggleEntity(
+        "switch.cube_docker_container_plex"
+      );
+      await (card as unknown as { pressButton: (id: string) => Promise<void> }).pressButton(
+        "button.cube_docker_container_restart_plex"
+      );
+      expect(hass.callService).not.toHaveBeenCalled();
+    });
+
+    it("cancels Docker stop/restart/pause when read_only or protected_containers flips mid-dialog", async () => {
+      const hass = createMockHass();
+      hass.states["button.cube_docker_container_restart_plex"] = {
+        entity_id: "button.cube_docker_container_restart_plex",
+        state: "unknown",
+        attributes: { container_name: "plex" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["button.cube_docker_container_pause_plex"] = {
+        entity_id: "button.cube_docker_container_pause_plex",
+        state: "unknown",
+        attributes: { container_name: "plex" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.entities = {
+        "switch.cube_docker_container_plex": {
+          entity_id: "switch.cube_docker_container_plex",
+          device_id: "dev_cube",
+          platform: "unraid",
+          translation_key: "docker_container",
+        },
+        "button.cube_docker_container_restart_plex": {
+          entity_id: "button.cube_docker_container_restart_plex",
+          device_id: "dev_cube",
+          platform: "unraid",
+          translation_key: "docker_container_restart",
+        },
+        "button.cube_docker_container_pause_plex": {
+          entity_id: "button.cube_docker_container_pause_plex",
+          device_id: "dev_cube",
+          platform: "unraid",
+          translation_key: "docker_container_pause",
+        },
+      };
+
+      const scenarios: Array<{
+        buttonLabel: string;
+        flipConfig: Record<string, unknown>;
+      }> = [
+        { buttonLabel: "Stop plex", flipConfig: { read_only: true } },
+        { buttonLabel: "Restart plex", flipConfig: { read_only: true } },
+        { buttonLabel: "Pause plex", flipConfig: { read_only: true } },
+        { buttonLabel: "Stop plex", flipConfig: { protected_containers: ["plex"] } },
+        { buttonLabel: "Restart plex", flipConfig: { protected_containers: ["plex"] } },
+        { buttonLabel: "Pause plex", flipConfig: { protected_containers: ["plex"] } },
+      ];
+
+      for (const { buttonLabel, flipConfig } of scenarios) {
+        const dialog = deferred<boolean>();
+        window.loadCardHelpers = vi.fn().mockResolvedValue({
+          showConfirmationDialog: vi.fn(() => dialog.promise),
+        });
+        const callService = vi.fn().mockResolvedValue(undefined);
+        const card = new UnraidDockerCard();
+        card.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+        card.hass = { ...hass, callService };
+        document.body.append(card);
+        await card.updateComplete;
+
+        const btn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+          `button[aria-label="${buttonLabel}"]`
+        )!;
+        expect(btn).not.toBeNull();
+        btn.click();
+
+        // Wait a microtask for showConfirmationDialog to be awaited, then flip config.
+        await Promise.resolve();
+        card.setConfig({
+          type: "custom:unraid-docker-card",
+          view_mode: "list",
+          ...flipConfig,
+        });
+        dialog.resolve(true);
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(callService).not.toHaveBeenCalled();
+        card.remove();
+      }
+    });
+
+    it("cancels VM stop/pause/reboot when read_only or protected_vms flips mid-dialog", async () => {
+      const hass = createMockHass();
+      hass.states["switch.cube_virtual_machine_ha"] = {
+        entity_id: "switch.cube_virtual_machine_ha",
+        state: "on",
+        attributes: { friendly_name: "Cube VM Home Assistant", vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["button.cube_vm_pause_ha"] = {
+        entity_id: "button.cube_vm_pause_ha",
+        state: "unknown",
+        attributes: { vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["button.cube_vm_reboot_ha"] = {
+        entity_id: "button.cube_vm_reboot_ha",
+        state: "unknown",
+        attributes: { vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const scenarios: Array<{
+        buttonLabel: string;
+        flipConfig: Record<string, unknown>;
+      }> = [
+        { buttonLabel: "Stop Home Assistant", flipConfig: { read_only: true } },
+        { buttonLabel: "Pause Home Assistant", flipConfig: { read_only: true } },
+        { buttonLabel: "Reboot Home Assistant", flipConfig: { read_only: true } },
+        {
+          buttonLabel: "Stop Home Assistant",
+          flipConfig: { protected_vms: ["Home Assistant"] },
+        },
+        {
+          buttonLabel: "Pause Home Assistant",
+          flipConfig: { protected_vms: ["Home Assistant"] },
+        },
+        {
+          buttonLabel: "Reboot Home Assistant",
+          flipConfig: { protected_vms: ["Home Assistant"] },
+        },
+      ];
+
+      for (const { buttonLabel, flipConfig } of scenarios) {
+        const dialog = deferred<boolean>();
+        window.loadCardHelpers = vi.fn().mockResolvedValue({
+          showConfirmationDialog: vi.fn(() => dialog.promise),
+        });
+        const callService = vi.fn().mockResolvedValue(undefined);
+        const card = new UnraidVmCard();
+        card.setConfig({ type: "custom:unraid-vm-card", view_mode: "list" });
+        card.hass = { ...hass, callService };
+        document.body.append(card);
+        await card.updateComplete;
+
+        const btn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+          `button[aria-label="${buttonLabel}"]`
+        )!;
+        expect(btn).not.toBeNull();
+        btn.click();
+
+        await Promise.resolve();
+        card.setConfig({
+          type: "custom:unraid-vm-card",
+          view_mode: "list",
+          ...flipConfig,
+        });
+        dialog.resolve(true);
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(callService).not.toHaveBeenCalled();
+        card.remove();
+      }
+    });
+
+    it("cancels Storage parity cancel when read_only flips to true mid-dialog", async () => {
+      const dialog = deferred<boolean>();
+      window.loadCardHelpers = vi.fn().mockResolvedValue({
+        showConfirmationDialog: vi.fn(() => dialog.promise),
+      });
+      const hass = createMockHass();
+      hass.states["binary_sensor.cube_parity_check_running"] = {
+        entity_id: "binary_sensor.cube_parity_check_running",
+        state: "on",
+        attributes: { status: "running" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["switch.cube_parity_check"] = {
+        entity_id: "switch.cube_parity_check",
+        state: "on",
+        attributes: {},
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = new UnraidStorageCard();
+      card.setConfig({ type: "custom:unraid-storage-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const btn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Cancel parity check"]'
+      )!;
+      expect(btn).not.toBeNull();
+      btn.click();
+
+      await Promise.resolve();
+      card.setConfig({ type: "custom:unraid-storage-card", read_only: true });
+      dialog.resolve(true);
+      await new Promise((r) => setTimeout(r, 0));
+
+      expect(hass.callService).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("3. Search reset, hidden search guard, and Docker config resets", () => {
+    function makeManyVmsHass(count: number): HomeAssistant {
+      const hass = createMockHass();
+      delete hass.states["switch.cube_virtual_machine_ha"];
+      for (let i = 1; i <= count; i++) {
+        const id = `switch.cube_virtual_machine_vm_${i}`;
+        hass.states[id] = {
+          entity_id: id,
+          state: "on",
+          attributes: { vm_name: `VM ${i}` },
+          last_changed: "",
+          last_updated: "",
+        };
+      }
+      return hass;
+    }
+
+    it("ignores hidden search query on VM card when VM count drops to <= 4 and resets on server change", async () => {
+      const card = new UnraidVmCard();
+      card.setConfig({ type: "custom:unraid-vm-card", server: "dev_cube" });
+      card.hass = makeManyVmsHass(5);
+      document.body.append(card);
+      await card.updateComplete;
+
+      const input = card.shadowRoot!.querySelector<HTMLInputElement>("#vm-search")!;
+      expect(input).not.toBeNull();
+      input.value = "VM 5";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+
+      // Shrink to 3 VMs: search input hides and all 3 VMs are visible (not hidden by stale query)
+      card.hass = makeManyVmsHass(3);
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector("#vm-search")).toBeNull();
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(3);
+
+      // Restore 5 VMs, type query, then switch server -> query resets to ""
+      card.hass = makeManyVmsHass(5);
+      await card.updateComplete;
+      const input2 = card.shadowRoot!.querySelector<HTMLInputElement>("#vm-search")!;
+      input2.value = "VM 1";
+      input2.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(1);
+
+      card.setConfig({ type: "custom:unraid-vm-card", server: "other_server" });
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelector<HTMLInputElement>("#vm-search")!.value).toBe(
+        ""
+      );
+      expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(5);
+    });
+
+    it("resets Docker search query on server change and resets view_mode / default_sort when cleared", async () => {
+      const hass = createMockHass();
+      for (let i = 1; i <= 5; i++) {
+        const id = `switch.cube_docker_container_app${i}`;
+        hass.states[id] = {
+          entity_id: id,
+          state: "on",
+          attributes: { container_name: `app${i}`, status: "RUNNING" },
+          last_changed: "",
+          last_updated: "",
+        };
+        hass.states[`sensor.cube_container_app${i}_cpu`] = {
+          entity_id: `sensor.cube_container_app${i}_cpu`,
+          state: String(i * 10),
+          attributes: { container_name: `app${i}`, unit_of_measurement: "%" },
+          last_changed: "",
+          last_updated: "",
+        };
+      }
+
+      const card = new UnraidDockerCard();
+      card.setConfig({
+        type: "custom:unraid-docker-card",
+        server: "dev_cube",
+        view_mode: "compact",
+        default_sort: "cpu",
+      });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelectorAll(".compact-row").length).toBeGreaterThan(0);
+      expect(
+        card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!.value
+      ).toBe("cpu");
+
+      const search = card.shadowRoot!.querySelector<HTMLInputElement>("#docker-search")!;
+      search.value = "app5";
+      search.dispatchEvent(new Event("input", { bubbles: true }));
+      await card.updateComplete;
+      expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(1);
+
+      // Clear view_mode and default_sort and change server
+      card.setConfig({ type: "custom:unraid-docker-card" });
+      await card.updateComplete;
+
+      expect(card.shadowRoot!.querySelectorAll(".container-tile").length).toBeGreaterThan(
+        1
+      );
+      expect(
+        card.shadowRoot!.querySelector<HTMLSelectElement>("#docker-sort")!.value
+      ).toBe("default");
+      expect(
+        card.shadowRoot!.querySelector<HTMLInputElement>("#docker-search")!.value
+      ).toBe("");
+    });
+  });
+
+  describe("4. Editor server scoping, assertCardConfig, and schema memoization", () => {
+    it("never leaks entities from another device into editor workload options", async () => {
+      const serverAId = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+      const serverBId = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb";
+      const hass: HomeAssistant = {
+        devices: {
+          [serverAId]: {
+            id: serverAId,
+            name: "nas",
+            identifiers: [["unraid", "uuid-a"]],
+          },
+          [serverBId]: {
+            id: serverBId,
+            name: "nas_backup",
+            identifiers: [["unraid", "uuid-b"]],
+          },
+        },
+        entities: {
+          // Server A has entities in the registry, but ZERO containers
+          "sensor.nas_cpu_usage": {
+            entity_id: "sensor.nas_cpu_usage",
+            device_id: serverAId,
+            platform: "unraid",
+            translation_key: "cpu_usage",
+          },
+          "switch.nas_backup_docker_container_vault_app": {
+            entity_id: "switch.nas_backup_docker_container_vault_app",
+            device_id: serverBId,
+            platform: "unraid",
+            translation_key: "docker_container",
+          },
+        },
+        states: {
+          "sensor.nas_cpu_usage": {
+            entity_id: "sensor.nas_cpu_usage",
+            state: "12",
+            attributes: {},
+            last_changed: "",
+            last_updated: "",
+          },
+          "switch.nas_backup_docker_container_vault_app": {
+            entity_id: "switch.nas_backup_docker_container_vault_app",
+            state: "on",
+            attributes: { container_name: "vault-app" },
+            last_changed: "",
+            last_updated: "",
+          },
+          // Even an unregistered state whose name happens to contain "nas" must not leak
+          // because Server A already has registry entries in hass.entities.
+          "switch.nas_backup_docker_container_unregistered": {
+            entity_id: "switch.nas_backup_docker_container_unregistered",
+            state: "on",
+            attributes: { container_name: "unregistered-other" },
+            last_changed: "",
+            last_updated: "",
+          },
+        },
+        callService: vi.fn(),
+      };
+
+      const editor = new UnraidDockerCardEditor();
+      editor.setConfig({ type: "custom:unraid-docker-card", server: serverAId });
+      editor.hass = hass;
+      document.body.append(editor);
+      await editor.updateComplete;
+
+      expect(selectOptions(editor, "protected_containers")).toEqual([]);
+
+      // Even if Server A has NO entries in hass.entities at all, entities registered to
+      // Server B must still never leak via fallback.
+      const hassNoServerAEntities: HomeAssistant = {
+        ...hass,
+        entities: {
+          "switch.nas_backup_docker_container_vault_app":
+            hass.entities!["switch.nas_backup_docker_container_vault_app"]!,
+        },
+      };
+      editor.hass = hassNoServerAEntities;
+      await editor.updateComplete;
+      expect(selectOptions(editor, "protected_containers")).not.toContain("vault-app");
+    });
+
+    it("discovers legacy _vm_ and _container_ switches when hass.entities is absent", async () => {
+      const hass = createMockHass();
+      hass.entities = undefined;
+      delete hass.states["switch.cube_virtual_machine_ha"];
+      delete hass.states["switch.cube_docker_container_plex"];
+      delete hass.states["switch.cube_docker_container_sonarr"];
+      hass.states["switch.cube_vm_ubuntu"] = {
+        entity_id: "switch.cube_vm_ubuntu",
+        state: "on",
+        attributes: { vm_name: "Ubuntu" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["switch.cube_container_jellyfin"] = {
+        entity_id: "switch.cube_container_jellyfin",
+        state: "on",
+        attributes: { container_name: "jellyfin" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const vmEditor = new UnraidVmCardEditor();
+      vmEditor.setConfig({ type: "custom:unraid-vm-card" });
+      vmEditor.hass = hass;
+      document.body.append(vmEditor);
+      await vmEditor.updateComplete;
+      expect(selectOptions(vmEditor, "protected_vms")).toEqual(["Ubuntu"]);
+
+      const dockerEditor = new UnraidDockerCardEditor();
+      dockerEditor.setConfig({ type: "custom:unraid-docker-card" });
+      dockerEditor.hass = hass;
+      document.body.append(dockerEditor);
+      await dockerEditor.updateComplete;
+      expect(selectOptions(dockerEditor, "protected_containers")).toEqual(["jellyfin"]);
+    });
+
+    it("assertCardConfig throws a clean Error on null, undefined, or non-object configs", () => {
+      for (const bad of [null, undefined, "bad", 42, {}]) {
+        expect(() => assertCardConfig(bad as never)).toThrow(
+          "Invalid card configuration"
+        );
+      }
+    });
+
+    it("memoizes editor schema across periodic hass ticks without rescanning states", async () => {
+      const hass = createMockHass();
+      const editor = new UnraidDockerCardEditor();
+      editor.setConfig({ type: "custom:unraid-docker-card" });
+      editor.hass = hass;
+      document.body.append(editor);
+      await editor.updateComplete;
+
+      const initialSchema = haForm(editor).schema;
+      const valuesSpy = vi.spyOn(Object, "values");
+
+      // Periodic hass tick with same states/entities/devices references
+      editor.hass = { ...hass };
+      await editor.updateComplete;
+
+      expect(haForm(editor).schema).toBe(initialSchema);
+      expect(valuesSpy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("5. Server Health Summary edge cases", () => {
+    const mkEntity = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+
+    it("ignores legacy parity_status on when status is running or paused", () => {
+      for (const status of ["running", "PAUSED"]) {
+        const summary = evaluateServerHealth({
+          parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", { status }),
+          diskHealthEntities: [],
+          diskUsageEntities: [],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(summary.severity).toBe("healthy");
+        expect(summary.checks[0]).toMatchObject({
+          id: "parity",
+          detail: "Valid",
+          severity: "healthy",
+        });
+      }
+
+      const invalid = evaluateServerHealth({
+        parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", {
+          status: "invalid",
+        }),
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(invalid.severity).toBe("error");
+      expect(invalid.checks[0]).toMatchObject({
+        id: "parity",
+        detail: "Invalid",
+        severity: "error",
+      });
+    });
+
+    it("flags array_state unavailable + array_started on symmetrically as a warning", () => {
+      const summary = evaluateServerHealth({
+        arrayState: mkEntity("sensor.cube_array_state", "unavailable"),
+        arrayStarted: mkEntity("binary_sensor.cube_array_started", "on"),
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(summary.severity).toBe("warning");
+      expect(summary.checks[0]).toMatchObject({
+        id: "array",
+        detail: "Unavailable",
+        severity: "warning",
+        entityId: "sensor.cube_array_state",
+      });
+
+      const stopped = evaluateServerHealth({
+        arrayState: mkEntity("sensor.cube_array_state", "unavailable"),
+        arrayStarted: mkEntity("binary_sensor.cube_array_started", "off"),
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(stopped.severity).toBe("error");
+      expect(stopped.checks[0]).toMatchObject({
+        id: "array",
+        detail: "Stopped",
+        severity: "error",
+      });
+    });
+
+    it("flags unavailable disk temperature sensor only for non-standby disks", () => {
+      const activeUnavailable = evaluateServerHealth({
+        diskHealthEntities: [
+          mkEntity("binary_sensor.cube_disk_1_health", "off", {
+            friendly_name: "Cube Disk 1 Health",
+            spinning: true,
+          }),
+        ],
+        diskUsageEntities: [],
+        diskTempEntities: [
+          mkEntity("sensor.cube_disk_1_temperature", "unavailable", {
+            friendly_name: "Cube Disk 1 Temperature",
+          }),
+        ],
+        diskErrorEntities: [],
+      });
+      expect(activeUnavailable.severity).toBe("warning");
+      expect(activeUnavailable.checks[0]).toMatchObject({
+        category: "disks",
+        label: "Disk 1",
+        detail: "Unavailable",
+        severity: "warning",
+        entityId: "sensor.cube_disk_1_temperature",
+      });
+
+      const standbyUnavailable = evaluateServerHealth({
+        diskHealthEntities: [
+          mkEntity("binary_sensor.cube_disk_1_health", "off", {
+            friendly_name: "Cube Disk 1 Health",
+            standby: true,
+          }),
+        ],
+        diskUsageEntities: [],
+        diskTempEntities: [
+          mkEntity("sensor.cube_disk_1_temperature", "unavailable", {
+            friendly_name: "Cube Disk 1 Temperature",
+          }),
+        ],
+        diskErrorEntities: [],
+      });
+      expect(standbyUnavailable.severity).toBe("healthy");
+    });
+  });
+
+  describe("6. UnraidDashboardCard panel config caching", () => {
+    it("reuses the exact panel config reference across periodic hass ticks and invalidates on tab/server/config change", async () => {
+      const hass = createMockHass();
+      hass.devices = {
+        dev_cube: {
+          id: "dev_cube",
+          name: "CUBE",
+          identifiers: [["unraid", "uuid-1"]],
+        },
+        dev_vault: {
+          id: "dev_vault",
+          name: "VAULT",
+          identifiers: [["unraid", "uuid-2"]],
+        },
+      };
+
+      const card = new UnraidDashboardCard();
+      card.setConfig({ type: "custom:unraid-dashboard-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const panel1 = card.shadowRoot!.querySelector<UnraidServerCard>(
+        "unraid-server-card"
+      )!;
+      const firstConfigRef = panel1.config;
+
+      // Periodic hass tick: child card receives identical config reference
+      card.hass = { ...hass };
+      await card.updateComplete;
+      expect(panel1.config).toBe(firstConfigRef);
+
+      // Switching server produces a new panel config with updated server ID
+      const switcher = card.shadowRoot!.querySelector<HTMLSelectElement>(
+        "select.server-switcher"
+      )!;
+      switcher.value = "dev_vault";
+      switcher.dispatchEvent(new Event("change", { bubbles: true }));
+      await card.updateComplete;
+      expect(panel1.config).not.toBe(firstConfigRef);
+      expect(panel1.config.server).toBe("dev_vault");
+
+      // Switching tab mounts the new panel with matching type
+      card.shadowRoot!.querySelector<HTMLButtonElement>("#tab-docker")!.click();
+      await card.updateComplete;
+      const dockerPanel = card.shadowRoot!.querySelector<UnraidDockerCard>(
+        "unraid-docker-card"
+      )!;
+      expect(dockerPanel.config.type).toBe("custom:unraid-docker-card");
+      expect(dockerPanel.config.server).toBe("dev_vault");
+    });
+  });
+
+  describe("7. Shared card-utils and Server card legacy VM chip matching", () => {
+    it("excludes paused VMs with legacy _vm_ naming and vm_name attributes in Server card chips", async () => {
+      const hass = createMockHass();
+      delete hass.states["switch.cube_virtual_machine_ha"];
+      hass.states["switch.cube_vm_home_assistant"] = {
+        entity_id: "switch.cube_vm_home_assistant",
+        state: "on",
+        attributes: { vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_vm_home_assistant_status"] = {
+        entity_id: "sensor.cube_vm_home_assistant_status",
+        state: "paused",
+        attributes: { vm_name: "Home Assistant" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["switch.cube_vm_ubuntu"] = {
+        entity_id: "switch.cube_vm_ubuntu",
+        state: "on",
+        attributes: { vm_name: "Ubuntu" },
+        last_changed: "",
+        last_updated: "",
+      };
+      hass.states["sensor.cube_vm_ubuntu_status"] = {
+        entity_id: "sensor.cube_vm_ubuntu_status",
+        state: "running",
+        attributes: { vm_name: "Ubuntu" },
+        last_changed: "",
+        last_updated: "",
+      };
+
+      const card = new UnraidServerCard();
+      card.setConfig({ type: "custom:unraid-server-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      const vmChip = [...card.shadowRoot!.querySelectorAll(".service-chip")].find((el) =>
+        el.textContent?.includes("Virtual Machines")
+      );
+      expect(vmChip?.textContent).toContain("1 of 2 running");
+    });
+
+    it("handles shared parseByteSize and thermal threshold utilities", () => {
+      expect(parseByteSize("1024 MiB")).toBe(1024 ** 3);
+      expect(parseByteSize("1 GB")).toBe(1024 ** 3);
+      expect(parseByteSize("0 B")).toBe(0);
+      expect(parseByteSize("")).toBeUndefined();
+      expect(parseByteSize("nope")).toBeUndefined();
+      expect(parseByteSize(null)).toBeUndefined();
+
+      expect(isSsdOrNvme(false, undefined)).toBe(true);
+      expect(isSsdOrNvme(undefined, "NVMe")).toBe(true);
+      expect(isSsdOrNvme(true, "sata")).toBe(false);
+
+      expect(toCelsius(113, "°F")).toEqual({ celsius: 45, unit: "°F" });
+      expect(toCelsius(40, "°C")).toEqual({ celsius: 40, unit: "°C" });
+
+      expect(evaluateDiskTemperature(45, false)).toBe("normal");
+      expect(evaluateDiskTemperature(46, false)).toBe("warning");
+      expect(evaluateDiskTemperature(56, false)).toBe("critical");
+      expect(evaluateDiskTemperature(60, true)).toBe("normal");
+      expect(evaluateDiskTemperature(61, true)).toBe("warning");
+      expect(evaluateDiskTemperature(71, true)).toBe("critical");
+    });
   });
 });

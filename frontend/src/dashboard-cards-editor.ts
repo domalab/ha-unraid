@@ -200,8 +200,10 @@ function extractWorkloadRawName(
   if (typeof friendly === "string" && friendly.trim()) return friendly.trim();
   const objectId = entity.entity_id.split(".")[1] || "";
   return (
-    objectId.replace(/^.*?_(?:docker_container|container_switch|virtual_machine)_/, "") ||
-    objectId
+    objectId.replace(
+      /^.*?_(?:docker_container|container_switch|container|virtual_machine|vm)_/,
+      ""
+    ) || objectId
   );
 }
 
@@ -217,11 +219,27 @@ function discoverWorkloadNames(
   const devices = resolveTargetDevices(hass, server, allServers);
   const states = Object.values(hass.states);
 
-  const collectFallback = (cleanName?: string): HassEntity[] =>
-    states.filter((s) => {
+  const matchesFallbackObjectId = (objectId: string): boolean => {
+    const matchesKey = (key: string) =>
+      objectId === key ||
+      objectId.endsWith(`_${key}`) ||
+      objectId.includes(`_${key}_`) ||
+      objectId.startsWith(`${key}_`);
+    if (kind === "vm") {
+      return matchesKey("virtual_machine") || matchesKey("vm");
+    }
+    return matchesKey("docker_container") || matchesKey("container");
+  };
+
+  const collectFallback = (device?: DeviceRegistryEntry): HassEntity[] => {
+    const cleanName = device?.name
+      ? device.name.toLowerCase().replace(/[^a-z0-9]/g, "_")
+      : undefined;
+    return states.filter((s) => {
       if (!s.entity_id.startsWith("switch.")) return false;
       const reg = hass.entities?.[s.entity_id];
       if (reg?.platform && reg.platform !== "unraid") return false;
+      if (device && reg?.device_id && reg.device_id !== device.id) return false;
       const objectId = s.entity_id.split(".")[1] || "";
       if (
         kind === "container" &&
@@ -231,24 +249,22 @@ function discoverWorkloadNames(
         return false;
       }
       if (cleanName && !s.entity_id.includes(cleanName)) return false;
-      return (
-        objectId === translationKey ||
-        objectId.endsWith(`_${translationKey}`) ||
-        objectId.includes(`_${translationKey}_`) ||
-        objectId.startsWith(`${translationKey}_`)
-      );
+      return matchesFallbackObjectId(objectId);
     });
+  };
 
   const matched: HassEntity[] = [];
   if (devices.length === 0) {
     matched.push(...collectFallback());
   } else {
     for (const device of devices) {
+      let deviceHasRegistryEntities = false;
       const fromRegistry: HassEntity[] = [];
       if (hass.entities) {
         for (const ent of Object.values(hass.entities)) {
+          if (ent.device_id !== device.id) continue;
+          deviceHasRegistryEntities = true;
           if (
-            ent.device_id === device.id &&
             ent.translation_key === translationKey &&
             ent.entity_id.startsWith("switch.")
           ) {
@@ -259,11 +275,8 @@ function discoverWorkloadNames(
       }
       if (fromRegistry.length > 0) {
         matched.push(...fromRegistry);
-      } else {
-        const cleanName = device.name
-          ? device.name.toLowerCase().replace(/[^a-z0-9]/g, "_")
-          : undefined;
-        matched.push(...collectFallback(cleanName));
+      } else if (!deviceHasRegistryEntities) {
+        matched.push(...collectFallback(device));
       }
     }
   }
@@ -294,11 +307,17 @@ function assertProtectedList(name: string, value: unknown): void {
   }
 }
 
+interface DiscoveredWorkloads {
+  containers?: readonly string[];
+  vms?: readonly string[];
+}
+
 /** Return the form schema for a card type, with only the fields it uses. */
 export function cardFormSchema(
   type: string,
   hass?: HomeAssistant,
-  server?: string
+  server?: string,
+  discovered?: DiscoveredWorkloads
 ): FormSchema[] {
   const fields = fieldsByType[type] ?? {};
   const schema: FormSchema[] = [
@@ -351,12 +370,15 @@ export function cardFormSchema(
     schema.push({ name: "read_only", selector: { boolean: {} } });
   }
   if (fields.protectedContainers) {
-    const options = discoverWorkloadNames(
-      hass,
-      "container",
-      server,
-      Boolean(fields.allServersWorkloads)
-    ).map((value) => ({ value, label: value }));
+    const containerNames =
+      discovered?.containers ??
+      discoverWorkloadNames(
+        hass,
+        "container",
+        server,
+        Boolean(fields.allServersWorkloads)
+      );
+    const options = containerNames.map((value) => ({ value, label: value }));
     schema.push({
       name: "protected_containers",
       selector: {
@@ -370,12 +392,15 @@ export function cardFormSchema(
     });
   }
   if (fields.protectedVms) {
-    const options = discoverWorkloadNames(
-      hass,
-      "vm",
-      server,
-      Boolean(fields.allServersWorkloads)
-    ).map((value) => ({ value, label: value }));
+    const vmNames =
+      discovered?.vms ??
+      discoverWorkloadNames(
+        hass,
+        "vm",
+        server,
+        Boolean(fields.allServersWorkloads)
+      );
+    const options = vmNames.map((value) => ({ value, label: value }));
     schema.push({
       name: "protected_vms",
       selector: {
@@ -399,6 +424,9 @@ export function cardFormSchema(
  * device picker only IDs), or an option value this card doesn't offer.
  */
 export function assertCardConfig(config: CardConfig): void {
+  if (!config || typeof config !== "object" || typeof config.type !== "string") {
+    throw new Error("Invalid card configuration");
+  }
   const fields = fieldsByType[config.type] ?? {};
   const {
     server,
@@ -505,6 +533,13 @@ export class UnraidCardEditor extends LitElement {
   private _shown: Record<string, unknown> = {};
   private _schemaKey?: string;
   private _cachedSchema?: FormSchema[];
+  private _lastSchemaInputs?: {
+    states: HomeAssistant["states"] | undefined;
+    entities: HomeAssistant["entities"] | undefined;
+    devices: HomeAssistant["devices"] | undefined;
+    type: string;
+    server: string | undefined;
+  };
 
   static override styles = css`
     .unavailable {
@@ -536,6 +571,22 @@ export class UnraidCardEditor extends LitElement {
   private _getSchema(): FormSchema[] {
     const type = this._config!.type;
     const server = this._config!.server;
+    const states = this.hass?.states;
+    const entities = this.hass?.entities;
+    const devices = this.hass?.devices;
+    const prev = this._lastSchemaInputs;
+    if (
+      prev &&
+      this._cachedSchema &&
+      prev.states === states &&
+      prev.entities === entities &&
+      prev.devices === devices &&
+      prev.type === type &&
+      prev.server === server
+    ) {
+      return this._cachedSchema;
+    }
+    this._lastSchemaInputs = { states, entities, devices, type, server };
     const fields = fieldsByType[type] ?? {};
     const allServers = Boolean(fields.allServersWorkloads);
     const containers = fields.protectedContainers
@@ -548,7 +599,10 @@ export class UnraidCardEditor extends LitElement {
     if (this._schemaKey === key && this._cachedSchema) {
       return this._cachedSchema;
     }
-    const schema = cardFormSchema(type, this.hass, server);
+    const schema = cardFormSchema(type, this.hass, server, {
+      containers,
+      vms,
+    });
     this._schemaKey = key;
     this._cachedSchema = schema;
     return schema;

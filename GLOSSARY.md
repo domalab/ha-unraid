@@ -129,5 +129,5 @@ A dashboard card setting that hides state-changing controls on that card while k
 _Avoid_: Monitoring option, monitoring only
 
 **Protected workload**:
-A Docker container or virtual machine whose power controls are hidden on a dashboard card to prevent accidental shutdown.
+A Docker container or virtual machine for which a dashboard card hides power controls to prevent accidental shutdown.
 _Avoid_: Locked entity, disabled container

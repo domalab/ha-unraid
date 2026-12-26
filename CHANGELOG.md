@@ -36,7 +36,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - The Storage card groups disks under **Parity**, **Array Disks**, **Pools / Cache**, and **Flash (Boot)** headings in fixed order. It hides sections that have zero disks.
   - Disk classification checks `attributes.type` first without case sensitivity, then uses disk name matching when `type` is absent.
   - A live sort selector switches between **Slot / Name**, **Fullest %**, and **Most data**. Sorting applies to **Array Disks** and **Pools / Cache** while **Parity** and **Flash (Boot)** keep their fixed order.
-  - **Most data** compares formatted `used` byte values across binary units from `B` to `PB` and puts disks without parseable values at the bottom in slot order.
+  - **Most data** compares formatted `used` byte values across binary units from `B` to `PB`. It places disks without parseable values at the bottom in slot order.
   - Expose `default_sort` (`slot`, `usage`, `used`) in the standalone Storage card configuration and visual `ha-form` editor. Omit it from the Unified Dashboard card editor.
 
 ### Fixed

@@ -1,4 +1,5 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
+import { byteUnitMultiplier, parseByteSize } from "./card-utils";
 import { DOCKER_CARD_TAG, DOCKER_EDITOR_TAG, type ViewMode } from "./config";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidDockerCardEditor } from "./dashboard-cards-editor";
@@ -46,33 +47,6 @@ interface ContainerItem {
   webUiUrl?: string;
 }
 
-const BYTE_UNIT_MULTIPLIERS: Record<string, number> = {
-  b: 1,
-  byte: 1,
-  bytes: 1,
-  kb: 1_000,
-  kib: 1024,
-  mb: 1_000 ** 2,
-  mib: 1024 ** 2,
-  gb: 1_000 ** 3,
-  gib: 1024 ** 3,
-  tb: 1_000 ** 4,
-  tib: 1024 ** 4,
-  pb: 1_000 ** 5,
-  pib: 1024 ** 5,
-};
-
-function parseByteSize(value: string): number | undefined {
-  const match = value.trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)$/);
-  if (!match?.[1] || !match[2]) return undefined;
-  const amount = Number(match[1]);
-  const multiplier = BYTE_UNIT_MULTIPLIERS[match[2].toLowerCase()];
-  if (!Number.isFinite(amount) || amount < 0 || multiplier === undefined) {
-    return undefined;
-  }
-  return amount * multiplier;
-}
-
 function parseContainerMemoryBytes(
   usedEntity?: HassEntity,
   usageEntity?: HassEntity
@@ -82,7 +56,7 @@ function parseContainerMemoryBytes(
     if (Number.isFinite(num) && num >= 0) {
       const unit = usedEntity.attributes.unit_of_measurement;
       if (typeof unit === "string" && unit.trim()) {
-        const multiplier = BYTE_UNIT_MULTIPLIERS[unit.trim().toLowerCase()];
+        const multiplier = byteUnitMultiplier(unit);
         if (multiplier !== undefined) return num * multiplier;
       } else {
         return num;
@@ -114,11 +88,19 @@ function compareByName(a: ContainerItem, b: ContainerItem): number {
 
 const MAX_FAILED_ICON_URLS = 256;
 const FAILED_ICON_RETRY_MS = 5 * 60 * 1000;
+const CONTROL_CHAR_RE = /[\u0000-\u001f\u007f]/;
 
-function validatedHttpUrl(value: unknown): string | undefined {
+export function validatedHttpUrl(value: unknown): string | undefined {
   if (typeof value !== "string") return undefined;
   const trimmed = value.trim();
-  if (!trimmed || /^https?:\/\/\//i.test(trimmed)) return undefined;
+  if (
+    !trimmed ||
+    CONTROL_CHAR_RE.test(trimmed) ||
+    trimmed.includes("\\") ||
+    !/^https?:\/\/[^/\\]/i.test(trimmed)
+  ) {
+    return undefined;
+  }
   try {
     const parsed = new URL(trimmed);
     if (
@@ -248,18 +230,23 @@ export class UnraidDockerCard extends BaseUnraidCard {
 
   override willUpdate(changedProperties: PropertyValues<this>): void {
     super.willUpdate(changedProperties);
-    if (changedProperties.has("config") && this.config.view_mode) {
+    if (changedProperties.has("config")) {
       const previous = changedProperties.get("config") as
-        { view_mode?: ViewMode } | undefined;
+        | {
+            server?: string;
+            view_mode?: ViewMode;
+            default_filter?: string;
+            default_sort?: string;
+          }
+        | undefined;
+      if (previous?.server !== this.config.server) {
+        this._searchQuery = "";
+      }
       if (previous?.view_mode !== this.config.view_mode) {
         const mode = this.config.view_mode;
         this._viewMode =
           mode === "grid" || mode === "list" || mode === "compact" ? mode : "grid";
       }
-    }
-    if (changedProperties.has("config")) {
-      const previous = changedProperties.get("config") as
-        { default_filter?: string } | undefined;
       if (previous?.default_filter !== this.config.default_filter) {
         const filter = this.config.default_filter;
         this._filter =
@@ -267,9 +254,7 @@ export class UnraidDockerCard extends BaseUnraidCard {
             ? filter
             : "all";
       }
-      const previousSort = changedProperties.get("config") as
-        { default_sort?: string } | undefined;
-      if (previousSort?.default_sort !== this.config.default_sort) {
+      if (previous?.default_sort !== this.config.default_sort) {
         const sort = this.config.default_sort;
         this._sortBy =
           sort === "default" || sort === "name" || sort === "cpu" || sort === "ram"
@@ -279,11 +264,20 @@ export class UnraidDockerCard extends BaseUnraidCard {
     }
   }
 
+  private isContainerActionBlocked(rawName: string): boolean {
+    return (
+      this.isReadOnly() ||
+      this.getProtectedSet(this.config.protected_containers).has(rawName.trim())
+    );
+  }
+
   private async handleToggle(
     entityId: string,
     isRunning: boolean,
-    name: string
+    name: string,
+    rawName: string
   ): Promise<void> {
+    if (this.isContainerActionBlocked(rawName)) return;
     if (isRunning) {
       const confirmed = await this.confirmAction({
         title: "Stop container",
@@ -291,22 +285,48 @@ export class UnraidDockerCard extends BaseUnraidCard {
         confirmText: "Stop",
         destructive: true,
       });
-      if (!confirmed) {
+      if (!confirmed || this.isContainerActionBlocked(rawName)) {
         return;
       }
     }
     await this.toggleEntity(entityId);
   }
 
-  private async handleRestart(entityId: string, name: string): Promise<void> {
+  private async handleRestart(
+    entityId: string,
+    name: string,
+    rawName: string
+  ): Promise<void> {
+    if (this.isContainerActionBlocked(rawName)) return;
     const confirmed = await this.confirmAction({
       title: "Restart container",
       text: `Are you sure you want to restart container "${name}"?`,
       confirmText: "Restart",
       destructive: true,
     });
-    if (!confirmed) {
+    if (!confirmed || this.isContainerActionBlocked(rawName)) {
       return;
+    }
+    await this.pressButton(entityId);
+  }
+
+  private async handlePauseControl(
+    entityId: string,
+    resume: boolean,
+    name: string,
+    rawName: string
+  ): Promise<void> {
+    if (this.isContainerActionBlocked(rawName)) return;
+    if (!resume) {
+      const confirmed = await this.confirmAction({
+        title: "Pause container",
+        text: `Are you sure you want to pause container "${name}"?`,
+        confirmText: "Pause",
+        destructive: true,
+      });
+      if (!confirmed || this.isContainerActionBlocked(rawName)) {
+        return;
+      }
     }
     await this.pressButton(entityId);
   }
@@ -353,23 +373,124 @@ export class UnraidDockerCard extends BaseUnraidCard {
         title=${label}
         aria-label=${label}
         ?disabled=${!c.isAvailable || action.state === "unavailable"}
-        @click=${async (event: Event) => {
+        @click=${(event: Event) => {
           event.stopPropagation();
-          if (!resume) {
-            const confirmed = await this.confirmAction({
-              title: "Pause container",
-              text: `Are you sure you want to pause container "${c.name}"?`,
-              confirmText: "Pause",
-              destructive: true,
-            });
-            if (!confirmed) return;
-          }
-          await this.pressButton(action.entity_id);
+          void this.handlePauseControl(action.entity_id, resume, c.name, c.rawName);
         }}
       >
         ${iconTemplate(resume ? mdiPlay : mdiPause, iconSize)}
         ${mode === "list" ? html`<span>${resume ? "Resume" : "Pause"}</span>` : nothing}
       </button>
+    `;
+  }
+
+  private renderContainerActions(
+    c: ContainerItem,
+    mode: ViewMode,
+    readOnly: boolean,
+    isProtected: boolean
+  ): TemplateResult {
+    const isStopAction = c.isRunning || c.isPaused;
+    const powerVerb = isStopAction ? "Stop" : "Start";
+    const powerLabel = `${powerVerb} ${c.name}`;
+    const btnClass =
+      mode === "grid" ? "btn-icon" : mode === "compact" ? "compact-btn" : "btn";
+    const iconSize = mode === "grid" ? 20 : mode === "compact" ? 18 : 13;
+    return html`
+      ${
+        c.hasUpdate
+          ? mode === "list"
+            ? html`<span class="badge badge-warning">Update Available</span>`
+            : mode === "compact"
+              ? html`<span
+                  style="color: var(--unraid-warning); display: inline-flex;"
+                  title="Update available"
+                  >${iconTemplate(mdiAlertCircle, 16)}<span class="sr-only"
+                    >Update available</span
+                  ></span
+                >`
+              : html`<span style="color: var(--unraid-warning);"
+                  >${iconTemplate(mdiAlertCircle, 20)}</span
+                >`
+          : nothing
+      }
+      ${
+        isProtected
+          ? mode === "list"
+            ? html`
+                <span class="badge protected-badge" title="Protected workload">
+                  ${iconTemplate(mdiLockOutline, 14)}
+                  <span>Protected</span>
+                </span>
+              `
+            : html`
+                <span class="protected-indicator" title="Protected workload">
+                  ${iconTemplate(mdiLockOutline, 16)}
+                  <span class="sr-only">Protected</span>
+                </span>
+              `
+          : nothing
+      }
+      ${this.renderWebUiLink(c, mode)}
+      ${
+        !readOnly && !isProtected
+          ? html`
+              ${this.renderPauseControl(c, mode)}
+              ${
+                c.restartEntityId
+                  ? html`
+                      <button
+                        type="button"
+                        class=${btnClass}
+                        style=${
+                          mode === "grid"
+                            ? "padding: 2px;"
+                            : mode === "list"
+                              ? "padding: 3px 8px;"
+                              : ""
+                        }
+                        title=${mode === "list" ? nothing : `Restart ${c.name}`}
+                        aria-label="Restart ${c.name}"
+                        ?disabled=${!c.isAvailable || c.isPaused}
+                        @click=${(e: Event) => {
+                          e.stopPropagation();
+                          void this.handleRestart(c.restartEntityId!, c.name, c.rawName);
+                        }}
+                      >
+                        ${iconTemplate(mdiRestart, iconSize)}
+                        ${mode === "list" ? html`<span>Restart</span>` : nothing}
+                      </button>
+                    `
+                  : nothing
+              }
+              <button
+                type="button"
+                class=${
+                  mode === "list"
+                    ? `btn ${isStopAction ? "btn" : "btn-primary"}`
+                    : btnClass
+                }
+                style=${
+                  mode === "grid"
+                    ? "padding: 4px;"
+                    : mode === "list"
+                      ? "padding: 3px 8px;"
+                      : ""
+                }
+                title=${mode === "list" ? nothing : powerLabel}
+                aria-label=${powerLabel}
+                ?disabled=${!c.isAvailable}
+                @click=${(e: Event) => {
+                  e.stopPropagation();
+                  void this.handleToggle(c.switchEntityId, isStopAction, c.name, c.rawName);
+                }}
+              >
+                ${iconTemplate(mdiPower, iconSize)}
+                ${mode === "list" ? html`<span>${powerVerb}</span>` : nothing}
+              </button>
+            `
+          : nothing
+      }
     `;
   }
 
@@ -832,72 +953,7 @@ export class UnraidDockerCard extends BaseUnraidCard {
                           </span>
                         </button>
                         <div style="display: flex; align-items: center; gap: 4px;">
-                          ${
-                            c.hasUpdate
-                              ? html`<span style="color: var(--unraid-warning);"
-                                  >${iconTemplate(mdiAlertCircle, 20)}</span
-                                >`
-                              : nothing
-                          }
-                          ${
-                            isProtected
-                              ? html`
-                                  <span
-                                    class="protected-indicator"
-                                    title="Protected workload"
-                                  >
-                                    ${iconTemplate(mdiLockOutline, 16)}
-                                    <span class="sr-only">Protected</span>
-                                  </span>
-                                `
-                              : nothing
-                          }
-                          ${this.renderWebUiLink(c, "grid")}
-                          ${
-                            !readOnly && !isProtected
-                              ? html`
-                                  ${this.renderPauseControl(c, "grid")}
-                                  ${
-                                    c.restartEntityId
-                                      ? html`
-                                          <button
-                                            type="button"
-                                            class="btn-icon"
-                                            style="padding: 2px;"
-                                            title="Restart ${c.name}"
-                                            aria-label="Restart ${c.name}"
-                                            ?disabled=${!c.isAvailable || c.isPaused}
-                                            @click=${(e: Event) => {
-                                              e.stopPropagation();
-                                              void this.handleRestart(c.restartEntityId!, c.name);
-                                            }}
-                                          >
-                                            ${iconTemplate(mdiRestart, 20)}
-                                          </button>
-                                        `
-                                      : nothing
-                                  }
-                                  <button
-                                    type="button"
-                                    class="btn-icon"
-                                    style="padding: 4px;"
-                                    title="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
-                                    aria-label="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
-                                    ?disabled=${!c.isAvailable}
-                                    @click=${(e: Event) => {
-                                      e.stopPropagation();
-                                      void this.handleToggle(
-                                        c.switchEntityId,
-                                        c.isRunning || c.isPaused,
-                                        c.name
-                                      );
-                                    }}
-                                  >
-                                    ${iconTemplate(mdiPower, 20)}
-                                  </button>
-                                `
-                              : nothing
-                          }
+                          ${this.renderContainerActions(c, "grid", readOnly, isProtected)}
                         </div>
                       </div>
                     `;
@@ -934,78 +990,7 @@ export class UnraidDockerCard extends BaseUnraidCard {
                             }
                           </button>
                           <div class="compact-actions">
-                            ${
-                              c.hasUpdate
-                                ? html`<span
-                                    style="color: var(--unraid-warning); display: inline-flex;"
-                                    title="Update available"
-                                    >${iconTemplate(mdiAlertCircle, 16)}<span
-                                      class="sr-only"
-                                      >Update available</span
-                                    ></span
-                                  >`
-                                : nothing
-                            }
-                            ${
-                              isProtected
-                                ? html`
-                                    <span
-                                      class="protected-indicator"
-                                      title="Protected workload"
-                                    >
-                                      ${iconTemplate(mdiLockOutline, 16)}
-                                      <span class="sr-only">Protected</span>
-                                    </span>
-                                  `
-                                : nothing
-                            }
-                            ${this.renderWebUiLink(c, "compact")}
-                            ${
-                              !readOnly && !isProtected
-                                ? html`
-                                    ${this.renderPauseControl(c, "compact")}
-                                    ${
-                                      c.restartEntityId
-                                        ? html`
-                                            <button
-                                              type="button"
-                                              class="compact-btn"
-                                              title="Restart ${c.name}"
-                                              aria-label="Restart ${c.name}"
-                                              ?disabled=${!c.isAvailable || c.isPaused}
-                                              @click=${(e: Event) => {
-                                                e.stopPropagation();
-                                                void this.handleRestart(
-                                                  c.restartEntityId!,
-                                                  c.name
-                                                );
-                                              }}
-                                            >
-                                              ${iconTemplate(mdiRestart, 18)}
-                                            </button>
-                                          `
-                                        : nothing
-                                    }
-                                    <button
-                                      type="button"
-                                      class="compact-btn"
-                                      title="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
-                                      aria-label="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
-                                      ?disabled=${!c.isAvailable}
-                                      @click=${(e: Event) => {
-                                        e.stopPropagation();
-                                        void this.handleToggle(
-                                          c.switchEntityId,
-                                          c.isRunning || c.isPaused,
-                                          c.name
-                                        );
-                                      }}
-                                    >
-                                      ${iconTemplate(mdiPower, 18)}
-                                    </button>
-                                  `
-                                : nothing
-                            }
+                            ${this.renderContainerActions(c, "compact", readOnly, isProtected)}
                           </div>
                         </div>
                       `;
@@ -1052,70 +1037,7 @@ export class UnraidDockerCard extends BaseUnraidCard {
                           }
                         </div>
                         <div class="row-right">
-                          ${
-                            c.hasUpdate
-                              ? html`
-                                  <span class="badge badge-warning"
-                                    >Update Available</span
-                                  >
-                                `
-                              : nothing
-                          }
-                          ${
-                            isProtected
-                              ? html`
-                                  <span
-                                    class="badge protected-badge"
-                                    title="Protected workload"
-                                  >
-                                    ${iconTemplate(mdiLockOutline, 14)}
-                                    <span>Protected</span>
-                                  </span>
-                                `
-                              : nothing
-                          }
-                          ${this.renderWebUiLink(c, "list")}
-                          ${
-                            !readOnly && !isProtected
-                              ? html`
-                                  ${this.renderPauseControl(c, "list")}
-                                  ${
-                                    c.restartEntityId
-                                      ? html`
-                                          <button
-                                            type="button"
-                                            class="btn"
-                                            style="padding: 3px 8px;"
-                                            aria-label="Restart ${c.name}"
-                                            ?disabled=${!c.isAvailable || c.isPaused}
-                                            @click=${() =>
-                                              void this.handleRestart(c.restartEntityId!, c.name)}
-                                          >
-                                            ${iconTemplate(mdiRestart, 13)}
-                                            <span>Restart</span>
-                                          </button>
-                                        `
-                                      : nothing
-                                  }
-                                  <button
-                                    type="button"
-                                    class="btn ${c.isRunning || c.isPaused ? "btn" : "btn-primary"}"
-                                    style="padding: 3px 8px;"
-                                    aria-label="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
-                                    ?disabled=${!c.isAvailable}
-                                    @click=${() =>
-                                      void this.handleToggle(
-                                        c.switchEntityId,
-                                        c.isRunning || c.isPaused,
-                                        c.name
-                                      )}
-                                  >
-                                    ${iconTemplate(mdiPower, 13)}
-                                    <span>${c.isRunning || c.isPaused ? "Stop" : "Start"}</span>
-                                  </button>
-                                `
-                              : nothing
-                          }
+                          ${this.renderContainerActions(c, "list", readOnly, isProtected)}
                         </div>
                       </div>
                     `;

@@ -1,8 +1,9 @@
 import { html, nothing, type TemplateResult } from "lit";
+import { extractEntityVmSlug, findMatchingVmEntity } from "./card-utils";
 import { SERVER_CARD_TAG, SERVER_EDITOR_TAG } from "./config";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidServerCardEditor } from "./dashboard-cards-editor";
-import { fireEvent, type HassEntity } from "./ha-types";
+import { fireEvent } from "./ha-types";
 import {
   iconTemplate,
   mdiAlert,
@@ -70,19 +71,6 @@ export class UnraidServerCard extends BaseUnraidCard {
     });
   }
 
-  private extractVmSlug(entityId: string): string {
-    const objectId = entityId.split(".")[1] || "";
-    return (
-      objectId
-        .replace(/^.*?_virtual_machine_status_/, "")
-        .replace(/^virtual_machine_status_/, "")
-        .replace(/^.*?_virtual_machine_/, "")
-        .replace(/^virtual_machine_/, "")
-        .replace(/_status$/, "")
-        .replace(/_virtual_machine$/, "") || objectId
-    );
-  }
-
   private getServiceChips(): Array<{
     tab: "docker" | "vms";
     label: string;
@@ -127,13 +115,9 @@ export class UnraidServerCard extends BaseUnraidCard {
     const vmSwitches = this.getEntities("virtual_machine", "switch");
     if (vmSwitches.length > 0) {
       const vmStatuses = this.getEntities("virtual_machine_status", "sensor");
-      const statusBySlug = new Map<string, HassEntity>();
-      for (const status of vmStatuses) {
-        statusBySlug.set(this.extractVmSlug(status.entity_id), status);
-      }
       const running = vmSwitches.filter((sw) => {
-        const slug = this.extractVmSlug(sw.entity_id);
-        const statusEntity = statusBySlug.get(slug);
+        const slug = extractEntityVmSlug(sw.entity_id);
+        const statusEntity = findMatchingVmEntity(vmStatuses, sw, slug);
         const attrState =
           typeof sw.attributes.state === "string"
             ? sw.attributes.state.trim().toLowerCase()
