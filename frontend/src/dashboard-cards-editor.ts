@@ -20,12 +20,7 @@ const VIEW_MODE_OPTIONS: readonly SelectOption[] = [
 
 const VALID_VIEW_MODES = new Set(VIEW_MODE_OPTIONS.map((option) => option.value));
 
-const DOCKER_SORT_OPTIONS: readonly SelectOption[] = [
-  { value: "default", label: "Default (status, then name)" },
-  { value: "name", label: "Name (A–Z)" },
-  { value: "cpu", label: "CPU usage (high to low)" },
-  { value: "ram", label: "RAM usage (high to low)" },
-];
+type SortKind = "docker" | "storage";
 
 interface CardFields {
   systemInfo?: boolean;
@@ -33,8 +28,7 @@ interface CardFields {
   filter?: boolean;
   /** Docker workloads can also be paused or have an update. */
   updates?: boolean;
-  /** Allowed `default_sort` options for standalone cards that support sorting. */
-  sortOptions?: readonly SelectOption[];
+  sort?: SortKind;
   showIcons?: boolean;
   readOnly?: boolean;
   protectedContainers?: boolean;
@@ -45,12 +39,12 @@ interface CardFields {
 
 const fieldsByType: Record<string, CardFields> = {
   "custom:unraid-server-card": { systemInfo: true },
-  "custom:unraid-storage-card": { readOnly: true },
+  "custom:unraid-storage-card": { sort: "storage", readOnly: true },
   "custom:unraid-docker-card": {
     viewMode: true,
     filter: true,
     updates: true,
-    sortOptions: DOCKER_SORT_OPTIONS,
+    sort: "docker",
     showIcons: true,
     readOnly: true,
     protectedContainers: true,
@@ -130,6 +124,25 @@ const FILTER_LABELS: Record<string, string> = {
   paused: "Paused",
   stopped: "Stopped",
   updates: "Updates",
+};
+
+const SORT_OPTIONS: Record<SortKind, readonly SelectOption[]> = {
+  docker: [
+    { value: "default", label: "Default (status, then name)" },
+    { value: "name", label: "Name (A–Z)" },
+    { value: "cpu", label: "CPU usage (high to low)" },
+    { value: "ram", label: "RAM usage (high to low)" },
+  ],
+  storage: [
+    { value: "slot", label: "Slot / Name" },
+    { value: "usage", label: "Fullest %" },
+    { value: "used", label: "Most data" },
+  ],
+};
+
+const SORT_DEFAULTS: Record<SortKind, string> = {
+  docker: "default",
+  storage: "slot",
 };
 
 function getUnraidDevices(hass?: HomeAssistant): DeviceRegistryEntry[] {
@@ -301,13 +314,13 @@ export function cardFormSchema(
       },
     });
   }
-  if (fields.sortOptions?.length) {
+  if (fields.sort) {
     schema.push({
       name: "default_sort",
       selector: {
         select: {
           mode: "dropdown",
-          options: [...fields.sortOptions],
+          options: SORT_OPTIONS[fields.sort].map((option) => ({ ...option })),
         },
       },
     });
@@ -404,13 +417,11 @@ export function assertCardConfig(config: CardConfig): void {
   ) {
     throw new Error(`'default_filter: ${String(default_filter)}' is not supported here.`);
   }
-  if (
-    fields.sortOptions &&
-    default_sort !== undefined &&
-    (typeof default_sort !== "string" ||
-      !fields.sortOptions.some((option) => option.value === default_sort))
-  ) {
-    throw new Error(`'default_sort: ${String(default_sort)}' is not supported here.`);
+  if (fields.sort && default_sort !== undefined) {
+    const allowedSortValues = SORT_OPTIONS[fields.sort].map((option) => option.value);
+    if (typeof default_sort !== "string" || !allowedSortValues.includes(default_sort)) {
+      throw new Error(`'default_sort: ${String(default_sort)}' is not supported here.`);
+    }
   }
   if (
     fields.systemInfo &&
@@ -579,13 +590,12 @@ export class UnraidCardEditor extends LitElement {
     const fields = fieldsByType[this._config.type] ?? {};
     const data: Record<string, unknown> = { ...this._config };
     for (const { name } of schema) {
-      if (data[name] === undefined) {
-        if (name === "default_sort" && fields.sortOptions?.[0]) {
-          data[name] = fields.sortOptions[0].value;
-        } else if (name in DEFAULTS) {
-          const def = DEFAULTS[name];
-          data[name] = Array.isArray(def) ? [...def] : def;
-        }
+      if (data[name] !== undefined) continue;
+      if (name === "default_sort" && fields.sort) {
+        data[name] = SORT_DEFAULTS[fields.sort];
+      } else if (name in DEFAULTS) {
+        const def = DEFAULTS[name];
+        data[name] = Array.isArray(def) ? [...def] : def;
       }
     }
     this._shown = data;

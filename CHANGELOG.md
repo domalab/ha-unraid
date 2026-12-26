@@ -26,6 +26,12 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - Add live sorting by Default, Name A–Z, CPU usage, and RAM usage. The card hides CPU and RAM sort choices when no container reports those sensors. The standalone Docker card editor persists `default_sort`.
   - Show an Open WebUI link on running containers that report a valid `http:` or `https:` `web_ui_url`. The link opens in a new tab and stays visible in **Read-only mode** and on **Protected workloads**.
   - Add `show_icons` (default `true`) to the Docker and Unified Dashboard cards and editors. Setting `show_icons: false` omits external icon images and renders the built-in Docker icon.
+- Add disk role grouping and disk sorting to the Storage Array & Disks dashboard card ([#516](https://github.com/tinkerologie/ha-unraid/issues/516)):
+  - The Storage card groups disks under **Parity**, **Array Disks**, **Pools / Cache**, and **Flash (Boot)** headings in fixed order. It hides sections that have zero disks.
+  - Disk classification checks `attributes.type` first without case sensitivity, then uses disk name matching when `type` is absent.
+  - A live sort selector switches between **Slot / Name**, **Fullest %**, and **Most data**. Sorting applies to **Array Disks** and **Pools / Cache** while **Parity** and **Flash (Boot)** keep their fixed order.
+  - **Most data** compares formatted `used` byte values across binary units from `B` to `PB` and puts disks without parseable values at the bottom in slot order.
+  - Expose `default_sort` (`slot`, `usage`, `used`) in the standalone Storage card configuration and visual `ha-form` editor. Omit it from the Unified Dashboard card editor.
 
 ### Fixed
 

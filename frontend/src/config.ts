@@ -23,6 +23,7 @@ export const DASHBOARD_CARD_TAG = "unraid-dashboard-card";
 export const DASHBOARD_EDITOR_TAG = "unraid-dashboard-card-editor";
 
 export type ViewMode = "grid" | "list" | "compact";
+export type StorageSortMode = "slot" | "usage" | "used";
 
 export interface CardConfig {
   type: string;
