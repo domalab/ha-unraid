@@ -22,6 +22,9 @@ export const NETWORK_EDITOR_TAG = "unraid-network-card-editor";
 export const DASHBOARD_CARD_TAG = "unraid-dashboard-card";
 export const DASHBOARD_EDITOR_TAG = "unraid-dashboard-card-editor";
 
+export type StorageSortMode = "slot" | "usage" | "used";
+export type VmSortMode = "default" | "name";
+
 export interface CardConfig {
   type: string;
   server?: string;
@@ -31,7 +34,7 @@ export interface CardConfig {
   container_labels?: Record<string, string>;
   vm_labels?: Record<string, string>;
   default_filter?: "all" | "running" | "paused" | "stopped" | "updates";
-  default_sort?: "default" | "name";
+  default_sort?: StorageSortMode | VmSortMode;
   show_system_info?: boolean;
   show_motherboard?: boolean;
   show_user_shares?: boolean;

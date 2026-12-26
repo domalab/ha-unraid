@@ -3521,7 +3521,11 @@ describe("safety and protection card editors (#512)", () => {
   }
 
   it.each([
-    [UnraidStorageCardEditor, "custom:unraid-storage-card", ["server", "title", "read_only"]],
+    [
+      UnraidStorageCardEditor,
+      "custom:unraid-storage-card",
+      ["server", "title", "default_sort", "read_only"],
+    ],
     [
       UnraidDockerCardEditor,
       "custom:unraid-docker-card",
@@ -4543,6 +4547,850 @@ describe("unified dashboard multi-server switcher (#513)", () => {
     expect(vaultCard.shadowRoot!.querySelector("select.server-switcher")).toBeNull();
     expect(cubeCard.shadowRoot!.textContent).toContain("15%");
     expect(vaultCard.shadowRoot!.textContent).toContain("64%");
+  });
+});
+
+describe("storage card disk role grouping (#516)", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  function sectionSummary(card: UnraidStorageCard): Array<{
+    heading: string;
+    disks: string[];
+  }> {
+    return [
+      ...card.shadowRoot!.querySelectorAll<HTMLElement>(".disk-section"),
+    ].map((section) => ({
+      heading:
+        section
+          .querySelector<HTMLElement>("h3.disk-section-heading")
+          ?.textContent?.trim() ?? "",
+      disks: [
+        ...section.querySelectorAll<HTMLElement>(".list-row .disk-name"),
+      ].map((el) => el.textContent?.trim() ?? ""),
+    }));
+  }
+
+  it("groups disks under Parity, Array Disks, Pools / Cache, and Flash (Boot) in fixed order using case-insensitive attributes.type first", async () => {
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_array_usage": {
+        entity_id: "sensor.cube_array_usage",
+        state: "40",
+        attributes: { used: "8 TB", total: "20 TB", free: "12 TB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Parity disk discovered from health (no type) + temperature (lowercase "parity")
+      "binary_sensor.cube_disk_spare_health": {
+        entity_id: "binary_sensor.cube_disk_spare_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk spare health",
+          device: "sdb",
+          status: "DISK_OK",
+          spinning: true,
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_spare_temperature": {
+        entity_id: "sensor.cube_disk_spare_temperature",
+        state: "34",
+        attributes: {
+          device: "sdb",
+          type: "parity",
+          unit_of_measurement: "°C",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Data disk whose name contains "cache" but attributes.type is "DATA" -> Array Disks
+      "sensor.cube_disk_cachedata_usage": {
+        entity_id: "sensor.cube_disk_cachedata_usage",
+        state: "50",
+        attributes: {
+          friendly_name: "Cube Disk cachedata usage",
+          device: "sdc",
+          type: "DATA",
+          used: "4 TB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "20",
+        attributes: {
+          friendly_name: "Cube Disk disk1 usage",
+          device: "sdd",
+          type: "data",
+          used: "2 TB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Custom-named pools without "cache"/"pool" in name, classified by attributes.type "CACHE" / "Cache"
+      "sensor.cube_disk_appdata_usage": {
+        entity_id: "sensor.cube_disk_appdata_usage",
+        state: "35",
+        attributes: {
+          friendly_name: "Cube Disk appdata usage",
+          device: "nvme0n1",
+          type: "CACHE",
+          used: "350 GB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "binary_sensor.cube_disk_nvme_health": {
+        entity_id: "binary_sensor.cube_disk_nvme_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk nvme health",
+          device: "nvme1n1",
+          status: "DISK_OK",
+          spinning: true,
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "switch.cube_disk_nvme_spin": {
+        entity_id: "switch.cube_disk_nvme_spin",
+        state: "on",
+        attributes: {
+          device: "nvme1n1",
+          type: "Cache",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Flash boot disk classified by attributes.type "FLASH"
+      "sensor.cube_disk_usbkey_usage": {
+        entity_id: "sensor.cube_disk_usbkey_usage",
+        state: "12",
+        attributes: {
+          friendly_name: "Cube Disk usbkey usage",
+          device: "sda",
+          type: "FLASH",
+          used: "2.5 GB",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {
+      "sensor.cube_array_usage": {
+        entity_id: "sensor.cube_array_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "array_usage",
+      },
+      "binary_sensor.cube_disk_spare_health": {
+        entity_id: "binary_sensor.cube_disk_spare_health",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_health",
+      },
+      "sensor.cube_disk_spare_temperature": {
+        entity_id: "sensor.cube_disk_spare_temperature",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_temperature",
+      },
+      "sensor.cube_disk_cachedata_usage": {
+        entity_id: "sensor.cube_disk_cachedata_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_usage",
+      },
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_usage",
+      },
+      "sensor.cube_disk_appdata_usage": {
+        entity_id: "sensor.cube_disk_appdata_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_usage",
+      },
+      "binary_sensor.cube_disk_nvme_health": {
+        entity_id: "binary_sensor.cube_disk_nvme_health",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_health",
+      },
+      "switch.cube_disk_nvme_spin": {
+        entity_id: "switch.cube_disk_nvme_spin",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_spin",
+      },
+      "sensor.cube_disk_usbkey_usage": {
+        entity_id: "sensor.cube_disk_usbkey_usage",
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key: "disk_usage",
+      },
+    };
+
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(sectionSummary(card)).toEqual([
+      { heading: "Parity", disks: ["Spare"] },
+      { heading: "Array Disks", disks: ["Cachedata", "Disk 1"] },
+      { heading: "Pools / Cache", disks: ["Appdata", "Nvme"] },
+      { heading: "Flash (Boot)", disks: ["Usbkey"] },
+    ]);
+  });
+
+  it("hides empty sections and falls back to name heuristics when attributes.type is absent or unrecognized", async () => {
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "30",
+        attributes: {
+          friendly_name: "Cube Disk disk1 usage",
+          device: "sdc",
+          type: "UNRECOGNIZED",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_cache_fast_usage": {
+        entity_id: "sensor.cube_disk_cache_fast_usage",
+        state: "45",
+        attributes: {
+          friendly_name: "Cube Disk cache_fast usage",
+          device: "nvme0n1",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_media_pool_usage": {
+        entity_id: "sensor.cube_disk_media_pool_usage",
+        state: "55",
+        attributes: {
+          friendly_name: "Cube Disk media_pool usage",
+          device: "nvme1n1",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {};
+
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    // Parity and Flash (Boot) have zero disks so they must not render
+    expect(sectionSummary(card)).toEqual([
+      { heading: "Array Disks", disks: ["Disk 1"] },
+      { heading: "Pools / Cache", disks: ["Cache (FAST)", "Media_pool"] },
+    ]);
+    expect(card.shadowRoot!.textContent).not.toContain("Flash (Boot)");
+  });
+
+  it("classifies BOOT type attribute into Flash (Boot) and name-fallback parity/boot disks without type", async () => {
+    const hass = createMockHass();
+    hass.states = {
+      "binary_sensor.cube_disk_parity_health": {
+        entity_id: "binary_sensor.cube_disk_parity_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk parity health",
+          device: "sdb",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_stick_usage": {
+        entity_id: "sensor.cube_disk_stick_usage",
+        state: "15",
+        attributes: {
+          friendly_name: "Cube Disk stick usage",
+          device: "sda",
+          type: "BOOT",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {};
+
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(sectionSummary(card)).toEqual([
+      { heading: "Parity", disks: ["Parity"] },
+      { heading: "Flash (Boot)", disks: ["Stick"] },
+    ]);
+  });
+});
+
+describe("storage card live disk sorting (#516)", () => {
+  afterEach(() => document.body.replaceChildren());
+
+  function disksInSection(card: UnraidStorageCard, role: string): string[] {
+    const section = card.shadowRoot!.querySelector<HTMLElement>(
+      `.disk-section[data-role="${role}"]`
+    );
+    if (!section) return [];
+    return [...section.querySelectorAll<HTMLElement>(".list-row .disk-name")].map(
+      (el) => el.textContent?.trim() ?? ""
+    );
+  }
+
+  function makeMultiDiskHass(): HomeAssistant {
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_array_usage": {
+        entity_id: "sensor.cube_array_usage",
+        state: "50",
+        attributes: { used: "10 TB", total: "20 TB", free: "10 TB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Two parity disks (must remain fixed in slot/name order)
+      "binary_sensor.cube_disk_parity2_health": {
+        entity_id: "binary_sensor.cube_disk_parity2_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk parity2 health",
+          device: "sdb",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_parity2_temperature": {
+        entity_id: "sensor.cube_disk_parity2_temperature",
+        state: "32",
+        attributes: { device: "sdb", type: "PARITY", unit_of_measurement: "°C" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "binary_sensor.cube_disk_parity_health": {
+        entity_id: "binary_sensor.cube_disk_parity_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk parity health",
+          device: "sda",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_parity_temperature": {
+        entity_id: "sensor.cube_disk_parity_temperature",
+        state: "31",
+        attributes: { device: "sda", type: "PARITY", unit_of_measurement: "°C" },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Array disks with varied percentages, natural numeric names (disk2 vs disk10), and sizes
+      "sensor.cube_disk_disk10_usage": {
+        entity_id: "sensor.cube_disk_disk10_usage",
+        state: "80",
+        attributes: {
+          friendly_name: "Cube Disk disk10 usage",
+          device: "sde",
+          type: "DATA",
+          used: "1.25 GB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk2_usage": {
+        entity_id: "sensor.cube_disk_disk2_usage",
+        state: "45",
+        attributes: {
+          friendly_name: "Cube Disk disk2 usage",
+          device: "sdd",
+          type: "DATA",
+          used: "4.8 TB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "45",
+        attributes: {
+          friendly_name: "Cube Disk disk1 usage",
+          device: "sdc",
+          type: "DATA",
+          used: "1.2 PB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk3_usage": {
+        entity_id: "sensor.cube_disk_disk3_usage",
+        state: "unknown",
+        attributes: {
+          friendly_name: "Cube Disk disk3 usage",
+          device: "sdf",
+          type: "DATA",
+          used: "250 MB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk4_usage": {
+        entity_id: "sensor.cube_disk_disk4_usage",
+        state: "unavailable",
+        attributes: {
+          friendly_name: "Cube Disk disk4 usage",
+          device: "sdg",
+          type: "DATA",
+          used: "10.5 KB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Pools / Cache disks
+      "sensor.cube_disk_appdata_usage": {
+        entity_id: "sensor.cube_disk_appdata_usage",
+        state: "25",
+        attributes: {
+          friendly_name: "Cube Disk appdata usage",
+          device: "nvme0n1",
+          type: "CACHE",
+          used: "1025 MB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_downloads_usage": {
+        entity_id: "sensor.cube_disk_downloads_usage",
+        state: "90",
+        attributes: {
+          friendly_name: "Cube Disk downloads usage",
+          device: "nvme1n1",
+          type: "CACHE",
+          used: "1 GB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_nvme_usage": {
+        entity_id: "sensor.cube_disk_nvme_usage",
+        state: "60",
+        attributes: {
+          friendly_name: "Cube Disk nvme usage",
+          device: "nvme2n1",
+          type: "CACHE",
+          fs_used: "1023 MB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      // Flash boot disk (fixed order)
+      "sensor.cube_disk_flash_usage": {
+        entity_id: "sensor.cube_disk_flash_usage",
+        state: "95",
+        attributes: {
+          friendly_name: "Cube Disk flash usage",
+          device: "sdz",
+          type: "FLASH",
+          fs_used: "512 B",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {};
+    return hass;
+  }
+
+  it("renders an accessible sort select and switches between Slot / Name, Fullest %, and Most data", async () => {
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = makeMultiDiskHass();
+    document.body.append(card);
+    await card.updateComplete;
+
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    );
+    expect(select).not.toBeNull();
+    const label = card.shadowRoot!.querySelector<HTMLLabelElement>(
+      `label[for="${select!.id}"]`
+    );
+    expect(label).not.toBeNull();
+    expect([...select!.options].map((o) => [o.value, o.textContent?.trim()])).toEqual([
+      ["slot", "Slot / Name"],
+      ["usage", "Fullest %"],
+      ["used", "Most data"],
+    ]);
+    expect(select!.value).toBe("slot");
+
+    // Default: Slot / Name natural numeric order
+    expect(disksInSection(card, "parity")).toEqual(["Parity", "Parity 2"]);
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+      "Disk 10",
+    ]);
+    expect(disksInSection(card, "cache")).toEqual(["Appdata", "Downloads", "Nvme"]);
+    expect(disksInSection(card, "boot")).toEqual(["Flash (Boot)"]);
+
+    // Switch to Fullest % (usage): sorts Array Disks & Pools / Cache descending, tie-breaks by name, missing at bottom
+    select!.value = "usage";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+
+    expect(disksInSection(card, "parity")).toEqual(["Parity", "Parity 2"]);
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 10",
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+    ]);
+    expect(disksInSection(card, "cache")).toEqual(["Downloads", "Nvme", "Appdata"]);
+    expect(disksInSection(card, "boot")).toEqual(["Flash (Boot)"]);
+
+    // Switch to Most data (used): sorts binary bytes descending (1.2 PB > 4.8 TB > 1.25 GB > 250 MB > 10.5 KB; 1025 MB > 1 GB > 1023 MB)
+    select!.value = "used";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+
+    expect(disksInSection(card, "parity")).toEqual(["Parity", "Parity 2"]);
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 1",
+      "Disk 2",
+      "Disk 10",
+      "Disk 3",
+      "Disk 4",
+    ]);
+    expect(disksInSection(card, "cache")).toEqual(["Appdata", "Downloads", "Nvme"]);
+    expect(disksInSection(card, "boot")).toEqual(["Flash (Boot)"]);
+
+    // Switch back to Slot / Name
+    select!.value = "slot";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+      "Disk 10",
+    ]);
+  });
+
+  it("handles IEC units, case-insensitivity, 0 B, ties, and places missing/unparsable used values at the bottom in slot/name order", async () => {
+    const hass = createMockHass();
+    hass.states = {
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "10",
+        attributes: { friendly_name: "Cube Disk disk1 usage", device: "sda", type: "DATA", used: "1024MiB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk2_usage": {
+        entity_id: "sensor.cube_disk_disk2_usage",
+        state: "20",
+        attributes: { friendly_name: "Cube Disk disk2 usage", device: "sdb", type: "DATA", used: "1 gib" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk3_usage": {
+        entity_id: "sensor.cube_disk_disk3_usage",
+        state: "5",
+        attributes: { friendly_name: "Cube Disk disk3 usage", device: "sdc", type: "DATA", used: "512 B" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk4_usage": {
+        entity_id: "sensor.cube_disk_disk4_usage",
+        state: "0",
+        attributes: { friendly_name: "Cube Disk disk4 usage", device: "sdd", type: "DATA", used: "0 B" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk5_usage": {
+        entity_id: "sensor.cube_disk_disk5_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk5 usage", device: "sde", type: "DATA", used: "-5 GB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk6_usage": {
+        entity_id: "sensor.cube_disk_disk6_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk6 usage", device: "sdf", type: "DATA", used: "NaN GB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk7_usage": {
+        entity_id: "sensor.cube_disk_disk7_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk7 usage", device: "sdg", type: "DATA", used: "Infinity TB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk8_usage": {
+        entity_id: "sensor.cube_disk_disk8_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk8 usage", device: "sdh", type: "DATA", used: "500 XB" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk9_usage": {
+        entity_id: "sensor.cube_disk_disk9_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk9 usage", device: "sdi", type: "DATA", used: "500" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk10_usage": {
+        entity_id: "sensor.cube_disk_disk10_usage",
+        state: "50",
+        attributes: { friendly_name: "Cube Disk disk10 usage", device: "sdj", type: "DATA" },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk11_usage": {
+        entity_id: "sensor.cube_disk_disk11_usage",
+        state: "80",
+        attributes: { friendly_name: "Cube Disk disk11 usage", device: "sdk", type: "DATA", used: "2.5TiB" },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    hass.entities = {};
+
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    )!;
+    select.value = "used";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+
+    // 2.5 TiB > 1024 MiB == 1 GiB (tie-break Disk 1 before Disk 2) > 512 B > 0 B > unparsable/missing in slot order (Disk 5..10)
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 11",
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+      "Disk 5",
+      "Disk 6",
+      "Disk 7",
+      "Disk 8",
+      "Disk 9",
+      "Disk 10",
+    ]);
+  });
+
+  it("hides the sort control when no disks exist and keeps it usable in read_only mode with zero service calls", async () => {
+    const emptyHass = createMockHass();
+    emptyHass.states = {};
+    emptyHass.entities = {};
+    const emptyCard = new UnraidStorageCard();
+    emptyCard.setConfig({ type: "custom:unraid-storage-card" });
+    emptyCard.hass = emptyHass;
+    document.body.append(emptyCard);
+    await emptyCard.updateComplete;
+    expect(emptyCard.shadowRoot!.querySelector("select.storage-sort-select")).toBeNull();
+
+    const hass = makeMultiDiskHass();
+    const roCard = new UnraidStorageCard();
+    roCard.setConfig({ type: "custom:unraid-storage-card", read_only: true });
+    roCard.hass = hass;
+    document.body.append(roCard);
+    await roCard.updateComplete;
+
+    expect(roCard.shadowRoot!.querySelectorAll("button")).toHaveLength(0);
+    const select = roCard.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    )!;
+    select.value = "usage";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await roCard.updateComplete;
+    expect(disksInSection(roCard, "array")[0]).toBe("Disk 10");
+    expect(hass.callService).not.toHaveBeenCalled();
+  });
+
+  it("initializes sort from config.default_sort, preserves live selection on hass updates, and falls back to slot on invalid values", async () => {
+    const hass = makeMultiDiskHass();
+    const card = new UnraidStorageCard();
+    card.setConfig({ type: "custom:unraid-storage-card", default_sort: "usage" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    )!;
+    expect(select.value).toBe("usage");
+    expect(disksInSection(card, "array")[0]).toBe("Disk 10");
+
+    // Live switch to "used" persists across hass updates
+    select.value = "used";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+    expect(disksInSection(card, "array")[0]).toBe("Disk 1");
+
+    card.hass = { ...hass };
+    await card.updateComplete;
+    expect(select.value).toBe("used");
+    expect(disksInSection(card, "array")[0]).toBe("Disk 1");
+
+    // Changing config.default_sort externally updates sort; invalid value falls back to "slot"
+    card.setConfig({
+      type: "custom:unraid-storage-card",
+      default_sort: "invalid" as never,
+    });
+    await card.updateComplete;
+    expect(select.value).toBe("slot");
+    expect(disksInSection(card, "array")).toEqual([
+      "Disk 1",
+      "Disk 2",
+      "Disk 3",
+      "Disk 4",
+      "Disk 10",
+    ]);
+  });
+
+  it("exposes default_sort on standalone Storage editor, validates with assertCardConfig, and omits it on Dashboard editor", async () => {
+    const hass = makeMultiDiskHass();
+    const editor = new UnraidStorageCardEditor();
+    editor.setConfig({ type: "custom:unraid-storage-card" });
+    editor.hass = hass;
+    document.body.append(editor);
+    await editor.updateComplete;
+
+    const form = haForm(editor);
+    expect(formFields(editor)).toEqual([
+      "server",
+      "title",
+      "default_sort",
+      "read_only",
+    ]);
+    const sortField = form.schema!.find((f) => f.name === "default_sort")!;
+    expect(sortField.selector).toEqual({
+      select: {
+        mode: "dropdown",
+        options: [
+          { value: "slot", label: "Slot / Name" },
+          { value: "usage", label: "Fullest %" },
+          { value: "used", label: "Most data" },
+        ],
+      },
+    });
+    expect(form.computeLabel!({ name: "default_sort" })).toBe("Default sort");
+    expect(form.data!.default_sort).toBe("slot");
+
+    const saved: Record<string, unknown>[] = [];
+    editor.addEventListener("config-changed", (ev) =>
+      saved.push((ev as CustomEvent).detail.config)
+    );
+
+    // Editing title must not pollute default_sort: "slot" into saved YAML
+    editForm(editor, { title: "Main Array", default_sort: "slot" });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-storage-card",
+      title: "Main Array",
+    });
+
+    // Picking "used" persists default_sort
+    await editor.updateComplete;
+    editForm(editor, { default_sort: "used" });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-storage-card",
+      title: "Main Array",
+      default_sort: "used",
+    });
+
+    // Clearing default_sort removes it from config
+    await editor.updateComplete;
+    editForm(editor, { default_sort: "" });
+    expect(saved.at(-1)).toEqual({
+      type: "custom:unraid-storage-card",
+      title: "Main Array",
+    });
+
+    // assertCardConfig accepts valid values and rejects unsupported values on Storage card
+    for (const valid of ["slot", "usage", "used"] as const) {
+      expect(() =>
+        editor.setConfig({ type: "custom:unraid-storage-card", default_sort: valid })
+      ).not.toThrow();
+    }
+    for (const bad of ["cpu", "name", "", 42, null]) {
+      expect(() =>
+        editor.setConfig({
+          type: "custom:unraid-storage-card",
+          default_sort: bad as never,
+        })
+      ).toThrow("default_sort");
+    }
+
+    // Dashboard editor omits default_sort and leaves unowned default_sort untouched
+    const dashboardEditor = new UnraidDashboardCardEditor();
+    expect(() =>
+      dashboardEditor.setConfig({
+        type: "custom:unraid-dashboard-card",
+        default_sort: "anything" as never,
+      })
+    ).not.toThrow();
+    dashboardEditor.hass = hass;
+    document.body.append(dashboardEditor);
+    await dashboardEditor.updateComplete;
+    expect(formFields(dashboardEditor)).not.toContain("default_sort");
   });
 });
 

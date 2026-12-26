@@ -185,7 +185,7 @@ test("editors load Home Assistant's form and only show the fields that apply", a
       "read_only",
       "protected_vms",
     ],
-    storage: ["server", "title", "read_only"],
+    storage: ["server", "title", "default_sort", "read_only"],
     server: ["server", "title", "show_system_info"],
     dashboard: [
       "server",
@@ -321,7 +321,7 @@ for (const [theme, variables] of Object.entries({
       const borderRows = [...container.children].flatMap((card) =>
         [
           ...card.shadowRoot!.querySelectorAll<HTMLElement>(
-            ".btn, button.ring-card, button.list-row, .tab-btn.active"
+            ".btn, button.ring-card, button.list-row, .tab-btn.active, .storage-sort-select"
           ),
         ]
           .filter((el) => el.getClientRects().length && !el.matches(":disabled"))
@@ -898,4 +898,45 @@ test("expanded health summary, service chips, and multi-server switcher fit 280p
   for (const h of metrics.rowHeights) expect(h).toBeGreaterThanOrEqual(40);
   expect(metrics.chipHeights).toHaveLength(2);
   for (const h of metrics.chipHeights) expect(h).toBeGreaterThanOrEqual(40);
+});
+
+test("storage card disk role sections and sort select fit 280px RTL with HA touch target height (#516)", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.evaluate(async () => {
+    document.documentElement.dir = "rtl";
+    document.body.style.padding = "8px";
+    const storage = document.querySelector("#storage-card") as HTMLElement & {
+      updateComplete: Promise<unknown>;
+    };
+    storage.style.width = "280px";
+    await storage.updateComplete;
+  });
+
+  const metrics = await page.locator("#storage-card").evaluate((card) => {
+    const inner = card.shadowRoot!.querySelector("ha-card")!;
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>(
+      "select.storage-sort-select"
+    )!;
+    const headings = [
+      ...card.shadowRoot!.querySelectorAll<HTMLElement>("h3.disk-section-heading"),
+    ].map((el) => el.textContent?.trim());
+    return {
+      width: inner.clientWidth,
+      scroll: inner.scrollWidth,
+      selectHeight: select.getBoundingClientRect().height,
+      headings,
+    };
+  });
+
+  expect(metrics.scroll).toBeLessThanOrEqual(metrics.width + 1);
+  expect(metrics.selectHeight).toBeGreaterThanOrEqual(40);
+  expect(metrics.headings).toEqual([
+    "Parity",
+    "Array Disks",
+    "Pools / Cache",
+    "Flash (Boot)",
+  ]);
 });

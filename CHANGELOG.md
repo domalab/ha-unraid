@@ -26,6 +26,12 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - Support `grid`, `list`, and `compact` values for `view_mode` through a live toolbar switcher and the visual `ha-form` editor.
   - Show a labeled search box when more than four virtual machines exist. Filter display names and raw names together with status tabs, and announce visible counts for screen readers.
   - Support live and persistent sorting by **Default** (status, then name) and **Name (A–Z)** through `default_sort` on the standalone Virtual Machines card and its visual editor.
+- Add disk role grouping and disk sorting to the Storage Array & Disks dashboard card ([#516](https://github.com/tinkerologie/ha-unraid/issues/516)):
+  - The Storage card groups disks under **Parity**, **Array Disks**, **Pools / Cache**, and **Flash (Boot)** headings in fixed order. It hides sections that have zero disks.
+  - Disk classification checks `attributes.type` first without case sensitivity, then uses disk name matching when `type` is absent.
+  - A live sort selector switches between **Slot / Name**, **Fullest %**, and **Most data**. Sorting applies to **Array Disks** and **Pools / Cache** while **Parity** and **Flash (Boot)** keep their fixed order.
+  - **Most data** compares formatted `used` byte values across binary units from `B` to `PB` and puts disks without parseable values at the bottom in slot order.
+  - Expose `default_sort` (`slot`, `usage`, `used`) in the standalone Storage card configuration and visual `ha-form` editor. Omit it from the Unified Dashboard card editor.
 
 ### Fixed
 
