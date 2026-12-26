@@ -24,6 +24,7 @@ import {
   mdiLockOutline,
   mdiMemory,
   mdiMonitor,
+  mdiOpenInNew,
   mdiPause,
   mdiPlay,
   mdiPower,
@@ -35,6 +36,7 @@ import {
   mdiStop,
   mdiUpload,
   mdiUsbFlashDrive,
+  mdiViewCompact,
   mdiViewGrid,
   mdiViewList,
 } from "@mdi/js";
@@ -66,6 +68,7 @@ export {
   mdiLockOutline,
   mdiMemory,
   mdiMonitor,
+  mdiOpenInNew,
   mdiPause,
   mdiPlay,
   mdiPower,
@@ -77,6 +80,7 @@ export {
   mdiStop,
   mdiUpload,
   mdiUsbFlashDrive,
+  mdiViewCompact,
   mdiViewGrid,
   mdiViewList,
 };

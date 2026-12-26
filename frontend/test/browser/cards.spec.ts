@@ -570,3 +570,164 @@ test("server health summary expands with more-info rows, service chips switch da
   await expect(dashboard.locator("unraid-vm-card")).toContainText("Ubuntu Server");
   await expect(dashboard.locator("unraid-vm-card")).not.toContainText("Home Assistant");
 });
+
+test("Docker card supports compact view, live search, sorting, Open WebUI link, and show_icons toggle at 280px RTL (#514)", async ({
+  page,
+}) => {
+  await page.goto("/test/browser/fixture.html");
+  await page.waitForFunction(
+    () => (window as unknown as { fixtureReady?: boolean }).fixtureReady === true
+  );
+
+  // Set up 5+ containers with CPU, RAM, WebUI URLs (valid & invalid), and external icon URLs
+  await page.evaluate(async () => {
+    const win = window as unknown as {
+      mockHass: HomeAssistant;
+      __details: string[];
+    };
+    win.__details = [];
+    document.addEventListener("hass-more-info", (e) =>
+      win.__details.push((e as CustomEvent<{ entityId: string }>).detail.entityId)
+    );
+
+    const hass = win.mockHass;
+    const add = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => {
+      hass.states[entity_id] = {
+        entity_id,
+        state,
+        attributes,
+        last_changed: "",
+        last_updated: "",
+      };
+    };
+
+    hass.states["switch.cube_docker_container_plex"]!.attributes = {
+      ...hass.states["switch.cube_docker_container_plex"]!.attributes,
+      web_ui_url: "https://plex.local:32400/web",
+      entity_picture: "https://cdn.example.com/plex.png",
+    };
+    hass.states["switch.cube_docker_container_sleeping"]!.attributes = {
+      ...hass.states["switch.cube_docker_container_sleeping"]!.attributes,
+      web_ui_url: "http://192.168.1.10:8080",
+    };
+
+    add("switch.cube_docker_container_alpha", "on", {
+      friendly_name: "Cube Container alpha",
+      container_name: "alpha",
+      status: "RUNNING",
+      web_ui_url: "http://192.168.1.10:7878",
+      entity_picture: "https://cdn.example.com/alpha.png",
+    });
+    add("switch.cube_docker_container_evil", "on", {
+      friendly_name: "Cube Container evil",
+      container_name: "evil",
+      status: "RUNNING",
+      web_ui_url: "javascript:alert(1)",
+    });
+    add("switch.cube_docker_container_zeta", "off", {
+      friendly_name: "Cube Container zeta",
+      container_name: "zeta",
+      status: "EXITED",
+      web_ui_url: "https://zeta.local",
+    });
+
+    add("sensor.cube_container_plex_cpu", "12.5", {
+      container_name: "plex",
+      unit_of_measurement: "%",
+    });
+    add("sensor.cube_container_alpha_cpu", "48.0", {
+      container_name: "alpha",
+      unit_of_measurement: "%",
+    });
+    add("sensor.cube_container_plex_memory_usage", "1.5 GiB / 16 GiB", {
+      container_name: "plex",
+    });
+    add("sensor.cube_container_alpha_memory_usage", "256 MiB / 16 GiB", {
+      container_name: "alpha",
+    });
+
+    const docker = document.querySelector<UnraidDockerCard>("#docker-card")!;
+    docker.style.width = "280px";
+    docker.setConfig({
+      type: "custom:unraid-docker-card",
+      view_mode: "compact",
+      protected_containers: ["plex"],
+      read_only: true,
+      show_icons: false,
+    });
+    docker.hass = { ...hass };
+    await docker.updateComplete;
+
+    const dashboard = document.querySelector("#dashboard-card") as HTMLElement & {
+      setConfig: (c: unknown) => void;
+      hass: HomeAssistant;
+      updateComplete: Promise<boolean>;
+    };
+    dashboard.setConfig({
+      type: "custom:unraid-dashboard-card",
+      show_icons: false,
+    });
+    dashboard.hass = { ...hass };
+    await dashboard.updateComplete;
+
+    document.documentElement.dir = "rtl";
+  });
+
+  const docker = page.locator("#docker-card");
+
+  // Compact view renders dense rows and zero <img> elements when show_icons is false
+  await expect(docker.locator(".compact-row")).toHaveCount(5);
+  await expect(docker.locator("img")).toHaveCount(0);
+  await expect(
+    docker.getByRole("button", { name: "Compact view", exact: true })
+  ).toHaveAttribute("aria-pressed", "true");
+
+  // Open WebUI links visible for running valid HTTP(S) containers even in read_only + protected mode
+  const plexLink = docker.getByRole("link", { name: "Open WebUI for plex" });
+  await expect(plexLink).toHaveAttribute("href", "https://plex.local:32400/web");
+  await expect(plexLink).toHaveAttribute("target", "_blank");
+  await expect(plexLink).toHaveAttribute("rel", "noopener noreferrer");
+  await expect(docker.getByRole("link", { name: "Open WebUI for alpha" })).toBeVisible();
+  // Hidden on paused, stopped, and javascript: URL containers
+  await expect(docker.getByRole("link", { name: "Open WebUI for sleeping" })).toHaveCount(0);
+  await expect(docker.getByRole("link", { name: "Open WebUI for zeta" })).toHaveCount(0);
+  await expect(docker.getByRole("link", { name: "Open WebUI for evil" })).toHaveCount(0);
+
+  // Live search filters and updates accessible live status count
+  const search = docker.getByRole("searchbox", { name: "Search Docker containers" });
+  await expect(search).toBeVisible();
+  await search.fill("ALP");
+  await expect(docker.locator(".compact-row")).toHaveCount(1);
+  await expect(docker.getByRole("status")).toHaveText("Showing 1 of 5 containers");
+  await search.fill("");
+  await expect(docker.locator(".compact-row")).toHaveCount(5);
+
+  // Live sort by CPU high -> low places alpha (48%) before plex (12.5%)
+  const sort = docker.getByLabel("Sort containers");
+  await sort.selectOption("cpu");
+  await expect(docker.locator(".compact-row .tile-name").first()).toHaveText("alpha");
+
+  // Live sort by RAM high -> low places plex (1.5 GiB) before alpha (256 MiB)
+  await sort.selectOption("ram");
+  await expect(docker.locator(".compact-row .tile-name").first()).toHaveText("plex");
+
+  // Zero horizontal overflow at 280px RTL across compact, list, and grid modes
+  for (const modeLabel of ["Compact view", "List view", "Grid view"]) {
+    await docker.getByRole("button", { name: modeLabel, exact: true }).click();
+    expect(
+      await docker
+        .locator("ha-card")
+        .evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      modeLabel
+    ).toBe(true);
+  }
+
+  // Unified Dashboard forwards show_icons: false to embedded Docker tab
+  const dashboard = page.locator("#dashboard-card");
+  await dashboard.getByRole("tab", { name: "Docker", exact: true }).click();
+  await expect(dashboard.locator("unraid-docker-card img")).toHaveCount(0);
+});

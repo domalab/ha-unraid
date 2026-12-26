@@ -495,6 +495,103 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
       color: var(--unraid-text);
     }
+    a.btn,
+    a.btn-icon,
+    a.compact-btn {
+      text-decoration: none;
+    }
+    .view-switcher {
+      display: inline-flex;
+      align-items: center;
+      gap: var(--ha-space-1, 4px);
+    }
+    .view-mode-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: var(--ha-space-10, 40px);
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid var(--unraid-control-border);
+      background: transparent;
+      color: var(--unraid-subtext);
+      transition: background-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    .view-mode-btn:hover {
+      background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
+      color: var(--unraid-text);
+    }
+    .view-mode-btn.active {
+      background: color-mix(in srgb, var(--unraid-primary) 12%, var(--unraid-card-bg));
+      color: var(--unraid-text);
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
+    .compact-list {
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-1, 4px);
+    }
+    .compact-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: var(--ha-space-1, 4px) var(--ha-space-2, 8px);
+      border-radius: var(--ha-border-radius-md, 8px);
+      background: color-mix(in srgb, var(--unraid-text) 3%, transparent);
+      border: 1px solid var(--unraid-border);
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      transition: border-color var(--ha-animation-duration-fast, 150ms) ease;
+    }
+    .compact-row:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
+    .compact-name-button {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      min-block-size: var(--ha-space-10, 40px);
+      flex: 1;
+      border: 0;
+      background: transparent;
+      padding: var(--ha-space-1, 4px);
+      border-radius: var(--ha-border-radius-md, 8px);
+      color: var(--unraid-text);
+    }
+    .compact-name-button .workload-avatar {
+      width: 22px;
+      height: 22px;
+    }
+    .compact-meta {
+      font-size: var(--ha-font-size-s, 12px);
+      color: var(--unraid-subtext);
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
+    .compact-actions {
+      display: flex;
+      align-items: center;
+      gap: var(--ha-space-1, 4px);
+      flex-shrink: 0;
+    }
+    .compact-btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-inline-size: var(--ha-space-10, 40px);
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--unraid-subtext);
+    }
+    .compact-btn:hover {
+      background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
+      color: var(--unraid-text);
+    }
     .container-grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr));
@@ -683,6 +780,47 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       min-block-size: var(--ha-space-14, 56px);
       font: inherit;
     }
+    .workload-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+    }
+    .workload-search {
+      flex: 1 1 160px;
+      min-width: 0;
+    }
+    input[type="search"].search-input {
+      width: 100%;
+      min-block-size: var(--ha-space-10, 40px);
+      padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-lg, 12px);
+      border: 1px solid var(--unraid-control-border);
+      background: var(--unraid-card-bg);
+      color: var(--unraid-text);
+      font-size: var(--ha-font-size-m, 14px);
+      box-sizing: border-box;
+    }
+    input[type="search"].search-input::placeholder {
+      color: var(--unraid-subtext);
+    }
+    .toolbar-select {
+      min-block-size: var(--ha-space-10, 40px);
+      max-inline-size: 100%;
+      min-width: 0;
+      padding: var(--ha-space-1, 4px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid var(--unraid-control-border);
+      background: var(--unraid-card-bg);
+      color: var(--unraid-text);
+      font-size: var(--ha-font-size-m, 14px);
+      font-weight: var(--ha-font-weight-medium, 500);
+      cursor: pointer;
+    }
+    .toolbar-select:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
     label {
       font-size: var(--ha-font-size-s, 12px);
       color: var(--unraid-subtext);
@@ -725,6 +863,18 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       .tile-main {
         flex-basis: 100%;
       }
+      .compact-row {
+        flex-wrap: wrap;
+      }
+      .compact-name-button {
+        flex-basis: 100%;
+      }
+      .compact-actions {
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        margin-inline-start: auto;
+        max-width: 100%;
+      }
       .network-row .row-left {
         flex-wrap: wrap;
       }
@@ -743,7 +893,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         scroll-behavior: auto !important;
       }
     }
-  `];function U(e,t,n,r){let i=new CustomEvent(t,{bubbles:r?.bubbles??!0,cancelable:!!r?.cancelable,composed:r?.composed??!0,detail:n});return e.dispatchEvent(i),i}var Re=`M13 14H11V9H13M13 18H11V16H13M1 21H23L12 2L1 21Z`,W=`M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z`,ze=`M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z`,Be=`M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z`,Ve=`M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z`,He=`M21.81 10.25C21.75 10.21 21.25 9.82 20.17 9.82C19.89 9.82 19.61 9.85 19.33 9.9C19.12 8.5 17.95 7.79 17.9 7.76L17.61 7.59L17.43 7.86C17.19 8.22 17 8.63 16.92 9.05C16.72 9.85 16.84 10.61 17.25 11.26C16.76 11.54 15.96 11.61 15.79 11.61H2.62C2.28 11.61 2 11.89 2 12.24C2 13.39 2.18 14.54 2.58 15.62C3.03 16.81 3.71 17.69 4.58 18.23C5.56 18.83 7.17 19.17 9 19.17C9.79 19.17 10.61 19.1 11.42 18.95C12.54 18.75 13.62 18.36 14.61 17.79C15.43 17.32 16.16 16.72 16.78 16C17.83 14.83 18.45 13.5 18.9 12.35H19.09C20.23 12.35 20.94 11.89 21.33 11.5C21.59 11.26 21.78 10.97 21.92 10.63L22 10.39L21.81 10.25M3.85 11.24H5.61C5.69 11.24 5.77 11.17 5.77 11.08V9.5C5.77 9.42 5.7 9.34 5.61 9.34H3.85C3.76 9.34 3.69 9.41 3.69 9.5V11.08C3.7 11.17 3.76 11.24 3.85 11.24M6.28 11.24H8.04C8.12 11.24 8.2 11.17 8.2 11.08V9.5C8.2 9.42 8.13 9.34 8.04 9.34H6.28C6.19 9.34 6.12 9.41 6.12 9.5V11.08C6.13 11.17 6.19 11.24 6.28 11.24M8.75 11.24H10.5C10.6 11.24 10.67 11.17 10.67 11.08V9.5C10.67 9.42 10.61 9.34 10.5 9.34H8.75C8.67 9.34 8.6 9.41 8.6 9.5V11.08C8.6 11.17 8.66 11.24 8.75 11.24M11.19 11.24H12.96C13.04 11.24 13.11 11.17 13.11 11.08V9.5C13.11 9.42 13.05 9.34 12.96 9.34H11.19C11.11 9.34 11.04 9.41 11.04 9.5V11.08C11.04 11.17 11.11 11.24 11.19 11.24M6.28 9H8.04C8.12 9 8.2 8.91 8.2 8.82V7.25C8.2 7.16 8.13 7.09 8.04 7.09H6.28C6.19 7.09 6.12 7.15 6.12 7.25V8.82C6.13 8.91 6.19 9 6.28 9M8.75 9H10.5C10.6 9 10.67 8.91 10.67 8.82V7.25C10.67 7.16 10.61 7.09 10.5 7.09H8.75C8.67 7.09 8.6 7.15 8.6 7.25V8.82C8.6 8.91 8.66 9 8.75 9M11.19 9H12.96C13.04 9 13.11 8.91 13.11 8.82V7.25C13.11 7.16 13.04 7.09 12.96 7.09H11.19C11.11 7.09 11.04 7.15 11.04 7.25V8.82C11.04 8.91 11.11 9 11.19 9M11.19 6.72H12.96C13.04 6.72 13.11 6.65 13.11 6.56V5C13.11 4.9 13.04 4.83 12.96 4.83H11.19C11.11 4.83 11.04 4.89 11.04 5V6.56C11.04 6.64 11.11 6.72 11.19 6.72M13.65 11.24H15.41C15.5 11.24 15.57 11.17 15.57 11.08V9.5C15.57 9.42 15.5 9.34 15.41 9.34H13.65C13.57 9.34 13.5 9.41 13.5 9.5V11.08C13.5 11.17 13.57 11.24 13.65 11.24`,Ue=`M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z`,We=`M7,15H9V18H11V15H13V18H15V15H17V18H19V9H15V6H9V9H5V18H7V15M4.38,3H19.63C20.94,3 22,4.06 22,5.38V19.63A2.37,2.37 0 0,1 19.63,22H4.38C3.06,22 2,20.94 2,19.63V5.38C2,4.06 3.06,3 4.38,3Z`,Ge=`M7,2V13H10V22L17,10H13L17,2H7Z`,Ke=`M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z`,qe=`M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,4A6,6 0 0,0 6,10C6,13.31 8.69,16 12.1,16L11.22,13.77C10.95,13.29 11.11,12.68 11.59,12.4L12.45,11.9C12.93,11.63 13.54,11.79 13.82,12.27L15.74,14.69C17.12,13.59 18,11.9 18,10A6,6 0 0,0 12,4M12,9A1,1 0 0,1 13,10A1,1 0 0,1 12,11A1,1 0 0,1 11,10A1,1 0 0,1 12,9M7,18A1,1 0 0,0 6,19A1,1 0 0,0 7,20A1,1 0 0,0 8,19A1,1 0 0,0 7,18M12.09,13.27L14.58,19.58L17.17,18.08L12.95,12.77L12.09,13.27Z`,Je=`M4,1C2.89,1 2,1.89 2,3V7C2,8.11 2.89,9 4,9H1V11H13V9H10C11.11,9 12,8.11 12,7V3C12,1.89 11.11,1 10,1H4M4,3H10V7H4V3M3,13V18L3,20H10V18H5V13H3M14,13C12.89,13 12,13.89 12,15V19C12,20.11 12.89,21 14,21H11V23H23V21H20C21.11,21 22,20.11 22,19V15C22,13.89 21.11,13 20,13H14M14,15H20V19H14V15Z`,Ye=`M12,17C10.89,17 10,16.1 10,15C10,13.89 10.89,13 12,13A2,2 0 0,1 14,15A2,2 0 0,1 12,17M18,20V10H6V20H18M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6C4.89,22 4,21.1 4,20V10C4,8.89 4.89,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z`,Xe=`M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z`,Ze=`M14,19H18V5H14M6,19H10V5H6V19Z`,Qe=`M8,5.14V19.14L19,12.14L8,5.14Z`,$e=`M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13`,et=`M12,4C14.1,4 16.1,4.8 17.6,6.3C20.7,9.4 20.7,14.5 17.6,17.6C15.8,19.5 13.3,20.2 10.9,19.9L11.4,17.9C13.1,18.1 14.9,17.5 16.2,16.2C18.5,13.9 18.5,10.1 16.2,7.7C15.1,6.6 13.5,6 12,6V10.6L7,5.6L12,0.6V4M6.3,17.6C3.7,15 3.3,11 5.1,7.9L6.6,9.4C5.5,11.6 5.9,14.4 7.8,16.2C8.3,16.7 8.9,17.1 9.6,17.4L9,19.4C8,19 7.1,18.4 6.3,17.6Z`,tt=`M4,1H20A1,1 0 0,1 21,2V6A1,1 0 0,1 20,7H4A1,1 0 0,1 3,6V2A1,1 0 0,1 4,1M4,9H20A1,1 0 0,1 21,10V14A1,1 0 0,1 20,15H4A1,1 0 0,1 3,14V10A1,1 0 0,1 4,9M4,17H20A1,1 0 0,1 21,18V22A1,1 0 0,1 20,23H4A1,1 0 0,1 3,22V18A1,1 0 0,1 4,17M9,5H10V3H9V5M9,13H10V11H9V13M9,21H10V19H9V21M5,3V5H7V3H5M5,11V13H7V11H5M5,19V21H7V19H5Z`,nt=`M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5M11,7H13V13H11M11,15H13V17H11`,rt=`M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z`,it=`M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z`,at=`M8 15C8.55 15 9 15.45 9 16C9 16.55 8.55 17 8 17C7.45 17 7 16.55 7 16C7 15.45 7.45 15 8 15M15.07 4.69L16.5 6.1L15.07 7.5L13.66 6.1L15.07 4.69M17.9 7.5L19.31 8.93L17.9 10.34L16.5 8.93L17.9 7.5M8 13C6.34 13 5 14.34 5 16C5 17.66 6.34 19 8 19C9.66 19 11 17.66 11 16C11 14.34 9.66 13 8 13M9.77 4.33L10.5 5.08L14.29 1.29C14.47 1.11 14.72 1 15 1C15.28 1 15.53 1.11 15.71 1.29L22.78 8.36L22.78 8.37C22.92 8.54 23 8.76 23 9C23 9.3 22.87 9.57 22.66 9.76L22.66 9.76L18.93 13.5L19.67 14.23L12.95 20.95C11.68 22.22 9.93 23 8 23C4.13 23 1 19.87 1 16C1 14.07 1.78 12.32 3.05 11.05L9.77 4.33M20.59 9L15 3.41L11.93 6.5L17.5 12.08L20.59 9Z`,ot=`M3,11H11V3H3M3,21H11V13H3M13,21H21V13H13M13,3V11H21V3`,st=`M9,5V9H21V5M9,19H21V15H9M9,14H21V10H9M4,9H8V5H4M4,19H8V15H4M4,14H8V10H4V14Z`;function G(e,t=20,n=`icon`){return L`
+  `];function U(e,t,n,r){let i=new CustomEvent(t,{bubbles:r?.bubbles??!0,cancelable:!!r?.cancelable,composed:r?.composed??!0,detail:n});return e.dispatchEvent(i),i}var Re=`M13 14H11V9H13M13 18H11V16H13M1 21H23L12 2L1 21Z`,W=`M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z`,ze=`M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z`,Be=`M7.41,8.58L12,13.17L16.59,8.58L18,10L12,16L6,10L7.41,8.58Z`,Ve=`M7.41,15.41L12,10.83L16.59,15.41L18,14L12,8L6,14L7.41,15.41Z`,He=`M21.81 10.25C21.75 10.21 21.25 9.82 20.17 9.82C19.89 9.82 19.61 9.85 19.33 9.9C19.12 8.5 17.95 7.79 17.9 7.76L17.61 7.59L17.43 7.86C17.19 8.22 17 8.63 16.92 9.05C16.72 9.85 16.84 10.61 17.25 11.26C16.76 11.54 15.96 11.61 15.79 11.61H2.62C2.28 11.61 2 11.89 2 12.24C2 13.39 2.18 14.54 2.58 15.62C3.03 16.81 3.71 17.69 4.58 18.23C5.56 18.83 7.17 19.17 9 19.17C9.79 19.17 10.61 19.1 11.42 18.95C12.54 18.75 13.62 18.36 14.61 17.79C15.43 17.32 16.16 16.72 16.78 16C17.83 14.83 18.45 13.5 18.9 12.35H19.09C20.23 12.35 20.94 11.89 21.33 11.5C21.59 11.26 21.78 10.97 21.92 10.63L22 10.39L21.81 10.25M3.85 11.24H5.61C5.69 11.24 5.77 11.17 5.77 11.08V9.5C5.77 9.42 5.7 9.34 5.61 9.34H3.85C3.76 9.34 3.69 9.41 3.69 9.5V11.08C3.7 11.17 3.76 11.24 3.85 11.24M6.28 11.24H8.04C8.12 11.24 8.2 11.17 8.2 11.08V9.5C8.2 9.42 8.13 9.34 8.04 9.34H6.28C6.19 9.34 6.12 9.41 6.12 9.5V11.08C6.13 11.17 6.19 11.24 6.28 11.24M8.75 11.24H10.5C10.6 11.24 10.67 11.17 10.67 11.08V9.5C10.67 9.42 10.61 9.34 10.5 9.34H8.75C8.67 9.34 8.6 9.41 8.6 9.5V11.08C8.6 11.17 8.66 11.24 8.75 11.24M11.19 11.24H12.96C13.04 11.24 13.11 11.17 13.11 11.08V9.5C13.11 9.42 13.05 9.34 12.96 9.34H11.19C11.11 9.34 11.04 9.41 11.04 9.5V11.08C11.04 11.17 11.11 11.24 11.19 11.24M6.28 9H8.04C8.12 9 8.2 8.91 8.2 8.82V7.25C8.2 7.16 8.13 7.09 8.04 7.09H6.28C6.19 7.09 6.12 7.15 6.12 7.25V8.82C6.13 8.91 6.19 9 6.28 9M8.75 9H10.5C10.6 9 10.67 8.91 10.67 8.82V7.25C10.67 7.16 10.61 7.09 10.5 7.09H8.75C8.67 7.09 8.6 7.15 8.6 7.25V8.82C8.6 8.91 8.66 9 8.75 9M11.19 9H12.96C13.04 9 13.11 8.91 13.11 8.82V7.25C13.11 7.16 13.04 7.09 12.96 7.09H11.19C11.11 7.09 11.04 7.15 11.04 7.25V8.82C11.04 8.91 11.11 9 11.19 9M11.19 6.72H12.96C13.04 6.72 13.11 6.65 13.11 6.56V5C13.11 4.9 13.04 4.83 12.96 4.83H11.19C11.11 4.83 11.04 4.89 11.04 5V6.56C11.04 6.64 11.11 6.72 11.19 6.72M13.65 11.24H15.41C15.5 11.24 15.57 11.17 15.57 11.08V9.5C15.57 9.42 15.5 9.34 15.41 9.34H13.65C13.57 9.34 13.5 9.41 13.5 9.5V11.08C13.5 11.17 13.57 11.24 13.65 11.24`,Ue=`M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z`,We=`M7,15H9V18H11V15H13V18H15V15H17V18H19V9H15V6H9V9H5V18H7V15M4.38,3H19.63C20.94,3 22,4.06 22,5.38V19.63A2.37,2.37 0 0,1 19.63,22H4.38C3.06,22 2,20.94 2,19.63V5.38C2,4.06 3.06,3 4.38,3Z`,Ge=`M7,2V13H10V22L17,10H13L17,2H7Z`,Ke=`M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z`,qe=`M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,4A6,6 0 0,0 6,10C6,13.31 8.69,16 12.1,16L11.22,13.77C10.95,13.29 11.11,12.68 11.59,12.4L12.45,11.9C12.93,11.63 13.54,11.79 13.82,12.27L15.74,14.69C17.12,13.59 18,11.9 18,10A6,6 0 0,0 12,4M12,9A1,1 0 0,1 13,10A1,1 0 0,1 12,11A1,1 0 0,1 11,10A1,1 0 0,1 12,9M7,18A1,1 0 0,0 6,19A1,1 0 0,0 7,20A1,1 0 0,0 8,19A1,1 0 0,0 7,18M12.09,13.27L14.58,19.58L17.17,18.08L12.95,12.77L12.09,13.27Z`,Je=`M4,1C2.89,1 2,1.89 2,3V7C2,8.11 2.89,9 4,9H1V11H13V9H10C11.11,9 12,8.11 12,7V3C12,1.89 11.11,1 10,1H4M4,3H10V7H4V3M3,13V18L3,20H10V18H5V13H3M14,13C12.89,13 12,13.89 12,15V19C12,20.11 12.89,21 14,21H11V23H23V21H20C21.11,21 22,20.11 22,19V15C22,13.89 21.11,13 20,13H14M14,15H20V19H14V15Z`,Ye=`M12,17C10.89,17 10,16.1 10,15C10,13.89 10.89,13 12,13A2,2 0 0,1 14,15A2,2 0 0,1 12,17M18,20V10H6V20H18M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6C4.89,22 4,21.1 4,20V10C4,8.89 4.89,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z`,Xe=`M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z`,Ze=`M14,3V5H17.59L7.76,14.83L9.17,16.24L19,6.41V10H21V3M19,19H5V5H12V3H5C3.89,3 3,3.9 3,5V19A2,2 0 0,0 5,21H19A2,2 0 0,0 21,19V12H19V19Z`,Qe=`M14,19H18V5H14M6,19H10V5H6V19Z`,$e=`M8,5.14V19.14L19,12.14L8,5.14Z`,et=`M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13`,tt=`M12,4C14.1,4 16.1,4.8 17.6,6.3C20.7,9.4 20.7,14.5 17.6,17.6C15.8,19.5 13.3,20.2 10.9,19.9L11.4,17.9C13.1,18.1 14.9,17.5 16.2,16.2C18.5,13.9 18.5,10.1 16.2,7.7C15.1,6.6 13.5,6 12,6V10.6L7,5.6L12,0.6V4M6.3,17.6C3.7,15 3.3,11 5.1,7.9L6.6,9.4C5.5,11.6 5.9,14.4 7.8,16.2C8.3,16.7 8.9,17.1 9.6,17.4L9,19.4C8,19 7.1,18.4 6.3,17.6Z`,nt=`M4,1H20A1,1 0 0,1 21,2V6A1,1 0 0,1 20,7H4A1,1 0 0,1 3,6V2A1,1 0 0,1 4,1M4,9H20A1,1 0 0,1 21,10V14A1,1 0 0,1 20,15H4A1,1 0 0,1 3,14V10A1,1 0 0,1 4,9M4,17H20A1,1 0 0,1 21,18V22A1,1 0 0,1 20,23H4A1,1 0 0,1 3,22V18A1,1 0 0,1 4,17M9,5H10V3H9V5M9,13H10V11H9V13M9,21H10V19H9V21M5,3V5H7V3H5M5,11V13H7V11H5M5,19V21H7V19H5Z`,rt=`M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5M11,7H13V13H11M11,15H13V17H11`,it=`M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z`,at=`M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z`,ot=`M8 15C8.55 15 9 15.45 9 16C9 16.55 8.55 17 8 17C7.45 17 7 16.55 7 16C7 15.45 7.45 15 8 15M15.07 4.69L16.5 6.1L15.07 7.5L13.66 6.1L15.07 4.69M17.9 7.5L19.31 8.93L17.9 10.34L16.5 8.93L17.9 7.5M8 13C6.34 13 5 14.34 5 16C5 17.66 6.34 19 8 19C9.66 19 11 17.66 11 16C11 14.34 9.66 13 8 13M9.77 4.33L10.5 5.08L14.29 1.29C14.47 1.11 14.72 1 15 1C15.28 1 15.53 1.11 15.71 1.29L22.78 8.36L22.78 8.37C22.92 8.54 23 8.76 23 9C23 9.3 22.87 9.57 22.66 9.76L22.66 9.76L18.93 13.5L19.67 14.23L12.95 20.95C11.68 22.22 9.93 23 8 23C4.13 23 1 19.87 1 16C1 14.07 1.78 12.32 3.05 11.05L9.77 4.33M20.59 9L15 3.41L11.93 6.5L17.5 12.08L20.59 9Z`,st=`M3,19H9V12H3V19M10,19H22V12H10V19M3,5V11H22V5H3Z`,ct=`M3,11H11V3H3M3,21H11V13H3M13,21H21V13H13M13,3V11H21V3`,lt=`M9,5V9H21V5M9,19H21V15H9M9,14H21V10H9M4,9H8V5H4M4,19H8V15H4M4,14H8V10H4V14Z`;function G(e,t=20,n=`icon`){return L`
     <svg
       aria-hidden="true"
       focusable="false"
@@ -764,23 +914,23 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         </div>
         ${r?L`<div class="header-actions">${r}</div>`:``}
       </div>
-    `}},ct={"custom:unraid-server-card":{systemInfo:!0},"custom:unraid-storage-card":{readOnly:!0},"custom:unraid-docker-card":{viewMode:!0,filter:!0,updates:!0,readOnly:!0,protectedContainers:!0},"custom:unraid-vm-card":{filter:!0,readOnly:!0,protectedVms:!0},"custom:unraid-dashboard-card":{systemInfo:!0,viewMode:!0,filter:!0,updates:!0,readOnly:!0,protectedContainers:!0,protectedVms:!0,allServersWorkloads:!0}},lt={server:`Unraid server`,title:`Title`,view_mode:`Default view`,default_filter:`Default filter`,show_system_info:`Show system details`,read_only:`Read-only mode`,protected_containers:`Protected containers`,protected_vms:`Protected virtual machines`},ut={server:`Leave empty to use the first Unraid server.`,title:`Leave empty for the default title.`,read_only:`Hide state-changing controls on this card while keeping details active.`,protected_containers:`Hide power controls for selected containers. Type a name to protect an offline container.`,protected_vms:`Hide power controls for selected virtual machines. Type a name to protect an offline VM.`},dt={view_mode:`grid`,default_filter:`all`,show_system_info:!0,read_only:!1,protected_containers:[],protected_vms:[]},ft=/^[0-9a-f]{32}$/;function pt(e){return e.updates?[`all`,`running`,`paused`,`stopped`,`updates`]:[`all`,`running`,`stopped`]}var mt={all:`All`,running:`Running`,paused:`Paused`,stopped:`Stopped`,updates:`Updates`};function ht(e){return e?.devices?Object.values(e.devices).filter(e=>e.identifiers?.some(([e])=>e===`unraid`)):[]}function gt(e,t,n){let r=ht(e);if(r.length===0)return[];if(n)return r;if(t){let e=t.toLowerCase(),n=r.find(n=>n.id===t||n.name?.toLowerCase()===e||n.name_by_user?.toLowerCase()===e);if(n)return[n]}return r[0]?[r[0]]:[]}function _t(e,t,n){let r=e.attributes[t];if(typeof r==`string`&&r.trim())return r.trim();let i=n.formatEntityName?.(e)??e.attributes.friendly_name;if(typeof i==`string`&&i.trim())return i.trim();let a=e.entity_id.split(`.`)[1]||``;return a.replace(/^.*?_(?:docker_container|container_switch|virtual_machine)_/,``)||a}function vt(e,t,n,r){if(!e?.states)return[];let i=t===`container`?`docker_container`:`virtual_machine`,a=t===`container`?`container_name`:`vm_name`,o=gt(e,n,r),s=Object.values(e.states),c=n=>s.filter(r=>{if(!r.entity_id.startsWith(`switch.`))return!1;let a=e.entities?.[r.entity_id];if(a?.platform&&a.platform!==`unraid`)return!1;let o=r.entity_id.split(`.`)[1]||``;return t===`container`&&(a?.translation_key===`docker_container_autostart`||o.includes(`autostart`))||n&&!r.entity_id.includes(n)?!1:o===i||o.endsWith(`_${i}`)||o.includes(`_${i}_`)||o.startsWith(`${i}_`)}),l=[];if(o.length===0)l.push(...c());else for(let t of o){let n=[];if(e.entities){for(let r of Object.values(e.entities))if(r.device_id===t.id&&r.translation_key===i&&r.entity_id.startsWith(`switch.`)){let t=e.states[r.entity_id];t&&n.push(t)}}if(n.length>0)l.push(...n);else{let e=t.name?t.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0;l.push(...c(e))}}let u=new Set;for(let t of l){let n=_t(t,a,e);n&&u.add(n)}return Array.from(u).sort((e,t)=>e.localeCompare(t))}function yt(e,t){return e===t?!0:Array.isArray(e)&&Array.isArray(t)?e.length===t.length&&e.every((e,n)=>e===t[n]):!1}function bt(e,t){if(t!==void 0&&(!Array.isArray(t)||t.some(e=>typeof e!=`string`||!e.trim())))throw Error(`'${e}' must be a list of non-empty names.`)}function xt(e,t,n){let r=ct[e]??{},i=[{name:`server`,selector:{device:{filter:{integration:`unraid`}}}},{name:`title`,selector:{text:{}}}];if(r.viewMode&&i.push({name:`view_mode`,selector:{select:{mode:`dropdown`,options:[{value:`grid`,label:`Grid (icons and status)`},{value:`list`,label:`List (detailed table)`}]}}}),r.filter&&i.push({name:`default_filter`,selector:{select:{mode:`dropdown`,options:pt(r).map(e=>({value:e,label:mt[e]}))}}}),r.systemInfo&&i.push({name:`show_system_info`,selector:{boolean:{}}}),r.readOnly&&i.push({name:`read_only`,selector:{boolean:{}}}),r.protectedContainers){let e=vt(t,`container`,n,!!r.allServersWorkloads).map(e=>({value:e,label:e}));i.push({name:`protected_containers`,selector:{select:{mode:`dropdown`,multiple:!0,custom_value:!0,options:e}}})}if(r.protectedVms){let e=vt(t,`vm`,n,!!r.allServersWorkloads).map(e=>({value:e,label:e}));i.push({name:`protected_vms`,selector:{select:{mode:`dropdown`,multiple:!0,custom_value:!0,options:e}}})}return i}function St(e){let t=ct[e.type]??{},{server:n,title:r,view_mode:i,default_filter:a,show_system_info:o,read_only:s,protected_containers:c,protected_vms:l}=e;if(n!==void 0&&(typeof n!=`string`||!ft.test(n)))throw Error(`'server' names the server; edit this card in YAML.`);if(r!==void 0&&typeof r!=`string`)throw Error(`'title' must be text.`);if(t.viewMode&&i!==void 0&&![`grid`,`list`].includes(i))throw Error(`'view_mode: ${String(i)}' is not supported here.`);if(t.filter&&a!==void 0&&!pt(t).includes(a))throw Error(`'default_filter: ${String(a)}' is not supported here.`);if(t.systemInfo&&o!==void 0&&typeof o!=`boolean`)throw Error(`'show_system_info' must be true or false.`);if(t.readOnly&&s!==void 0&&typeof s!=`boolean`)throw Error(`'read_only' must be true or false.`);t.protectedContainers&&bt(`protected_containers`,c),t.protectedVms&&bt(`protected_vms`,l)}var Ct;async function wt(){return customElements.get(`ha-form`)?!0:(Ct??=(async()=>{await customElements.get(`hui-button-card`)?.getConfigElement?.()})().catch(()=>void 0).finally(()=>{customElements.get(`ha-form`)||(Ct=void 0)}),await Ct,!!customElements.get(`ha-form`))}var q=class extends H{static properties={hass:{attribute:!1},_config:{state:!0},_formState:{state:!0}};_shown={};_schemaKey;_cachedSchema;static styles=o`
+    `}},ut=[{value:`grid`,label:`Grid (icons and status)`},{value:`list`,label:`List (detailed table)`},{value:`compact`,label:`Compact (dense rows)`}],dt=new Set(ut.map(e=>e.value)),ft={"custom:unraid-server-card":{systemInfo:!0},"custom:unraid-storage-card":{readOnly:!0},"custom:unraid-docker-card":{viewMode:!0,filter:!0,updates:!0,sortOptions:[{value:`default`,label:`Default (status, then name)`},{value:`name`,label:`Name (A–Z)`},{value:`cpu`,label:`CPU usage (high to low)`},{value:`ram`,label:`RAM usage (high to low)`}],showIcons:!0,readOnly:!0,protectedContainers:!0},"custom:unraid-vm-card":{filter:!0,readOnly:!0,protectedVms:!0},"custom:unraid-dashboard-card":{systemInfo:!0,viewMode:!0,filter:!0,updates:!0,showIcons:!0,readOnly:!0,protectedContainers:!0,protectedVms:!0,allServersWorkloads:!0}},pt={server:`Unraid server`,title:`Title`,view_mode:`Default view`,default_filter:`Default filter`,default_sort:`Default sort`,show_system_info:`Show system details`,show_icons:`Show container icons`,read_only:`Read-only mode`,protected_containers:`Protected containers`,protected_vms:`Protected virtual machines`},mt={server:`Leave empty to use the first Unraid server.`,title:`Leave empty for the default title.`,show_icons:`Load external Docker container icon images. Turn off to use the built-in Docker icon only.`,read_only:`Hide state-changing controls on this card while keeping details active.`,protected_containers:`Hide power controls for selected containers. Type a name to protect an offline container.`,protected_vms:`Hide power controls for selected virtual machines. Type a name to protect an offline VM.`},ht={view_mode:`grid`,default_filter:`all`,show_system_info:!0,show_icons:!0,read_only:!1,protected_containers:[],protected_vms:[]},gt=/^[0-9a-f]{32}$/;function _t(e){return e.updates?[`all`,`running`,`paused`,`stopped`,`updates`]:[`all`,`running`,`stopped`]}var vt={all:`All`,running:`Running`,paused:`Paused`,stopped:`Stopped`,updates:`Updates`};function yt(e){return e?.devices?Object.values(e.devices).filter(e=>e.identifiers?.some(([e])=>e===`unraid`)):[]}function bt(e,t,n){let r=yt(e);if(r.length===0)return[];if(n)return r;if(t){let e=t.toLowerCase(),n=r.find(n=>n.id===t||n.name?.toLowerCase()===e||n.name_by_user?.toLowerCase()===e);if(n)return[n]}return r[0]?[r[0]]:[]}function xt(e,t,n){let r=e.attributes[t];if(typeof r==`string`&&r.trim())return r.trim();let i=n.formatEntityName?.(e)??e.attributes.friendly_name;if(typeof i==`string`&&i.trim())return i.trim();let a=e.entity_id.split(`.`)[1]||``;return a.replace(/^.*?_(?:docker_container|container_switch|virtual_machine)_/,``)||a}function St(e,t,n,r){if(!e?.states)return[];let i=t===`container`?`docker_container`:`virtual_machine`,a=t===`container`?`container_name`:`vm_name`,o=bt(e,n,r),s=Object.values(e.states),c=n=>s.filter(r=>{if(!r.entity_id.startsWith(`switch.`))return!1;let a=e.entities?.[r.entity_id];if(a?.platform&&a.platform!==`unraid`)return!1;let o=r.entity_id.split(`.`)[1]||``;return t===`container`&&(a?.translation_key===`docker_container_autostart`||o.includes(`autostart`))||n&&!r.entity_id.includes(n)?!1:o===i||o.endsWith(`_${i}`)||o.includes(`_${i}_`)||o.startsWith(`${i}_`)}),l=[];if(o.length===0)l.push(...c());else for(let t of o){let n=[];if(e.entities){for(let r of Object.values(e.entities))if(r.device_id===t.id&&r.translation_key===i&&r.entity_id.startsWith(`switch.`)){let t=e.states[r.entity_id];t&&n.push(t)}}if(n.length>0)l.push(...n);else{let e=t.name?t.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0;l.push(...c(e))}}let u=new Set;for(let t of l){let n=xt(t,a,e);n&&u.add(n)}return Array.from(u).sort((e,t)=>e.localeCompare(t))}function Ct(e,t){return e===t?!0:Array.isArray(e)&&Array.isArray(t)?e.length===t.length&&e.every((e,n)=>e===t[n]):!1}function wt(e,t){if(t!==void 0&&(!Array.isArray(t)||t.some(e=>typeof e!=`string`||!e.trim())))throw Error(`'${e}' must be a list of non-empty names.`)}function Tt(e,t,n){let r=ft[e]??{},i=[{name:`server`,selector:{device:{filter:{integration:`unraid`}}}},{name:`title`,selector:{text:{}}}];if(r.viewMode&&i.push({name:`view_mode`,selector:{select:{mode:`dropdown`,options:[...ut]}}}),r.filter&&i.push({name:`default_filter`,selector:{select:{mode:`dropdown`,options:_t(r).map(e=>({value:e,label:vt[e]}))}}}),r.sortOptions?.length&&i.push({name:`default_sort`,selector:{select:{mode:`dropdown`,options:[...r.sortOptions]}}}),r.systemInfo&&i.push({name:`show_system_info`,selector:{boolean:{}}}),r.showIcons&&i.push({name:`show_icons`,selector:{boolean:{}}}),r.readOnly&&i.push({name:`read_only`,selector:{boolean:{}}}),r.protectedContainers){let e=St(t,`container`,n,!!r.allServersWorkloads).map(e=>({value:e,label:e}));i.push({name:`protected_containers`,selector:{select:{mode:`dropdown`,multiple:!0,custom_value:!0,options:e}}})}if(r.protectedVms){let e=St(t,`vm`,n,!!r.allServersWorkloads).map(e=>({value:e,label:e}));i.push({name:`protected_vms`,selector:{select:{mode:`dropdown`,multiple:!0,custom_value:!0,options:e}}})}return i}function Et(e){let t=ft[e.type]??{},{server:n,title:r,view_mode:i,default_filter:a,default_sort:o,show_system_info:s,show_icons:c,read_only:l,protected_containers:u,protected_vms:d}=e;if(n!==void 0&&(typeof n!=`string`||!gt.test(n)))throw Error(`'server' names the server; edit this card in YAML.`);if(r!==void 0&&typeof r!=`string`)throw Error(`'title' must be text.`);if(t.viewMode&&i!==void 0&&(typeof i!=`string`||!dt.has(i)))throw Error(`'view_mode: ${String(i)}' is not supported here.`);if(t.filter&&a!==void 0&&!_t(t).includes(a))throw Error(`'default_filter: ${String(a)}' is not supported here.`);if(t.sortOptions&&o!==void 0&&(typeof o!=`string`||!t.sortOptions.some(e=>e.value===o)))throw Error(`'default_sort: ${String(o)}' is not supported here.`);if(t.systemInfo&&s!==void 0&&typeof s!=`boolean`)throw Error(`'show_system_info' must be true or false.`);if(t.showIcons&&c!==void 0&&typeof c!=`boolean`)throw Error(`'show_icons' must be true or false.`);if(t.readOnly&&l!==void 0&&typeof l!=`boolean`)throw Error(`'read_only' must be true or false.`);t.protectedContainers&&wt(`protected_containers`,u),t.protectedVms&&wt(`protected_vms`,d)}var Dt;async function Ot(){return customElements.get(`ha-form`)?!0:(Dt??=(async()=>{await customElements.get(`hui-button-card`)?.getConfigElement?.()})().catch(()=>void 0).finally(()=>{customElements.get(`ha-form`)||(Dt=void 0)}),await Dt,!!customElements.get(`ha-form`))}var q=class extends H{static properties={hass:{attribute:!1},_config:{state:!0},_formState:{state:!0}};_shown={};_schemaKey;_cachedSchema;static styles=o`
     .unavailable {
       margin: 0;
       color: var(--secondary-text-color);
     }
-  `;constructor(){super(),this._formState=customElements.get(`ha-form`)?`ready`:`loading`}connectedCallback(){super.connectedCallback(),this._formState!==`ready`&&(this._formState=`loading`,wt().then(e=>{this._formState=e?`ready`:`failed`}))}setConfig(e){St(e),this._config={...e}}_getSchema(){let e=this._config.type,t=this._config.server,n=ct[e]??{},r=!!n.allServersWorkloads,i=n.protectedContainers?vt(this.hass,`container`,t,r):[],a=n.protectedVms?vt(this.hass,`vm`,t,r):[],o=`${e}\0${t??``}\0${i.join(``)}\0${a.join(``)}`;if(this._schemaKey===o&&this._cachedSchema)return this._cachedSchema;let s=xt(e,this.hass,t);return this._schemaKey=o,this._cachedSchema=s,s}_valueChanged(e){if(e.stopPropagation(),!this._config)return;let t={...this._config};for(let[n,r]of Object.entries(e.detail.value)){let e=Array.isArray(r)?Array.from(new Set(r.filter(e=>typeof e==`string`).map(e=>e.trim()).filter(Boolean))):r;yt(e,this._shown[n])||(e===``||e==null||Array.isArray(e)&&e.length===0?delete t[n]:t[n]=e)}this._config=t,U(this,`config-changed`,{config:this._config})}_computeLabel=e=>lt[e.name]??e.name;_computeHelper=e=>ut[e.name];render(){if(!this._config)return L``;if(this._formState!==`ready`)return L`<p class="unavailable">
+  `;constructor(){super(),this._formState=customElements.get(`ha-form`)?`ready`:`loading`}connectedCallback(){super.connectedCallback(),this._formState!==`ready`&&(this._formState=`loading`,Ot().then(e=>{this._formState=e?`ready`:`failed`}))}setConfig(e){Et(e),this._config={...e}}_getSchema(){let e=this._config.type,t=this._config.server,n=ft[e]??{},r=!!n.allServersWorkloads,i=n.protectedContainers?St(this.hass,`container`,t,r):[],a=n.protectedVms?St(this.hass,`vm`,t,r):[],o=`${e}\0${t??``}\0${i.join(``)}\0${a.join(``)}`;if(this._schemaKey===o&&this._cachedSchema)return this._cachedSchema;let s=Tt(e,this.hass,t);return this._schemaKey=o,this._cachedSchema=s,s}_valueChanged(e){if(e.stopPropagation(),!this._config)return;let t={...this._config};for(let[n,r]of Object.entries(e.detail.value)){let e=Array.isArray(r)?Array.from(new Set(r.filter(e=>typeof e==`string`).map(e=>e.trim()).filter(Boolean))):r;Ct(e,this._shown[n])||(e===``||e==null||Array.isArray(e)&&e.length===0?delete t[n]:t[n]=e)}this._config=t,U(this,`config-changed`,{config:this._config})}_computeLabel=e=>pt[e.name]??e.name;_computeHelper=e=>mt[e.name];render(){if(!this._config)return L``;if(this._formState!==`ready`)return L`<p class="unavailable">
         ${this._formState===`loading`?`Loading the editor…`:`The visual editor could not load. Use the code editor, or reopen this card's editor to try again.`}
-      </p>`;let e=this._getSchema(),t={...this._config};for(let{name:n}of e)if(t[n]===void 0&&n in dt){let e=dt[n];t[n]=Array.isArray(e)?[...e]:e}return this._shown=t,L`
+      </p>`;let e=this._getSchema(),t=ft[this._config.type]??{},n={...this._config};for(let{name:r}of e)if(n[r]===void 0){if(r===`default_sort`&&t.sortOptions?.[0])n[r]=t.sortOptions[0].value;else if(r in ht){let e=ht[r];n[r]=Array.isArray(e)?[...e]:e}}return this._shown=n,L`
       <ha-form
         .hass=${this.hass}
-        .data=${t}
+        .data=${n}
         .schema=${e}
         .computeLabel=${this._computeLabel}
         .computeHelper=${this._computeHelper}
         @value-changed=${this._valueChanged}
       ></ha-form>
-    `}},Tt=class extends q{},Et=class extends q{},Dt=class extends q{},Ot=class extends q{},kt=class extends q{},At=class extends q{},jt=class extends q{},Mt=class extends q{};function Nt(e,t){if(!customElements.get(e))try{customElements.define(e,t)}catch(n){if(n instanceof Error&&(n.name===`NotSupportedError`||n.message.includes(`already been registered`))){class n extends t{}customElements.define(e,n)}else throw n}}function J(e){Nt(e.tag,e.card),Nt(e.editorTag,e.editor),window.customCards??=[],window.customCards.some(t=>t.type===e.tag)||window.customCards.push({type:e.tag,name:e.name,description:e.description,preview:!0,documentationURL:`https://github.com/tinkerologie/ha-unraid`})}var Pt=new Map([[`parity_check`,`Parity Check`],[`read_check`,`Read Check`],[`parity_sync`,`Parity Sync`],[`data_rebuild`,`Data Rebuild`],[`disk_clear`,`Disk Clear`],[`other`,`Array Operation`]]),Ft=45,It=55,Lt=60,Rt=70;function zt(e){if(typeof e==`number`)return Number.isFinite(e)?e:void 0;if(typeof e==`string`){let t=e.trim();if(!t)return;let n=Number(t);return Number.isFinite(n)?n:void 0}}function Bt(e){let t=zt(e);if(t!==void 0)return{displayValue:t,celsius:t,unit:`°C`}}function Vt(e,t){let n=zt(e);if(n===void 0)return;let r=typeof t==`string`?t.trim():``,i=r===`°F`||r.toUpperCase()===`F`,a=i?`°F`:`°C`;return{displayValue:n,celsius:i?(n-32)*5/9:n,unit:a}}function Ht(e,t){t&&(e.temp=`${t.displayValue}${t.unit}`,e.tempNum=t.displayValue,e.tempCelsius=t.celsius,e.tempUnit=t.unit)}function Ut(e,t){return e===!1||t?.trim().toLowerCase()===`nvme`}function Wt(e,t){return e>(t?Rt:It)?`var(--unraid-error)`:e>(t?Lt:Ft)?`var(--unraid-warning)`:`var(--unraid-online)`}function Gt(e,t){e.rotational===void 0&&typeof t.attributes.rotational==`boolean`&&(e.rotational=t.attributes.rotational),e.transport===void 0&&typeof t.attributes.transport==`string`&&t.attributes.transport.trim()&&(e.transport=t.attributes.transport.trim())}function Kt(e,t){let n=e.trim().replace(/_(usage|temperature|temp|errors|health|spin)(?:_\d+)?$/i,``),r=n.match(/^(?:.*?\s+)?(?:Disk\s+)?([a-zA-Z0-9_-]+)(?:\s+(?:usage|health|temperature|temp|spin|errors))?$/i);if(r&&r[1]){let e=r[1],t=e.match(/^disk[_\s]?(\d+)$/i);if(t)return`Disk ${t[1]}`;if(/^\d+$/.test(e))return`Disk ${e}`;if(e.toLowerCase()===`parity`)return`Parity`;let n=e.match(/^parity[_\s]?(\d+)$/i);return n?`Parity ${n[1]}`:e.toLowerCase()===`cache`?`Cache`:e.toLowerCase().startsWith(`cache_`)?`Cache (${e.slice(6).toUpperCase()})`:e.toLowerCase()===`boot`||e.toLowerCase()===`flash`?`Flash (Boot)`:e.replace(/\b\w/g,e=>e.toUpperCase())}return n||t}function Y(e){let t=(e.split(`.`)[1]||``).replace(/^.*?_disk_/,``).replace(/_(usage|temperature|temp|errors|health|spin)(?:_\d+)?$/i,``).toLowerCase().replace(/_/g,``),n=t.match(/^(?:disk)?(\d+)$/);return n?`disk${n[1]}`:t}J({tag:Ce,editorTag:we,card:class extends K{static editorTag=we;getDisks(){let e=this.getEntities(`disk_usage`),t=this.getEntities(`disk_health`,`binary_sensor`).filter(e=>{let t=this.hass?.entities?.[e.entity_id]?.translation_key;if(t===`parity_status`||t===`parity_valid`)return!1;if(t===`disk_health`)return!0;let n=e.entity_id.split(`.`)[1]??``,r=[`device`,`smart_status`,`filesystem`,`spinning`,`standby`].some(t=>{let n=e.attributes[t];return n!=null&&(typeof n!=`string`||!!n.trim())});return n.includes(`_disk_`)||!/(?:^|_)parity_health(?:_\d+)?$/.test(n)||r}),n=this.getEntities(`disk_temperature`),r=this.getEntities(`disk_error_count`),i=this.getEntities(`disk_spin`,`switch`),a=new Map,o=e=>{let t=e.attributes.device;return typeof t==`string`&&t.trim()?t.trim().toLowerCase():void 0},s=new Map,c=new Set;for(let n of[e,t]){let e=new Map;for(let t of n){let n=o(t);if(!n)continue;let r=Y(t.entity_id),i=e.get(n);i!==void 0&&i!==r&&c.add(n),e.set(n,r),s.has(n)||s.set(n,r)}}let l=e=>{let t=o(e);return t&&s.has(t)&&!c.has(t)?`device:${t}`:void 0},u=new Map;for(let n of[...e,...t]){let e=l(n);if(!e)continue;let t=Y(n.entity_id),r=u.get(t)??new Set;r.add(e),u.set(t,r)}let d=e=>{let t=l(e);if(t)return t;let n=Y(e.entity_id),r=o(e),i=u.get(n);return!r&&i?.size===1?i.values().next().value:`token:${n}`},f=new Map;for(let t of e){let e=d(t),n=f.get(e);(!n||this.percentValue(n)===null&&this.percentValue(t)!==null)&&f.set(e,t)}for(let e of f.values()){let t=d(e),n=Kt(e.attributes.friendly_name||Y(e.entity_id),Y(e.entity_id)),r=n.toLowerCase().includes(`parity`),i=n.toLowerCase().includes(`cache`)||n.toLowerCase().includes(`pool`),o=n.toLowerCase().includes(`boot`)||n.toLowerCase().includes(`flash`),s=e.attributes.spin_state===`active`||e.attributes.spinning===!0,c=Bt(e.attributes.temperature_celsius??e.attributes.temperature),l=Number(e.attributes.num_errors??0),u=e.attributes.status||`DISK_OK`,f={id:t,name:n,isParity:r,isCache:i,isBoot:o,usagePct:this.percentValue(e),temp:`*`,errors:l,health:`healthy`,statusText:u,isSpinning:s,freeSpace:this.attributeText(e,[`free`]),totalSpace:this.attributeText(e,[`total`])};Ht(f,c),Gt(f,e),a.set(t,f)}for(let e of t){let t=d(e);if(a.has(t))continue;let n=Y(e.entity_id);if(n.includes(`disabled`)||n.includes(`missing`)||n.includes(`invalid`)||!l(e)&&(u.get(n)?.size??0)>1)continue;let r=Kt(e.attributes.friendly_name||Y(e.entity_id),Y(e.entity_id)),i=r.toLowerCase().includes(`parity`),o=r.toLowerCase().includes(`cache`),s=r.toLowerCase().includes(`boot`),c=e.attributes.spinning===!0||e.attributes.standby!==void 0&&!e.attributes.standby,f=Bt(e.attributes.temperature),p=e.attributes.status||`DISK_OK`,m={id:t,name:r,isParity:i,isCache:o,isBoot:s,usagePct:null,temp:`*`,errors:0,health:e.state===`on`?`error`:`healthy`,statusText:p,isSpinning:c};Ht(m,f),Gt(m,e),a.set(t,m)}for(let e of n){let t=d(e),n=a.get(t);n&&(Gt(n,e),e.state!==`unavailable`&&e.state!==`unknown`&&Ht(n,Vt(e.state,e.attributes.unit_of_measurement)))}for(let e of r){let t=d(e),n=a.get(t);if(n){let t=Number(e.state);isNaN(t)||(n.errors=t)}}for(let e of i){let t=d(e),n=a.get(t);n&&(n.isSpinning=e.state===`on`,n.spinEntityId=e.entity_id)}for(let e of t){let t=d(e),n=a.get(t);n&&(Gt(n,e),e.attributes.status&&(n.statusText=e.attributes.status),e.attributes.spinning===void 0?e.attributes.standby!==void 0&&(n.isSpinning=!e.attributes.standby):n.isSpinning=!!e.attributes.spinning,e.attributes.temperature!==void 0&&n.temp===`*`&&Ht(n,Bt(e.attributes.temperature)),e.state===`on`&&(n.health=`error`))}for(let e of a.values()){let t=(e.statusText||``).toUpperCase(),n=t.includes(`ERR`)||t.includes(`WRONG`)||t.includes(`INVALID`)||t.includes(`DSBL`)||t.includes(`FAIL`);e.health=e.health===`error`||n||e.errors>=10?`error`:e.errors>0?`warning`:`healthy`}return Array.from(a.values()).sort((e,t)=>e.isParity===t.isParity?e.isBoot===t.isBoot?e.isCache===t.isCache?e.name.localeCompare(t.name,void 0,{numeric:!0}):e.isCache?1:-1:e.isBoot?1:-1:e.isParity?-1:1)}async handleParityToggle(e,t){(!t||await this.confirmAction({title:`Cancel parity check`,text:`Are you sure you want to cancel the running parity check?`,confirmText:`Cancel check`,dismissText:`Keep running`,destructive:!0}))&&await this.toggleEntity(e)}isUsable(e){if(!e||!e.state)return!1;let t=e.state.toLowerCase().trim();return t!==`unavailable`&&t!==`unknown`&&t!==`none`&&t!==`--`}getParityViewState(){let e=this.getEntity(`parity_valid`,`binary_sensor`),t=this.getEntity(`parity_check_running`,`binary_sensor`),n=this.getEntity(`parity_status`,`binary_sensor`)??this.getEntity(`parity_status`),r=this.getEntity(`parity_progress`),i=`unknown`;if(this.isUsable(e)){let t=e.state.toLowerCase().trim();t===`off`?i=`valid`:t===`on`&&(i=`invalid`)}else if(this.isUsable(n)){let e=n.state.toLowerCase().trim();if(e===`off`)i=`valid`;else if(e===`on`){let e=String(n.attributes?.status??``).toLowerCase().trim();e!==`running`&&e!==`paused`&&(i=`invalid`)}}let a=`unknown`;if(this.isUsable(t)){let e=t.state.toLowerCase().trim();e===`off`?a=`idle`:e===`on`&&(a=String(t.attributes?.status??``).toLowerCase().trim()===`paused`?`paused`:`running`)}else if(this.isUsable(n)){let e=String(n.attributes?.status??``).toLowerCase().trim();e===`running`?a=`running`:e===`paused`?a=`paused`:n.state.toLowerCase().trim()===`off`&&(a=`idle`)}return{validity:i,activity:a,progressPct:this.percentValue(r)}}render(){let e=this.isReadOnly(),t=this.getEntity(`array_usage`),n=this.getEntity(`parity_check`,`switch`),r=this.getEntity(`last_parity_check_date`),i=this.getEntity(`last_parity_check_errors`),a=this.percentValue(t),o=this.attributeText(t,[`used`,`capacity_used`]),s=this.attributeText(t,[`total`,`capacity_total`]),c=this.attributeText(t,[`free`,`capacity_free`]),l=this.getParityViewState(),{validity:u}=l,d=this.getEntity(`array_operation`,`sensor`),f=d?.state,p=Pt.get(f??``),{activity:m,progressPct:h}=l;if(p){m=d?.attributes.paused===!0?`paused`:`running`;let e=this.getEntity(`array_operation_progress`,`sensor`);e&&(h=this.percentValue(e))}else f===`idle`&&(m=`idle`);let g=m===`running`||m===`paused`,_=!p&&f!==`idle`||(f===`idle`||f===`parity_check`||f===`read_check`)&&n?.state===(g?`on`:`off`),v=`badge-standby`,y=`Parity Status Unknown`,b=nt;u===`valid`?(v=`badge-online`,y=`Parity Valid`,b=rt):u===`invalid`&&(v=`badge-warning`,y=`Parity Check Needed`,b=nt);let x=this.getDisks(),S=L`
+    `}},kt=class extends q{},At=class extends q{},jt=class extends q{},Mt=class extends q{},Nt=class extends q{},Pt=class extends q{},Ft=class extends q{},It=class extends q{};function Lt(e,t){if(!customElements.get(e))try{customElements.define(e,t)}catch(n){if(n instanceof Error&&(n.name===`NotSupportedError`||n.message.includes(`already been registered`))){class n extends t{}customElements.define(e,n)}else throw n}}function J(e){Lt(e.tag,e.card),Lt(e.editorTag,e.editor),window.customCards??=[],window.customCards.some(t=>t.type===e.tag)||window.customCards.push({type:e.tag,name:e.name,description:e.description,preview:!0,documentationURL:`https://github.com/tinkerologie/ha-unraid`})}var Rt=new Map([[`parity_check`,`Parity Check`],[`read_check`,`Read Check`],[`parity_sync`,`Parity Sync`],[`data_rebuild`,`Data Rebuild`],[`disk_clear`,`Disk Clear`],[`other`,`Array Operation`]]),zt=45,Bt=55,Vt=60,Ht=70;function Ut(e){if(typeof e==`number`)return Number.isFinite(e)?e:void 0;if(typeof e==`string`){let t=e.trim();if(!t)return;let n=Number(t);return Number.isFinite(n)?n:void 0}}function Wt(e){let t=Ut(e);if(t!==void 0)return{displayValue:t,celsius:t,unit:`°C`}}function Gt(e,t){let n=Ut(e);if(n===void 0)return;let r=typeof t==`string`?t.trim():``,i=r===`°F`||r.toUpperCase()===`F`,a=i?`°F`:`°C`;return{displayValue:n,celsius:i?(n-32)*5/9:n,unit:a}}function Kt(e,t){t&&(e.temp=`${t.displayValue}${t.unit}`,e.tempNum=t.displayValue,e.tempCelsius=t.celsius,e.tempUnit=t.unit)}function qt(e,t){return e===!1||t?.trim().toLowerCase()===`nvme`}function Jt(e,t){return e>(t?Ht:Bt)?`var(--unraid-error)`:e>(t?Vt:zt)?`var(--unraid-warning)`:`var(--unraid-online)`}function Yt(e,t){e.rotational===void 0&&typeof t.attributes.rotational==`boolean`&&(e.rotational=t.attributes.rotational),e.transport===void 0&&typeof t.attributes.transport==`string`&&t.attributes.transport.trim()&&(e.transport=t.attributes.transport.trim())}function Xt(e,t){let n=e.trim().replace(/_(usage|temperature|temp|errors|health|spin)(?:_\d+)?$/i,``),r=n.match(/^(?:.*?\s+)?(?:Disk\s+)?([a-zA-Z0-9_-]+)(?:\s+(?:usage|health|temperature|temp|spin|errors))?$/i);if(r&&r[1]){let e=r[1],t=e.match(/^disk[_\s]?(\d+)$/i);if(t)return`Disk ${t[1]}`;if(/^\d+$/.test(e))return`Disk ${e}`;if(e.toLowerCase()===`parity`)return`Parity`;let n=e.match(/^parity[_\s]?(\d+)$/i);return n?`Parity ${n[1]}`:e.toLowerCase()===`cache`?`Cache`:e.toLowerCase().startsWith(`cache_`)?`Cache (${e.slice(6).toUpperCase()})`:e.toLowerCase()===`boot`||e.toLowerCase()===`flash`?`Flash (Boot)`:e.replace(/\b\w/g,e=>e.toUpperCase())}return n||t}function Y(e){let t=(e.split(`.`)[1]||``).replace(/^.*?_disk_/,``).replace(/_(usage|temperature|temp|errors|health|spin)(?:_\d+)?$/i,``).toLowerCase().replace(/_/g,``),n=t.match(/^(?:disk)?(\d+)$/);return n?`disk${n[1]}`:t}J({tag:Ce,editorTag:we,card:class extends K{static editorTag=we;getDisks(){let e=this.getEntities(`disk_usage`),t=this.getEntities(`disk_health`,`binary_sensor`).filter(e=>{let t=this.hass?.entities?.[e.entity_id]?.translation_key;if(t===`parity_status`||t===`parity_valid`)return!1;if(t===`disk_health`)return!0;let n=e.entity_id.split(`.`)[1]??``,r=[`device`,`smart_status`,`filesystem`,`spinning`,`standby`].some(t=>{let n=e.attributes[t];return n!=null&&(typeof n!=`string`||!!n.trim())});return n.includes(`_disk_`)||!/(?:^|_)parity_health(?:_\d+)?$/.test(n)||r}),n=this.getEntities(`disk_temperature`),r=this.getEntities(`disk_error_count`),i=this.getEntities(`disk_spin`,`switch`),a=new Map,o=e=>{let t=e.attributes.device;return typeof t==`string`&&t.trim()?t.trim().toLowerCase():void 0},s=new Map,c=new Set;for(let n of[e,t]){let e=new Map;for(let t of n){let n=o(t);if(!n)continue;let r=Y(t.entity_id),i=e.get(n);i!==void 0&&i!==r&&c.add(n),e.set(n,r),s.has(n)||s.set(n,r)}}let l=e=>{let t=o(e);return t&&s.has(t)&&!c.has(t)?`device:${t}`:void 0},u=new Map;for(let n of[...e,...t]){let e=l(n);if(!e)continue;let t=Y(n.entity_id),r=u.get(t)??new Set;r.add(e),u.set(t,r)}let d=e=>{let t=l(e);if(t)return t;let n=Y(e.entity_id),r=o(e),i=u.get(n);return!r&&i?.size===1?i.values().next().value:`token:${n}`},f=new Map;for(let t of e){let e=d(t),n=f.get(e);(!n||this.percentValue(n)===null&&this.percentValue(t)!==null)&&f.set(e,t)}for(let e of f.values()){let t=d(e),n=Xt(e.attributes.friendly_name||Y(e.entity_id),Y(e.entity_id)),r=n.toLowerCase().includes(`parity`),i=n.toLowerCase().includes(`cache`)||n.toLowerCase().includes(`pool`),o=n.toLowerCase().includes(`boot`)||n.toLowerCase().includes(`flash`),s=e.attributes.spin_state===`active`||e.attributes.spinning===!0,c=Wt(e.attributes.temperature_celsius??e.attributes.temperature),l=Number(e.attributes.num_errors??0),u=e.attributes.status||`DISK_OK`,f={id:t,name:n,isParity:r,isCache:i,isBoot:o,usagePct:this.percentValue(e),temp:`*`,errors:l,health:`healthy`,statusText:u,isSpinning:s,freeSpace:this.attributeText(e,[`free`]),totalSpace:this.attributeText(e,[`total`])};Kt(f,c),Yt(f,e),a.set(t,f)}for(let e of t){let t=d(e);if(a.has(t))continue;let n=Y(e.entity_id);if(n.includes(`disabled`)||n.includes(`missing`)||n.includes(`invalid`)||!l(e)&&(u.get(n)?.size??0)>1)continue;let r=Xt(e.attributes.friendly_name||Y(e.entity_id),Y(e.entity_id)),i=r.toLowerCase().includes(`parity`),o=r.toLowerCase().includes(`cache`),s=r.toLowerCase().includes(`boot`),c=e.attributes.spinning===!0||e.attributes.standby!==void 0&&!e.attributes.standby,f=Wt(e.attributes.temperature),p=e.attributes.status||`DISK_OK`,m={id:t,name:r,isParity:i,isCache:o,isBoot:s,usagePct:null,temp:`*`,errors:0,health:e.state===`on`?`error`:`healthy`,statusText:p,isSpinning:c};Kt(m,f),Yt(m,e),a.set(t,m)}for(let e of n){let t=d(e),n=a.get(t);n&&(Yt(n,e),e.state!==`unavailable`&&e.state!==`unknown`&&Kt(n,Gt(e.state,e.attributes.unit_of_measurement)))}for(let e of r){let t=d(e),n=a.get(t);if(n){let t=Number(e.state);isNaN(t)||(n.errors=t)}}for(let e of i){let t=d(e),n=a.get(t);n&&(n.isSpinning=e.state===`on`,n.spinEntityId=e.entity_id)}for(let e of t){let t=d(e),n=a.get(t);n&&(Yt(n,e),e.attributes.status&&(n.statusText=e.attributes.status),e.attributes.spinning===void 0?e.attributes.standby!==void 0&&(n.isSpinning=!e.attributes.standby):n.isSpinning=!!e.attributes.spinning,e.attributes.temperature!==void 0&&n.temp===`*`&&Kt(n,Wt(e.attributes.temperature)),e.state===`on`&&(n.health=`error`))}for(let e of a.values()){let t=(e.statusText||``).toUpperCase(),n=t.includes(`ERR`)||t.includes(`WRONG`)||t.includes(`INVALID`)||t.includes(`DSBL`)||t.includes(`FAIL`);e.health=e.health===`error`||n||e.errors>=10?`error`:e.errors>0?`warning`:`healthy`}return Array.from(a.values()).sort((e,t)=>e.isParity===t.isParity?e.isBoot===t.isBoot?e.isCache===t.isCache?e.name.localeCompare(t.name,void 0,{numeric:!0}):e.isCache?1:-1:e.isBoot?1:-1:e.isParity?-1:1)}async handleParityToggle(e,t){(!t||await this.confirmAction({title:`Cancel parity check`,text:`Are you sure you want to cancel the running parity check?`,confirmText:`Cancel check`,dismissText:`Keep running`,destructive:!0}))&&await this.toggleEntity(e)}isUsable(e){if(!e||!e.state)return!1;let t=e.state.toLowerCase().trim();return t!==`unavailable`&&t!==`unknown`&&t!==`none`&&t!==`--`}getParityViewState(){let e=this.getEntity(`parity_valid`,`binary_sensor`),t=this.getEntity(`parity_check_running`,`binary_sensor`),n=this.getEntity(`parity_status`,`binary_sensor`)??this.getEntity(`parity_status`),r=this.getEntity(`parity_progress`),i=`unknown`;if(this.isUsable(e)){let t=e.state.toLowerCase().trim();t===`off`?i=`valid`:t===`on`&&(i=`invalid`)}else if(this.isUsable(n)){let e=n.state.toLowerCase().trim();if(e===`off`)i=`valid`;else if(e===`on`){let e=String(n.attributes?.status??``).toLowerCase().trim();e!==`running`&&e!==`paused`&&(i=`invalid`)}}let a=`unknown`;if(this.isUsable(t)){let e=t.state.toLowerCase().trim();e===`off`?a=`idle`:e===`on`&&(a=String(t.attributes?.status??``).toLowerCase().trim()===`paused`?`paused`:`running`)}else if(this.isUsable(n)){let e=String(n.attributes?.status??``).toLowerCase().trim();e===`running`?a=`running`:e===`paused`?a=`paused`:n.state.toLowerCase().trim()===`off`&&(a=`idle`)}return{validity:i,activity:a,progressPct:this.percentValue(r)}}render(){let e=this.isReadOnly(),t=this.getEntity(`array_usage`),n=this.getEntity(`parity_check`,`switch`),r=this.getEntity(`last_parity_check_date`),i=this.getEntity(`last_parity_check_errors`),a=this.percentValue(t),o=this.attributeText(t,[`used`,`capacity_used`]),s=this.attributeText(t,[`total`,`capacity_total`]),c=this.attributeText(t,[`free`,`capacity_free`]),l=this.getParityViewState(),{validity:u}=l,d=this.getEntity(`array_operation`,`sensor`),f=d?.state,p=Rt.get(f??``),{activity:m,progressPct:h}=l;if(p){m=d?.attributes.paused===!0?`paused`:`running`;let e=this.getEntity(`array_operation_progress`,`sensor`);e&&(h=this.percentValue(e))}else f===`idle`&&(m=`idle`);let g=m===`running`||m===`paused`,_=!p&&f!==`idle`||(f===`idle`||f===`parity_check`||f===`read_check`)&&n?.state===(g?`on`:`off`),v=`badge-standby`,y=`Parity Status Unknown`,b=rt;u===`valid`?(v=`badge-online`,y=`Parity Valid`,b=it):u===`invalid`&&(v=`badge-warning`,y=`Parity Check Needed`,b=rt);let x=this.getDisks(),S=L`
       <span class="badge ${v}">
         ${G(b,13)}
         <span>${y}</span>
@@ -828,14 +978,14 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                       aria-label="${g?`Cancel parity check`:`Check parity now`}"
                       @click=${()=>void this.handleParityToggle(n.entity_id,g)}
                     >
-                      ${G(g?Ze:Qe,20)}
+                      ${G(g?Qe:$e,20)}
                       <span>${g?`Cancel`:`Check Now`}</span>
                     </button>
                   `:z}
           </div>
         </div>
         <div class="item-list">
-          ${x.length>0?x.map(t=>{let n=t.tempNum??parseFloat(t.temp),r=t.tempCelsius??n,i=t.tempUnit??`°C`,a=t.isSpinning&&Number.isFinite(n)&&Number.isFinite(r)&&t.temp!==`*`&&t.temp!==`unavailable`,o=Ut(t.rotational,t.transport),s=a?Wt(r,o):`var(--unraid-standby)`,c=a?`${Math.round(n)}${i}`:`--`,l=t.health===`healthy`?L`
+          ${x.length>0?x.map(t=>{let n=t.tempNum??parseFloat(t.temp),r=t.tempCelsius??n,i=t.tempUnit??`°C`,a=t.isSpinning&&Number.isFinite(n)&&Number.isFinite(r)&&t.temp!==`*`&&t.temp!==`unavailable`,o=qt(t.rotational,t.transport),s=a?Jt(r,o):`var(--unraid-standby)`,c=a?`${Math.round(n)}${i}`:`--`,l=t.health===`healthy`?L`
                           <span
                             class="badge badge-online"
                             style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
@@ -872,7 +1022,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                   style="font-size: var(--ha-font-size-s, 12px); gap: 4px; min-width: 60px; justify-content: center;"
                                   title="USB Flash Boot Drive"
                                 >
-                                  ${G(at,11)}
+                                  ${G(ot,11)}
                                   <span>Flash</span>
                                 </span>
                               `:!e&&t.spinEntityId?L`
@@ -955,7 +1105,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 </div>`}
         </div>
       </ha-card>
-    `}},editor:Et,name:`Unraid Storage & Disks Card`,description:`Array capacity, parity checks, and interactive disk tray with spin state controls.`});var qt=45,Jt=55,Yt=60,Xt=70,Zt=new Set([`LOWBATT`,`LB`,`FSD`,`OVER`,`OVERLOAD`,`RB`,`OFFLINE`,`OFF`,`FAULT`,`COMMLOST`,`REPLACEBATT`,`NOBATT`]),Qt=new Set([`ONBATT`,`OB`,`DISCHRG`,`DISCHARGING`,`BATTERY`]);function X(e){return e?.state.trim().toLowerCase()===`unavailable`}function Z(e){return e?.state.trim().toLowerCase()===`unknown`}function Q(e){if(typeof e==`number`)return Number.isFinite(e)&&e>=0?Math.floor(e):null;if(typeof e==`string`){let t=e.trim();if(!t)return null;let n=Number(t);return Number.isFinite(n)&&n>=0?Math.floor(n):null}return null}function $t(e){if(typeof e==`number`)return Number.isFinite(e)?e:void 0;if(typeof e==`string`){let t=e.trim();if(!t)return;let n=Number(t);return Number.isFinite(n)?n:void 0}}function en(e,t){let n=$t(e);if(n===void 0)return;let r=typeof t==`string`?t.trim():``,i=r===`°F`||r.toUpperCase()===`F`,a=i?`°F`:`°C`,o=i?(n-32)*5/9:n;return{display:`${n}${a}`,celsius:o}}function tn(e){let t=(e.split(`.`)[1]||``).replace(/^.*?_disk_/,``).replace(/_(usage|temperature|temp|errors|error_count|health|spin)(?:_\d+)?$/i,``).toLowerCase().replace(/_/g,``),n=t.match(/^(?:disk)?(\d+)$/);return n?`disk${n[1]}`:t}function nn(e){let t=e.attributes.device;return typeof t==`string`&&t.trim()?t.trim().toLowerCase():void 0}function rn(e,t){let n=t?.[e.entity_id]?.translation_key;if(n===`parity_status`||n===`parity_valid`)return!1;if(n===`disk_health`)return!0;let r=e.entity_id.split(`.`)[1]??``,i=tn(e.entity_id);if(i.includes(`disabled`)||i.includes(`missing`)||i.includes(`invalid`))return!1;let a=[`device`,`smart_status`,`filesystem`,`spinning`,`standby`].some(t=>{let n=e.attributes[t];return n!=null&&(typeof n!=`string`||!!n.trim())});return r.includes(`_disk_`)||!/(?:^|_)parity_health(?:_\d+)?$/.test(r)||a}function an(e,t){if(!e&&!t)return null;if(e&&!X(e)&&!Z(e)){let n=e.state.trim().toLowerCase();return n===`started`||n===`normal`?t?.state.trim().toLowerCase()===`off`?{id:`array`,category:`array`,label:`Array`,detail:`Stopped`,severity:`error`,entityId:t.entity_id}:X(t)?{id:`array`,category:`array`,label:`Array`,detail:`Unavailable`,severity:`warning`,entityId:t.entity_id}:{id:`array`,category:`array`,label:`Array`,detail:`Started`,severity:`healthy`,entityId:e.entity_id}:{id:`array`,category:`array`,label:`Array`,detail:n===`stopped`?`Stopped`:e.state.trim()||`Not started`,severity:`error`,entityId:e.entity_id}}if(t&&!X(t)&&!Z(t)){let e=t.state.trim().toLowerCase()===`on`;return{id:`array`,category:`array`,label:`Array`,detail:e?`Started`:`Stopped`,severity:e?`healthy`:`error`,entityId:t.entity_id}}let n=X(e)?e:X(t)?t:e??t;return{id:`array`,category:`array`,label:`Array`,detail:X(n)?`Unavailable`:`Unknown`,severity:`warning`,entityId:n.entity_id}}function on(e,t,n){let r=e??t;if(!r&&!n)return null;if(r?.state.trim().toLowerCase()===`on`)return{id:`parity`,category:`parity`,label:`Parity`,detail:`Invalid`,severity:`error`,entityId:r.entity_id};let i=n?Q(n.state):null;return i!==null&&i>0?{id:`parity`,category:`parity`,label:`Parity`,detail:`${i} ${i===1?`error`:`errors`}`,severity:`warning`,entityId:n.entity_id}:X(r)?{id:`parity`,category:`parity`,label:`Parity`,detail:`Unavailable`,severity:`warning`,entityId:r.entity_id}:X(n)?{id:`parity`,category:`parity`,label:`Parity`,detail:`Unavailable`,severity:`warning`,entityId:n.entity_id}:{id:`parity`,category:`parity`,label:`Parity`,detail:`Valid`,severity:`healthy`,entityId:(r??n).entity_id}}function sn(e,t){e.rotational===void 0&&typeof t.attributes.rotational==`boolean`&&(e.rotational=t.attributes.rotational),e.transport===void 0&&typeof t.attributes.transport==`string`&&t.attributes.transport.trim()&&(e.transport=t.attributes.transport.trim())}function cn(e,t){let n=typeof t.attributes.spin_state==`string`?t.attributes.spin_state.trim().toLowerCase():void 0;n===`standby`?e.standby=!0:n===`active`?e.standby=!1:typeof t.attributes.spinning==`boolean`?e.standby=!t.attributes.spinning:typeof t.attributes.standby==`boolean`&&(e.standby=t.attributes.standby)}function ln(e){let t=e.diskHealthEntities.filter(t=>rn(t,e.entityRegistry)),{diskUsageEntities:n,diskTempEntities:r,diskErrorEntities:i}=e;if(t.length===0&&n.length===0&&r.length===0&&i.length===0)return[];let a=new Map,o=new Set;for(let e of[n,t]){let t=new Map;for(let n of e){let e=nn(n);if(!e)continue;let r=tn(n.entity_id),i=t.get(e);i!==void 0&&i!==r&&o.add(e),t.set(e,r),a.has(e)||a.set(e,r)}}let s=e=>{let t=nn(e);return t&&a.has(t)&&!o.has(t)?`device:${t}`:void 0},c=new Map;for(let e of[...n,...t]){let t=s(e);if(!t)continue;let n=tn(e.entity_id),r=c.get(n)??new Set;r.add(t),c.set(n,r)}let l=e=>{let t=s(e);if(t)return t;let n=tn(e.entity_id),r=nn(e),i=c.get(n);return!r&&i?.size===1?i.values().next().value:`token:${n}`},u=new Map,d=e=>{let t=l(e),n=u.get(t);if(!n){let r=tn(e.entity_id);n={key:t,name:Kt(typeof e.attributes.friendly_name==`string`&&e.attributes.friendly_name||r,r),errorCount:0},u.set(t,n)}return n};for(let e of n){let t=d(e);t.usageEntity??=e,sn(t,e),cn(t,e);let n=Q(e.attributes.num_errors);n!==null&&n>t.errorCount&&(t.errorCount=n);let r=en(e.attributes.temperature_celsius??e.attributes.temperature);r&&(t.temp??=r)}for(let e of t){let t=d(e);t.healthEntity??=e,sn(t,e),cn(t,e);let n=en(e.attributes.temperature);n&&(t.temp??=n)}for(let e of r){let t=d(e);if(t.tempEntity??=e,sn(t,e),cn(t,e),!X(e)&&!Z(e)){let n=en(e.state,e.attributes.unit_of_measurement);n&&(t.temp=n)}}for(let e of i){let t=d(e);t.errorEntity??=e;let n=Q(e.state);n!==null&&n>t.errorCount&&(t.errorCount=n)}let f=[],p;for(let e of u.values()){let t=e.healthEntity?.entity_id??e.usageEntity?.entity_id??e.tempEntity?.entity_id??e.errorEntity?.entity_id;if(!t)continue;p??=t;let n=e.rotational===!1||e.transport?.trim().toLowerCase()===`nvme`,r=n?Yt:qt,i=n?Xt:Jt,a=e.standby===!0;e.healthEntity?.state.trim().toLowerCase()===`on`?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`Health problem`,severity:`error`,entityId:e.healthEntity.entity_id}):!a&&e.temp&&e.temp.celsius>i?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`${e.temp.display} (critical)`,severity:`error`,entityId:e.tempEntity?.entity_id??e.usageEntity?.entity_id??t}):e.errorCount>0?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`${e.errorCount} ${e.errorCount===1?`error`:`errors`}`,severity:`warning`,entityId:e.errorEntity?.entity_id??e.usageEntity?.entity_id??t}):!a&&e.temp&&e.temp.celsius>r?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`${e.temp.display} (warm)`,severity:`warning`,entityId:e.tempEntity?.entity_id??e.usageEntity?.entity_id??t}):X(e.healthEntity)?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`Unavailable`,severity:`warning`,entityId:e.healthEntity.entity_id}):X(e.errorEntity)?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`Unavailable`,severity:`warning`,entityId:e.errorEntity.entity_id}):!e.healthEntity&&X(e.usageEntity)&&f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`Unavailable`,severity:`warning`,entityId:e.usageEntity.entity_id})}if(f.length>0)return f.sort((e,t)=>e.severity===t.severity?e.label.localeCompare(t.label,void 0,{numeric:!0}):e.severity===`error`?-1:1);if(!p)return[];let m=u.size;return[{id:`disks`,category:`disks`,label:`Disks`,detail:m===1?`1 disk healthy`:`All ${m} disks healthy`,severity:`healthy`,entityId:p}]}function un(e,t){if(!e&&!t)return null;let n=e?Q(e.state):null,r=t?Q(t.state):null;if(n!==null&&n>0){let t=`${n} ${n===1?`alert`:`alerts`}`;return{id:`notifications`,category:`notifications`,label:`Notifications`,detail:r!==null&&r>0?`${t}, ${r} ${r===1?`warning`:`warnings`}`:t,severity:`error`,entityId:e.entity_id}}return r!==null&&r>0?{id:`notifications`,category:`notifications`,label:`Notifications`,detail:`${r} ${r===1?`warning`:`warnings`}`,severity:`warning`,entityId:t.entity_id}:X(e)?{id:`notifications`,category:`notifications`,label:`Notifications`,detail:`Unavailable`,severity:`warning`,entityId:e.entity_id}:X(t)?{id:`notifications`,category:`notifications`,label:`Notifications`,detail:`Unavailable`,severity:`warning`,entityId:t.entity_id}:{id:`notifications`,category:`notifications`,label:`Notifications`,detail:`No unread alerts`,severity:`healthy`,entityId:(e??t).entity_id}}function dn(e){let t=e.trim(),n=t.toUpperCase(),r=n.split(/[\s,;_/-]+/).filter(Boolean);return r.some(e=>Zt.has(e))||/\bLOW\s+BATT/.test(n)||/\bCOMM\s*LOST\b/.test(n)||/\bREPLACE\s+BATT/.test(n)?{severity:`error`,detail:t}:r.some(e=>Qt.has(e))||/\bON\s+BATT/.test(n)?{severity:`warning`,detail:t}:{severity:`healthy`,detail:t||`Online`}}function fn(e,t){if(!e&&!t)return null;if(e?.state.trim().toLowerCase()===`off`)return{id:`ups`,category:`ups`,label:`UPS`,detail:`Disconnected`,severity:`error`,entityId:e.entity_id};if(t&&!X(t)&&!Z(t)){let e=dn(t.state);if(e.severity!==`healthy`)return{id:`ups`,category:`ups`,label:`UPS`,detail:e.detail,severity:e.severity,entityId:t.entity_id}}return X(e)?{id:`ups`,category:`ups`,label:`UPS`,detail:`Unavailable`,severity:`warning`,entityId:e.entity_id}:X(t)?{id:`ups`,category:`ups`,label:`UPS`,detail:`Unavailable`,severity:`warning`,entityId:t.entity_id}:{id:`ups`,category:`ups`,label:`UPS`,detail:t&&!Z(t)&&t.state.trim()?t.state.trim():`Online`,severity:`healthy`,entityId:(t??e).entity_id}}function pn(e){let t=[],n=an(e.arrayState,e.arrayStarted);n&&t.push(n);let r=on(e.parityValid,e.parityStatus,e.lastParityCheckErrors);r&&t.push(r),t.push(...ln(e));let i=un(e.unreadAlerts,e.unreadWarnings);i&&t.push(i);let a=fn(e.upsConnected,e.upsStatus);a&&t.push(a);let o=0,s=0;for(let e of t)e.severity===`error`?o++:e.severity===`warning`&&s++;let c=o>0?`error`:s>0?`warning`:`healthy`,l=[];o>0&&l.push(`${o} ${o===1?`error`:`errors`}`),s>0&&l.push(`${s} ${s===1?`warning`:`warnings`}`);let u=l.length>0?l.join(`, `):`All systems healthy`;return{severity:c,errorCount:o,warningCount:s,summaryText:u,checks:t}}J({tag:xe,editorTag:Se,card:class extends K{static editorTag=Se;static properties={...K.properties,_healthExpanded:{state:!0}};constructor(){super(),this._healthExpanded=!1}healthIcon(e){return e===`error`?W:e===`warning`?Re:ze}healthBadgeClass(e){return e===`error`?`badge-error`:e===`warning`?`badge-warning`:`badge-online`}getHealthSummary(){return pn({arrayState:this.getEntity(`array_state`),arrayStarted:this.getEntity(`array_started`,`binary_sensor`),parityValid:this.getEntity(`parity_valid`,`binary_sensor`),parityStatus:this.getEntity(`parity_status`,`binary_sensor`),lastParityCheckErrors:this.getEntity(`last_parity_check_errors`,`sensor`),diskHealthEntities:this.getEntities(`disk_health`,`binary_sensor`),diskUsageEntities:this.getEntities(`disk_usage`),diskTempEntities:this.getEntities(`disk_temperature`),diskErrorEntities:this.getEntities(`disk_error_count`),unreadAlerts:this.getEntity(`notifications_unread_alert`),unreadWarnings:this.getEntity(`notifications_unread_warning`),upsConnected:this.getEntity(`ups_connected`,`binary_sensor`),upsStatus:this.getEntity(`ups_status`,`sensor`),entityRegistry:this.hass?.entities})}extractVmSlug(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_virtual_machine_status_/,``).replace(/^virtual_machine_status_/,``).replace(/^.*?_virtual_machine_/,``).replace(/^virtual_machine_/,``).replace(/_status$/,``).replace(/_virtual_machine$/,``)||t}getServiceChips(){let e=[],t=new Set(this.getEntities(`docker_container_autostart`,`switch`).map(e=>e.entity_id)),n=this.getEntities(`docker_container`,`switch`).filter(e=>!t.has(e.entity_id));if(n.length>0){let t=n.filter(e=>{let t=typeof e.attributes.status==`string`&&e.attributes.status.trim().toLowerCase()===`paused`;return e.state===`on`&&!t}).length;e.push({tab:`docker`,label:`Docker`,icon:He,running:t,total:n.length})}let r=this.getEntities(`virtual_machine`,`switch`);if(r.length>0){let t=this.getEntities(`virtual_machine_status`,`sensor`),n=new Map;for(let e of t)n.set(this.extractVmSlug(e.entity_id),e);let i=r.filter(e=>{let t=this.extractVmSlug(e.entity_id),r=n.get(t),i=typeof e.attributes.state==`string`?e.attributes.state.trim().toLowerCase():``,a=r?.state.trim().toLowerCase()??``,o=i===`paused`||a===`paused`;return e.state===`on`&&!o}).length;e.push({tab:`vms`,label:`Virtual Machines`,icon:Xe,running:i,total:r.length})}return e}renderServiceChips(){let e=this.getServiceChips();return e.length===0?z:L`
+    `}},editor:At,name:`Unraid Storage & Disks Card`,description:`Array capacity, parity checks, and interactive disk tray with spin state controls.`});var Zt=45,Qt=55,$t=60,en=70,tn=new Set([`LOWBATT`,`LB`,`FSD`,`OVER`,`OVERLOAD`,`RB`,`OFFLINE`,`OFF`,`FAULT`,`COMMLOST`,`REPLACEBATT`,`NOBATT`]),nn=new Set([`ONBATT`,`OB`,`DISCHRG`,`DISCHARGING`,`BATTERY`]);function X(e){return e?.state.trim().toLowerCase()===`unavailable`}function Z(e){return e?.state.trim().toLowerCase()===`unknown`}function Q(e){if(typeof e==`number`)return Number.isFinite(e)&&e>=0?Math.floor(e):null;if(typeof e==`string`){let t=e.trim();if(!t)return null;let n=Number(t);return Number.isFinite(n)&&n>=0?Math.floor(n):null}return null}function rn(e){if(typeof e==`number`)return Number.isFinite(e)?e:void 0;if(typeof e==`string`){let t=e.trim();if(!t)return;let n=Number(t);return Number.isFinite(n)?n:void 0}}function an(e,t){let n=rn(e);if(n===void 0)return;let r=typeof t==`string`?t.trim():``,i=r===`°F`||r.toUpperCase()===`F`,a=i?`°F`:`°C`,o=i?(n-32)*5/9:n;return{display:`${n}${a}`,celsius:o}}function $(e){let t=(e.split(`.`)[1]||``).replace(/^.*?_disk_/,``).replace(/_(usage|temperature|temp|errors|error_count|health|spin)(?:_\d+)?$/i,``).toLowerCase().replace(/_/g,``),n=t.match(/^(?:disk)?(\d+)$/);return n?`disk${n[1]}`:t}function on(e){let t=e.attributes.device;return typeof t==`string`&&t.trim()?t.trim().toLowerCase():void 0}function sn(e,t){let n=t?.[e.entity_id]?.translation_key;if(n===`parity_status`||n===`parity_valid`)return!1;if(n===`disk_health`)return!0;let r=e.entity_id.split(`.`)[1]??``,i=$(e.entity_id);if(i.includes(`disabled`)||i.includes(`missing`)||i.includes(`invalid`))return!1;let a=[`device`,`smart_status`,`filesystem`,`spinning`,`standby`].some(t=>{let n=e.attributes[t];return n!=null&&(typeof n!=`string`||!!n.trim())});return r.includes(`_disk_`)||!/(?:^|_)parity_health(?:_\d+)?$/.test(r)||a}function cn(e,t){if(!e&&!t)return null;if(e&&!X(e)&&!Z(e)){let n=e.state.trim().toLowerCase();return n===`started`||n===`normal`?t?.state.trim().toLowerCase()===`off`?{id:`array`,category:`array`,label:`Array`,detail:`Stopped`,severity:`error`,entityId:t.entity_id}:X(t)?{id:`array`,category:`array`,label:`Array`,detail:`Unavailable`,severity:`warning`,entityId:t.entity_id}:{id:`array`,category:`array`,label:`Array`,detail:`Started`,severity:`healthy`,entityId:e.entity_id}:{id:`array`,category:`array`,label:`Array`,detail:n===`stopped`?`Stopped`:e.state.trim()||`Not started`,severity:`error`,entityId:e.entity_id}}if(t&&!X(t)&&!Z(t)){let e=t.state.trim().toLowerCase()===`on`;return{id:`array`,category:`array`,label:`Array`,detail:e?`Started`:`Stopped`,severity:e?`healthy`:`error`,entityId:t.entity_id}}let n=X(e)?e:X(t)?t:e??t;return{id:`array`,category:`array`,label:`Array`,detail:X(n)?`Unavailable`:`Unknown`,severity:`warning`,entityId:n.entity_id}}function ln(e,t,n){let r=e??t;if(!r&&!n)return null;if(r?.state.trim().toLowerCase()===`on`)return{id:`parity`,category:`parity`,label:`Parity`,detail:`Invalid`,severity:`error`,entityId:r.entity_id};let i=n?Q(n.state):null;return i!==null&&i>0?{id:`parity`,category:`parity`,label:`Parity`,detail:`${i} ${i===1?`error`:`errors`}`,severity:`warning`,entityId:n.entity_id}:X(r)?{id:`parity`,category:`parity`,label:`Parity`,detail:`Unavailable`,severity:`warning`,entityId:r.entity_id}:X(n)?{id:`parity`,category:`parity`,label:`Parity`,detail:`Unavailable`,severity:`warning`,entityId:n.entity_id}:{id:`parity`,category:`parity`,label:`Parity`,detail:`Valid`,severity:`healthy`,entityId:(r??n).entity_id}}function un(e,t){e.rotational===void 0&&typeof t.attributes.rotational==`boolean`&&(e.rotational=t.attributes.rotational),e.transport===void 0&&typeof t.attributes.transport==`string`&&t.attributes.transport.trim()&&(e.transport=t.attributes.transport.trim())}function dn(e,t){let n=typeof t.attributes.spin_state==`string`?t.attributes.spin_state.trim().toLowerCase():void 0;n===`standby`?e.standby=!0:n===`active`?e.standby=!1:typeof t.attributes.spinning==`boolean`?e.standby=!t.attributes.spinning:typeof t.attributes.standby==`boolean`&&(e.standby=t.attributes.standby)}function fn(e){let t=e.diskHealthEntities.filter(t=>sn(t,e.entityRegistry)),{diskUsageEntities:n,diskTempEntities:r,diskErrorEntities:i}=e;if(t.length===0&&n.length===0&&r.length===0&&i.length===0)return[];let a=new Map,o=new Set;for(let e of[n,t]){let t=new Map;for(let n of e){let e=on(n);if(!e)continue;let r=$(n.entity_id),i=t.get(e);i!==void 0&&i!==r&&o.add(e),t.set(e,r),a.has(e)||a.set(e,r)}}let s=e=>{let t=on(e);return t&&a.has(t)&&!o.has(t)?`device:${t}`:void 0},c=new Map;for(let e of[...n,...t]){let t=s(e);if(!t)continue;let n=$(e.entity_id),r=c.get(n)??new Set;r.add(t),c.set(n,r)}let l=e=>{let t=s(e);if(t)return t;let n=$(e.entity_id),r=on(e),i=c.get(n);return!r&&i?.size===1?i.values().next().value:`token:${n}`},u=new Map,d=e=>{let t=l(e),n=u.get(t);if(!n){let r=$(e.entity_id);n={key:t,name:Xt(typeof e.attributes.friendly_name==`string`&&e.attributes.friendly_name||r,r),errorCount:0},u.set(t,n)}return n};for(let e of n){let t=d(e);t.usageEntity??=e,un(t,e),dn(t,e);let n=Q(e.attributes.num_errors);n!==null&&n>t.errorCount&&(t.errorCount=n);let r=an(e.attributes.temperature_celsius??e.attributes.temperature);r&&(t.temp??=r)}for(let e of t){let t=d(e);t.healthEntity??=e,un(t,e),dn(t,e);let n=an(e.attributes.temperature);n&&(t.temp??=n)}for(let e of r){let t=d(e);if(t.tempEntity??=e,un(t,e),dn(t,e),!X(e)&&!Z(e)){let n=an(e.state,e.attributes.unit_of_measurement);n&&(t.temp=n)}}for(let e of i){let t=d(e);t.errorEntity??=e;let n=Q(e.state);n!==null&&n>t.errorCount&&(t.errorCount=n)}let f=[],p;for(let e of u.values()){let t=e.healthEntity?.entity_id??e.usageEntity?.entity_id??e.tempEntity?.entity_id??e.errorEntity?.entity_id;if(!t)continue;p??=t;let n=e.rotational===!1||e.transport?.trim().toLowerCase()===`nvme`,r=n?$t:Zt,i=n?en:Qt,a=e.standby===!0;e.healthEntity?.state.trim().toLowerCase()===`on`?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`Health problem`,severity:`error`,entityId:e.healthEntity.entity_id}):!a&&e.temp&&e.temp.celsius>i?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`${e.temp.display} (critical)`,severity:`error`,entityId:e.tempEntity?.entity_id??e.usageEntity?.entity_id??t}):e.errorCount>0?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`${e.errorCount} ${e.errorCount===1?`error`:`errors`}`,severity:`warning`,entityId:e.errorEntity?.entity_id??e.usageEntity?.entity_id??t}):!a&&e.temp&&e.temp.celsius>r?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`${e.temp.display} (warm)`,severity:`warning`,entityId:e.tempEntity?.entity_id??e.usageEntity?.entity_id??t}):X(e.healthEntity)?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`Unavailable`,severity:`warning`,entityId:e.healthEntity.entity_id}):X(e.errorEntity)?f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`Unavailable`,severity:`warning`,entityId:e.errorEntity.entity_id}):!e.healthEntity&&X(e.usageEntity)&&f.push({id:`disk:${e.key}`,category:`disks`,label:e.name,detail:`Unavailable`,severity:`warning`,entityId:e.usageEntity.entity_id})}if(f.length>0)return f.sort((e,t)=>e.severity===t.severity?e.label.localeCompare(t.label,void 0,{numeric:!0}):e.severity===`error`?-1:1);if(!p)return[];let m=u.size;return[{id:`disks`,category:`disks`,label:`Disks`,detail:m===1?`1 disk healthy`:`All ${m} disks healthy`,severity:`healthy`,entityId:p}]}function pn(e,t){if(!e&&!t)return null;let n=e?Q(e.state):null,r=t?Q(t.state):null;if(n!==null&&n>0){let t=`${n} ${n===1?`alert`:`alerts`}`;return{id:`notifications`,category:`notifications`,label:`Notifications`,detail:r!==null&&r>0?`${t}, ${r} ${r===1?`warning`:`warnings`}`:t,severity:`error`,entityId:e.entity_id}}return r!==null&&r>0?{id:`notifications`,category:`notifications`,label:`Notifications`,detail:`${r} ${r===1?`warning`:`warnings`}`,severity:`warning`,entityId:t.entity_id}:X(e)?{id:`notifications`,category:`notifications`,label:`Notifications`,detail:`Unavailable`,severity:`warning`,entityId:e.entity_id}:X(t)?{id:`notifications`,category:`notifications`,label:`Notifications`,detail:`Unavailable`,severity:`warning`,entityId:t.entity_id}:{id:`notifications`,category:`notifications`,label:`Notifications`,detail:`No unread alerts`,severity:`healthy`,entityId:(e??t).entity_id}}function mn(e){let t=e.trim(),n=t.toUpperCase(),r=n.split(/[\s,;_/-]+/).filter(Boolean);return r.some(e=>tn.has(e))||/\bLOW\s+BATT/.test(n)||/\bCOMM\s*LOST\b/.test(n)||/\bREPLACE\s+BATT/.test(n)?{severity:`error`,detail:t}:r.some(e=>nn.has(e))||/\bON\s+BATT/.test(n)?{severity:`warning`,detail:t}:{severity:`healthy`,detail:t||`Online`}}function hn(e,t){if(!e&&!t)return null;if(e?.state.trim().toLowerCase()===`off`)return{id:`ups`,category:`ups`,label:`UPS`,detail:`Disconnected`,severity:`error`,entityId:e.entity_id};if(t&&!X(t)&&!Z(t)){let e=mn(t.state);if(e.severity!==`healthy`)return{id:`ups`,category:`ups`,label:`UPS`,detail:e.detail,severity:e.severity,entityId:t.entity_id}}return X(e)?{id:`ups`,category:`ups`,label:`UPS`,detail:`Unavailable`,severity:`warning`,entityId:e.entity_id}:X(t)?{id:`ups`,category:`ups`,label:`UPS`,detail:`Unavailable`,severity:`warning`,entityId:t.entity_id}:{id:`ups`,category:`ups`,label:`UPS`,detail:t&&!Z(t)&&t.state.trim()?t.state.trim():`Online`,severity:`healthy`,entityId:(t??e).entity_id}}function gn(e){let t=[],n=cn(e.arrayState,e.arrayStarted);n&&t.push(n);let r=ln(e.parityValid,e.parityStatus,e.lastParityCheckErrors);r&&t.push(r),t.push(...fn(e));let i=pn(e.unreadAlerts,e.unreadWarnings);i&&t.push(i);let a=hn(e.upsConnected,e.upsStatus);a&&t.push(a);let o=0,s=0;for(let e of t)e.severity===`error`?o++:e.severity===`warning`&&s++;let c=o>0?`error`:s>0?`warning`:`healthy`,l=[];o>0&&l.push(`${o} ${o===1?`error`:`errors`}`),s>0&&l.push(`${s} ${s===1?`warning`:`warnings`}`);let u=l.length>0?l.join(`, `):`All systems healthy`;return{severity:c,errorCount:o,warningCount:s,summaryText:u,checks:t}}J({tag:xe,editorTag:Se,card:class extends K{static editorTag=Se;static properties={...K.properties,_healthExpanded:{state:!0}};constructor(){super(),this._healthExpanded=!1}healthIcon(e){return e===`error`?W:e===`warning`?Re:ze}healthBadgeClass(e){return e===`error`?`badge-error`:e===`warning`?`badge-warning`:`badge-online`}getHealthSummary(){return gn({arrayState:this.getEntity(`array_state`),arrayStarted:this.getEntity(`array_started`,`binary_sensor`),parityValid:this.getEntity(`parity_valid`,`binary_sensor`),parityStatus:this.getEntity(`parity_status`,`binary_sensor`),lastParityCheckErrors:this.getEntity(`last_parity_check_errors`,`sensor`),diskHealthEntities:this.getEntities(`disk_health`,`binary_sensor`),diskUsageEntities:this.getEntities(`disk_usage`),diskTempEntities:this.getEntities(`disk_temperature`),diskErrorEntities:this.getEntities(`disk_error_count`),unreadAlerts:this.getEntity(`notifications_unread_alert`),unreadWarnings:this.getEntity(`notifications_unread_warning`),upsConnected:this.getEntity(`ups_connected`,`binary_sensor`),upsStatus:this.getEntity(`ups_status`,`sensor`),entityRegistry:this.hass?.entities})}extractVmSlug(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_virtual_machine_status_/,``).replace(/^virtual_machine_status_/,``).replace(/^.*?_virtual_machine_/,``).replace(/^virtual_machine_/,``).replace(/_status$/,``).replace(/_virtual_machine$/,``)||t}getServiceChips(){let e=[],t=new Set(this.getEntities(`docker_container_autostart`,`switch`).map(e=>e.entity_id)),n=this.getEntities(`docker_container`,`switch`).filter(e=>!t.has(e.entity_id));if(n.length>0){let t=n.filter(e=>{let t=typeof e.attributes.status==`string`&&e.attributes.status.trim().toLowerCase()===`paused`;return e.state===`on`&&!t}).length;e.push({tab:`docker`,label:`Docker`,icon:He,running:t,total:n.length})}let r=this.getEntities(`virtual_machine`,`switch`);if(r.length>0){let t=this.getEntities(`virtual_machine_status`,`sensor`),n=new Map;for(let e of t)n.set(this.extractVmSlug(e.entity_id),e);let i=r.filter(e=>{let t=this.extractVmSlug(e.entity_id),r=n.get(t),i=typeof e.attributes.state==`string`?e.attributes.state.trim().toLowerCase():``,a=r?.state.trim().toLowerCase()??``,o=i===`paused`||a===`paused`;return e.state===`on`&&!o}).length;e.push({tab:`vms`,label:`Virtual Machines`,icon:Xe,running:i,total:r.length})}return e}renderServiceChips(){let e=this.getServiceChips();return e.length===0?z:L`
       <div class="service-chips">
         ${e.map(e=>{let t=`${e.running} of ${e.total} running`,n=L`
             <span class="service-chip-icon" aria-hidden="true">
@@ -1042,7 +1192,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
             `:z}
     `,F=this.getHealthSummary();return L`
       <ha-card>
-        ${this.renderHeader(t,`${e?.model||`Unraid OS`} • Up ${this.formatUptime(c?.state)}`,tt,ne)}
+        ${this.renderHeader(t,`${e?.model||`Unraid OS`} • Up ${this.formatUptime(c?.state)}`,nt,ne)}
         ${this.renderHealthSummary(F)}
         <div class="rings-grid">
           <button
@@ -1190,9 +1340,9 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 </div>
               `}
       </ha-card>
-    `}},editor:Tt,name:`Unraid Server Overview Card`,description:`Server metrics, CPU/RAM ring gauges, and hardware health.`});function mn(e,t){let n=e.trim(),r=n.match(/^(?:.*?\s+)?Share\s+(.+?)(?:\s+usage)?$/i);return r&&r[1]?r[1].trim():(n=n.replace(/\s+usage$/i,``).replace(/_usage$/i,``).replace(/\s+share$/i,``).replace(/_share$/i,``).trim(),n||t)}J({tag:je,editorTag:Me,card:class extends K{static editorTag=Me;static properties={...K.properties,_searchQuery:{state:!0}};constructor(){super(),this._searchQuery=``}getShares(){let e=this.getEntities(`share_usage`),t=[];for(let n of e){let e=(n.entity_id.split(`.`)[1]||``).replace(/^.*?_share_/,``).replace(/_usage$/,``),r=mn(n.attributes.friendly_name||e,e),i=n.attributes.color||``,a=i===`green-on`;t.push({id:e,name:r,entityId:n.entity_id,usagePct:Math.min(100,Math.max(0,Math.round(Number(n.state)||0))),used:n.attributes.used||``,total:n.attributes.total||``,free:n.attributes.free||``,isProtected:a,color:i,allocator:n.attributes.allocator})}return t.sort((e,t)=>e.name.localeCompare(t.name,void 0,{numeric:!0}))}_openMoreInfo(e){U(this,`hass-more-info`,{entityId:e})}render(){let e=this.getShares(),t=this._searchQuery?e.filter(e=>e.name.toLowerCase().includes(this._searchQuery.toLowerCase())):e,n=e.filter(e=>e.isProtected).length,r=e.length-n,i=L`
+    `}},editor:kt,name:`Unraid Server Overview Card`,description:`Server metrics, CPU/RAM ring gauges, and hardware health.`});function _n(e,t){let n=e.trim(),r=n.match(/^(?:.*?\s+)?Share\s+(.+?)(?:\s+usage)?$/i);return r&&r[1]?r[1].trim():(n=n.replace(/\s+usage$/i,``).replace(/_usage$/i,``).replace(/\s+share$/i,``).replace(/_share$/i,``).trim(),n||t)}J({tag:je,editorTag:Me,card:class extends K{static editorTag=Me;static properties={...K.properties,_searchQuery:{state:!0}};constructor(){super(),this._searchQuery=``}getShares(){let e=this.getEntities(`share_usage`),t=[];for(let n of e){let e=(n.entity_id.split(`.`)[1]||``).replace(/^.*?_share_/,``).replace(/_usage$/,``),r=_n(n.attributes.friendly_name||e,e),i=n.attributes.color||``,a=i===`green-on`;t.push({id:e,name:r,entityId:n.entity_id,usagePct:Math.min(100,Math.max(0,Math.round(Number(n.state)||0))),used:n.attributes.used||``,total:n.attributes.total||``,free:n.attributes.free||``,isProtected:a,color:i,allocator:n.attributes.allocator})}return t.sort((e,t)=>e.name.localeCompare(t.name,void 0,{numeric:!0}))}_openMoreInfo(e){U(this,`hass-more-info`,{entityId:e})}render(){let e=this.getShares(),t=this._searchQuery?e.filter(e=>e.name.toLowerCase().includes(this._searchQuery.toLowerCase())):e,n=e.filter(e=>e.isProtected).length,r=e.length-n,i=L`
       <span class="badge ${r===0?`badge-online`:`badge-warning`}">
-        ${G(r===0?rt:nt,13)}
+        ${G(r===0?it:rt,13)}
         <span
           >${n}
           Protected${r>0?` • ${r} Unprotected`:``}</span
@@ -1298,7 +1448,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 `}
         </div>
       </ha-card>
-    `}},editor:Dt,name:`Unraid User Shares Card`,description:`User share storage utilization, capacity allocation, and parity protection status.`}),J({tag:Ne,editorTag:Pe,card:class extends K{static editorTag=Pe;isValidIp(e){return!!e&&![`unavailable`,`unknown`,`none`,`--`].includes(e.toLowerCase().trim())}formatSpeed(e){if(!e)return``;let t=e.toLowerCase().trim();if([`unavailable`,`unknown`,`none`,`--`].includes(t))return``;let n=Number(e);return isNaN(n)?e:n>=1e3?`${n/1e3} Gbps`:`${n} Mbps`}handleMoreInfo(e){e&&U(this,`hass-more-info`,{entityId:e})}render(){let e=this.getActiveDevice(),t=this.config.title||e?.name_by_user||e?.name||`Unraid Server`,n=this.getNetworkInterfaces(),r=this.getEntity(`network_access`),i=r?.attributes,a=i?.LAN_IPv4_ipv4||(r?.state?.startsWith(`http`)?r.state:void 0),o=i?.FQDN_LAN_ipv4,s=n.filter(e=>e.link?.state===`on`||this.isValidIp(e.ip?.state)).length,c=L`
+    `}},editor:jt,name:`Unraid User Shares Card`,description:`User share storage utilization, capacity allocation, and parity protection status.`}),J({tag:Ne,editorTag:Pe,card:class extends K{static editorTag=Pe;isValidIp(e){return!!e&&![`unavailable`,`unknown`,`none`,`--`].includes(e.toLowerCase().trim())}formatSpeed(e){if(!e)return``;let t=e.toLowerCase().trim();if([`unavailable`,`unknown`,`none`,`--`].includes(t))return``;let n=Number(e);return isNaN(n)?e:n>=1e3?`${n/1e3} Gbps`:`${n} Mbps`}handleMoreInfo(e){e&&U(this,`hass-more-info`,{entityId:e})}render(){let e=this.getActiveDevice(),t=this.config.title||e?.name_by_user||e?.name||`Unraid Server`,n=this.getNetworkInterfaces(),r=this.getEntity(`network_access`),i=r?.attributes,a=i?.LAN_IPv4_ipv4||(r?.state?.startsWith(`http`)?r.state:void 0),o=i?.FQDN_LAN_ipv4,s=n.filter(e=>e.link?.state===`on`||this.isValidIp(e.ip?.state)).length,c=L`
       <span class="badge ${s>0?`badge-online`:`badge-error`}">
         <span class="pulse-dot"></span>
         <span>${s} Connected</span>
@@ -1375,7 +1525,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                             title="${u?`Total Outbound: ${u}`:`Outbound Transfer Rate`}"
                           >
                             <span style="color: var(--unraid-info);"
-                              >${G(it,13)}</span
+                              >${G(at,13)}</span
                             >
                             <span
                               style="font-family: var(--ha-font-family-code, monospace); font-weight: 500;"
@@ -1438,7 +1588,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 </div>
               `:z}
       </ha-card>
-    `}},editor:Ot,name:`Unraid Network Card`,description:`Network interfaces, link speeds, live throughput, and IP addresses.`});var hn=256,gn=3e5;function _n(e){if(typeof e!=`string`)return;let t=e.trim();if(t)try{let e=new URL(t);return e.protocol!==`http:`&&e.protocol!==`https:`||!e.hostname?void 0:t}catch{return}}function $(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_container_restart_/,``).replace(/^.*?_docker_container_restart_/,``).replace(/^.*?_container_autostart_/,``).replace(/^.*?_docker_container_autostart_/,``).replace(/^.*?_container_update_/,``).replace(/^.*?_docker_container_update_/,``).replace(/^.*?_docker_container_/,``).replace(/^.*?_container_switch_/,``).replace(/^docker_container_/,``).replace(/^container_switch_/,``).replace(/_cpu$/,``).replace(/_memory_usage$/,``).replace(/_memory$/,``).replace(/_docker_container$/,``).replace(/_container_switch$/,``).replace(/^.*?_container_/,``)||t}J({tag:Te,editorTag:Ee,card:class extends K{static editorTag=Ee;static properties={...K.properties,_filter:{state:!0},_viewMode:{state:!0},_failedIconUrls:{state:!0}};constructor(){super(),this._filter=`all`,this._viewMode=`grid`,this._failedIconUrls=new Map}isIconFailed(e){let t=this._failedIconUrls.get(e);return t!==void 0&&Date.now()<t}markIconFailed(e){let t=Date.now(),n=this._failedIconUrls.get(e);if(n!==void 0&&t<n)return;let r=new Map;for(let[e,n]of this._failedIconUrls)n>t&&r.set(e,n);if(r.size>=hn){let e=r.keys().next().value;e!==void 0&&r.delete(e)}r.set(e,t+gn),this._failedIconUrls=r}clearIconFailure(e){if(!this._failedIconUrls.has(e))return;let t=new Map(this._failedIconUrls);t.delete(e),this._failedIconUrls=t}renderContainerIcon(e){let t=e.isRunning?`online`:e.isPaused?`paused`:`offline`,n=!(!e.iconUrl||this.isIconFailed(e.iconUrl));return L`
+    `}},editor:Mt,name:`Unraid Network Card`,description:`Network interfaces, link speeds, live throughput, and IP addresses.`});var vn={b:1,byte:1,bytes:1,kb:1e3,kib:1024,mb:1e3**2,mib:1024**2,gb:1e3**3,gib:1024**3,tb:1e3**4,tib:1024**4,pb:1e3**5,pib:1024**5};function yn(e){let t=e.trim().match(/^([0-9]+(?:\.[0-9]+)?)\s*([a-zA-Z]+)$/);if(!t?.[1]||!t[2])return;let n=Number(t[1]),r=vn[t[2].toLowerCase()];if(!(!Number.isFinite(n)||n<0||r===void 0))return n*r}function bn(e,t){if(e?.state){let t=Number(e.state);if(Number.isFinite(t)&&t>=0){let n=e.attributes.unit_of_measurement;if(typeof n==`string`&&n.trim()){let e=vn[n.trim().toLowerCase()];if(e!==void 0)return t*e}else return t}}if(t?.state&&![`unknown`,`unavailable`].includes(t.state.toLowerCase())){let e=t.state.split(`/`)[0]?.trim()??``,n=yn(e);if(n!==void 0)return n;let r=t.attributes.unit_of_measurement;if(typeof r==`string`&&r.trim()){let t=yn(`${e} ${r}`);if(t!==void 0)return t}}}function xn(e,t){return e.name.localeCompare(t.name,void 0,{numeric:!0,sensitivity:`base`})}var Sn=256,Cn=3e5;function wn(e){if(typeof e!=`string`)return;let t=e.trim();if(t&&!/^https?:\/\/\//i.test(t))try{let e=new URL(t);return e.protocol!==`http:`&&e.protocol!==`https:`||!e.hostname?void 0:t}catch{return}}function Tn(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_container_restart_/,``).replace(/^.*?_docker_container_restart_/,``).replace(/^.*?_container_autostart_/,``).replace(/^.*?_docker_container_autostart_/,``).replace(/^.*?_container_update_/,``).replace(/^.*?_docker_container_update_/,``).replace(/^.*?_docker_container_/,``).replace(/^.*?_container_switch_/,``).replace(/^docker_container_/,``).replace(/^container_switch_/,``).replace(/_cpu$/,``).replace(/_memory_usage$/,``).replace(/_memory_used$/,``).replace(/_memory_percent$/,``).replace(/_memory$/,``).replace(/_docker_container$/,``).replace(/_container_switch$/,``).replace(/^.*?_container_/,``)||t}J({tag:Te,editorTag:Ee,card:class extends K{static editorTag=Ee;static properties={...K.properties,_filter:{state:!0},_viewMode:{state:!0},_searchQuery:{state:!0},_sortBy:{state:!0},_failedIconUrls:{state:!0}};constructor(){super(),this._filter=`all`,this._viewMode=`grid`,this._searchQuery=``,this._sortBy=`default`,this._failedIconUrls=new Map}isIconFailed(e){let t=this._failedIconUrls.get(e);return t!==void 0&&Date.now()<t}markIconFailed(e){let t=Date.now(),n=this._failedIconUrls.get(e);if(n!==void 0&&t<n)return;let r=new Map;for(let[e,n]of this._failedIconUrls)n>t&&r.set(e,n);if(r.size>=Sn){let e=r.keys().next().value;e!==void 0&&r.delete(e)}r.set(e,t+Cn),this._failedIconUrls=r}clearIconFailure(e){if(!this._failedIconUrls.has(e))return;let t=new Map(this._failedIconUrls);t.delete(e),this._failedIconUrls=t}renderContainerIcon(e){let t=e.isRunning?`online`:e.isPaused?`paused`:`offline`,n=!(this.config.show_icons===!1||!e.iconUrl||this.isIconFailed(e.iconUrl));return L`
       <span
         aria-hidden="true"
         class="workload-avatar ${e.isStopped?`stopped`:``}"
@@ -1454,19 +1604,33 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               />`:G(He,18)}
         <span class="status-dot ${t}"></span>
       </span>
-    `}willUpdate(e){if(super.willUpdate(e),e.has(`config`)&&this.config.view_mode&&e.get(`config`)?.view_mode!==this.config.view_mode&&(this._viewMode=this.config.view_mode),e.has(`config`)&&e.get(`config`)?.default_filter!==this.config.default_filter){let e=this.config.default_filter;this._filter=e&&[`all`,`running`,`paused`,`stopped`,`updates`].includes(e)?e:`all`}}async handleToggle(e,t,n){(!t||await this.confirmAction({title:`Stop container`,text:`Are you sure you want to stop container "${n}"?`,confirmText:`Stop`,destructive:!0}))&&await this.toggleEntity(e)}async handleRestart(e,t){await this.confirmAction({title:`Restart container`,text:`Are you sure you want to restart container "${t}"?`,confirmText:`Restart`,destructive:!0})&&await this.pressButton(e)}renderPauseControl(e,t){let n=e.isPaused?e.unpause:e.isRunning?e.pause:void 0;if(!n)return z;let r=e.isPaused,i=`${r?`Resume`:`Pause`} ${e.name}`;return L`
+    `}willUpdate(e){if(super.willUpdate(e),e.has(`config`)&&this.config.view_mode&&e.get(`config`)?.view_mode!==this.config.view_mode){let e=this.config.view_mode;this._viewMode=e===`grid`||e===`list`||e===`compact`?e:`grid`}if(e.has(`config`)){if(e.get(`config`)?.default_filter!==this.config.default_filter){let e=this.config.default_filter;this._filter=e&&[`all`,`running`,`paused`,`stopped`,`updates`].includes(e)?e:`all`}if(e.get(`config`)?.default_sort!==this.config.default_sort){let e=this.config.default_sort;this._sortBy=e==="default"||e===`name`||e===`cpu`||e===`ram`?e:`default`}}}async handleToggle(e,t,n){(!t||await this.confirmAction({title:`Stop container`,text:`Are you sure you want to stop container "${n}"?`,confirmText:`Stop`,destructive:!0}))&&await this.toggleEntity(e)}async handleRestart(e,t){await this.confirmAction({title:`Restart container`,text:`Are you sure you want to restart container "${t}"?`,confirmText:`Restart`,destructive:!0})&&await this.pressButton(e)}renderWebUiLink(e,t){if(!e.isRunning||!e.webUiUrl)return z;let n=`Open WebUI for ${e.name}`,r=t===`grid`?`btn-icon webui-link`:t===`compact`?`compact-btn webui-link`:`btn webui-link`,i=t===`grid`?20:t===`compact`?18:13;return L`
+      <a
+        class=${r}
+        style=${t===`list`?`padding: 3px 8px;`:``}
+        href=${e.webUiUrl}
+        target="_blank"
+        rel="noopener noreferrer"
+        title=${n}
+        aria-label=${n}
+        @click=${e=>e.stopPropagation()}
+      >
+        ${G(Ze,i)}
+        ${t===`list`?L`<span>WebUI</span>`:z}
+      </a>
+    `}renderPauseControl(e,t){let n=e.isPaused?e.unpause:e.isRunning?e.pause:void 0;if(!n)return z;let r=e.isPaused,i=`${r?`Resume`:`Pause`} ${e.name}`,a=t===`grid`?`btn-icon`:t===`compact`?`compact-btn`:`btn`,o=t===`grid`?20:t===`compact`?18:13;return L`
       <button
         type="button"
-        class=${t===`grid`?`btn-icon`:`btn`}
+        class=${a}
         title=${i}
         aria-label=${i}
         ?disabled=${!e.isAvailable||n.state===`unavailable`}
         @click=${async t=>{t.stopPropagation(),(r||await this.confirmAction({title:`Pause container`,text:`Are you sure you want to pause container "${e.name}"?`,confirmText:`Pause`,destructive:!0}))&&await this.pressButton(n.entity_id)}}
       >
-        ${G(r?Qe:Ze,t===`grid`?20:13)}
+        ${G(r?$e:Qe,o)}
         ${t===`list`?L`<span>${r?`Resume`:`Pause`}</span>`:z}
       </button>
-    `}getContainers(){let e=this.getEntities(`docker_container_autostart`,`switch`),t=new Set(e.map(e=>e.entity_id)),n=this.getEntities(`docker_container`,`switch`).filter(e=>!t.has(e.entity_id)),r=this.getEntities(`docker_container_restart`,`button`),i=this.getEntities(`docker_container_pause`,`button`),a=this.getEntities(`docker_container_unpause`,`button`),o=this.getEntities(`container_cpu`),s=this.getEntities(`container_memory_usage`),c=this.getEntities(`docker_container_update`,`update`),l=[];for(let t of n){let n=$(t.entity_id),u=this.getWorkloadLabel(t,`container_name`,n,this.config.container_labels),d=t.state===`on`||t.state===`off`,f=t.attributes.status,p=d&&typeof f==`string`&&f.toLowerCase()===`paused`,m=!p&&t.state===`on`,h=!p&&t.state===`off`,g=r.find(e=>$(e.entity_id)===n),_=e.find(e=>$(e.entity_id)===n),v=o.find(e=>$(e.entity_id)===n),y=s.find(e=>$(e.entity_id)===n),b=c.find(e=>$(e.entity_id)===n);l.push({id:n,...u,isRunning:m,isPaused:p,isStopped:h,isAvailable:d,pause:i.find(e=>e.attributes.container_name===t.attributes.container_name&&typeof t.attributes.container_name==`string`),unpause:a.find(e=>e.attributes.container_name===t.attributes.container_name&&typeof t.attributes.container_name==`string`),status:p?`Paused`:m?`Running`:h?`Stopped`:this.formatState(t),switchEntityId:t.entity_id,restartEntityId:g?.entity_id,autostartEntityId:_?.entity_id,cpuPct:v?.state&&Number.isFinite(parseFloat(v.state))?parseFloat(v.state):void 0,cpuText:v&&Number.isFinite(Number(v.state))?this.hass?.formatEntityState?.(v)??`${v.state}%`:void 0,memoryUsage:y&&![`unknown`,`unavailable`].includes(y.state)?this.hass?.formatEntityState?.(y)??`${y.state}${y.attributes.unit_of_measurement?` ${y.attributes.unit_of_measurement}`:``}`:void 0,hasUpdate:b?.state===`on`,updateEntityId:b?.entity_id,iconUrl:_n(t.attributes.entity_picture)??_n(t.attributes.icon_url)??_n(b?.attributes.entity_picture)})}return l.sort((e,t)=>e.isRunning&&!t.isRunning?-1:!e.isRunning&&t.isRunning?1:e.isPaused===t.isPaused?e.name.localeCompare(t.name):e.isPaused?-1:1)}render(){let e=this.isReadOnly(),t=this.getProtectedSet(this.config.protected_containers),n=this.getContainers(),r=n.filter(e=>e.isRunning).length,i=n.filter(e=>e.isStopped).length,a=n.filter(e=>e.isPaused).length,o=n.filter(e=>e.hasUpdate).length,s=this.getEntity(`check_container_updates`,`button`),c=n.filter(e=>this._filter===`running`?e.isRunning:this._filter===`stopped`?e.isStopped:this._filter===`paused`?e.isPaused:this._filter!==`updates`||e.hasUpdate),l=L`
+    `}getContainerMetricEntities(e,t){let n=this.getEntities(e,`sensor`);if(n.length>0||!this.hass?.states)return n;let r=this.getActiveDevice(),i=r?.name?r.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0;return Object.values(this.hass.states).filter(e=>{if(!e.entity_id.startsWith(`sensor.`))return!1;let n=this.hass?.entities?.[e.entity_id];if(n?.platform&&n.platform!==`unraid`||r&&n?.device_id&&n.device_id!==r.id)return!1;let a=e.entity_id.split(`.`)[1]||``;return i&&!a.includes(i)?!1:a.includes(`_container_`)&&t.test(a)})}getContainers(){let e=this.getEntities(`docker_container_autostart`,`switch`),t=new Set(e.map(e=>e.entity_id)),n=this.getEntities(`docker_container`,`switch`).filter(e=>!t.has(e.entity_id)),r=this.getEntities(`docker_container_restart`,`button`),i=this.getEntities(`docker_container_pause`,`button`),a=this.getEntities(`docker_container_unpause`,`button`),o=this.getContainerMetricEntities(`container_cpu`,/_cpu$/),s=this.getContainerMetricEntities(`container_memory_usage`,/_(?:memory_usage|memory)$/),c=this.getContainerMetricEntities(`container_memory_used`,/_memory_used$/),l=this.getContainerMetricEntities(`container_memory_percent`,/_memory_percent$/),u=this.getEntities(`docker_container_update`,`update`),d=[];for(let t of n){let n=Tn(t.entity_id),f=typeof t.attributes.container_name==`string`?t.attributes.container_name:void 0,p=e=>(f?e.find(e=>e.attributes.container_name===f):void 0)??e.find(e=>Tn(e.entity_id)===n),m=this.getWorkloadLabel(t,`container_name`,n,this.config.container_labels),h=t.state===`on`||t.state===`off`,g=t.attributes.status,_=h&&typeof g==`string`&&g.toLowerCase()===`paused`,v=!_&&t.state===`on`,y=!_&&t.state===`off`,b=r.find(e=>Tn(e.entity_id)===n),x=e.find(e=>Tn(e.entity_id)===n),S=p(o),C=p(s),w=p(c),T=p(l),E=u.find(e=>Tn(e.entity_id)===n),D=T?.state&&Number.isFinite(Number(T.state))?Number(T.state):void 0;d.push({id:n,...m,isRunning:v,isPaused:_,isStopped:y,isAvailable:h,pause:i.find(e=>e.attributes.container_name===t.attributes.container_name&&typeof t.attributes.container_name==`string`),unpause:a.find(e=>e.attributes.container_name===t.attributes.container_name&&typeof t.attributes.container_name==`string`),status:_?`Paused`:v?`Running`:y?`Stopped`:this.formatState(t),switchEntityId:t.entity_id,restartEntityId:b?.entity_id,autostartEntityId:x?.entity_id,cpuPct:S?.state&&Number.isFinite(parseFloat(S.state))?parseFloat(S.state):void 0,cpuText:S&&Number.isFinite(Number(S.state))?this.hass?.formatEntityState?.(S)??`${S.state}%`:void 0,memoryUsage:C&&![`unknown`,`unavailable`].includes(C.state)?this.hass?.formatEntityState?.(C)??`${C.state}${C.attributes.unit_of_measurement?` ${C.attributes.unit_of_measurement}`:``}`:void 0,memoryBytes:bn(w,C),memoryPct:D!==void 0&&D>=0?D:void 0,hasUpdate:E?.state===`on`,updateEntityId:E?.entity_id,iconUrl:wn(t.attributes.entity_picture)??wn(t.attributes.icon_url)??wn(E?.attributes.entity_picture),webUiUrl:wn(t.attributes.web_ui_url)})}return d}sortContainers(e,t,n){let r=[...e];return t===`name`?r.sort(xn):t===`cpu`?r.sort((e,t)=>{let n=e.cpuPct!==void 0,r=t.cpuPct!==void 0;return n&&r?t.cpuPct-e.cpuPct||xn(e,t):n===r?xn(e,t):n?-1:1}):t===`ram`?r.sort((e,t)=>{let r=n?e.memoryBytes:e.memoryPct,i=n?t.memoryBytes:t.memoryPct,a=r!==void 0,o=i!==void 0;return a&&o?i-r||xn(e,t):a===o?xn(e,t):a?-1:1}):r.sort((e,t)=>e.isRunning&&!t.isRunning?-1:!e.isRunning&&t.isRunning?1:e.isPaused===t.isPaused?e.name.localeCompare(t.name):e.isPaused?-1:1)}render(){let e=this.isReadOnly(),t=this.getProtectedSet(this.config.protected_containers),n=this.getContainers(),r=n.filter(e=>e.isRunning).length,i=n.filter(e=>e.isStopped).length,a=n.filter(e=>e.isPaused).length,o=n.filter(e=>e.hasUpdate).length,s=this.getEntity(`check_container_updates`,`button`),c=n.length>4,l=c?this._searchQuery.trim().toLowerCase():``,u=n.some(e=>e.cpuPct!==void 0),d=n.some(e=>e.memoryBytes!==void 0),f=d||n.some(e=>e.memoryPct!==void 0),p=[{value:`default`,label:`Sort: Default`},{value:`name`,label:`Sort: Name (A–Z)`},...u?[{value:`cpu`,label:`Sort: CPU (high–low)`}]:[],...f?[{value:`ram`,label:`Sort: RAM (high–low)`}]:[]],m=p.some(e=>e.value===this._sortBy)?this._sortBy:`default`,h=this.sortContainers(n.filter(e=>!(this._filter===`running`&&!e.isRunning||this._filter===`stopped`&&!e.isStopped||this._filter===`paused`&&!e.isPaused||this._filter===`updates`&&!e.hasUpdate||l&&!e.name.toLowerCase().includes(l)&&!e.rawName.toLowerCase().includes(l))),m,d),g=L`
       <span class="badge ${r>0?`badge-online`:`badge-standby`}">
         ${r} Running
       </span>
@@ -1478,7 +1642,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
             `:z}
     `;return L`
       <ha-card>
-        ${this.renderHeader(this.config.title||`Docker Containers`,`${r} running • ${a} paused • ${i} stopped`,He,l)}
+        ${this.renderHeader(this.config.title||`Docker Containers`,`${r} running • ${a} paused • ${i} stopped`,He,g)}
         <div
           style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;"
         >
@@ -1535,7 +1699,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                   `:z}
           </div>
 
-          <div style="display: flex; align-items: center; gap: 6px;">
+          <div style="display: flex; align-items: center; gap: 6px; flex-wrap: wrap;">
             ${!e&&s?L`
                     <button
                       type="button"
@@ -1546,23 +1710,89 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                       Check Updates
                     </button>
                   `:z}
-            <button
-              type="button"
-              class="btn-icon"
-              title="Toggle View Mode"
-              aria-label="${this._viewMode===`grid`?`Show list view`:`Show grid view`}"
-              @click=${()=>this._viewMode=this._viewMode===`grid`?`list`:`grid`}
-            >
-              ${G(this._viewMode===`grid`?st:ot,18)}
-            </button>
+            <div class="view-switcher" role="group" aria-label="View mode">
+              <button
+                type="button"
+                class="view-mode-btn ${this._viewMode===`grid`?`active`:``}"
+                title="Grid view"
+                aria-label="Grid view"
+                aria-pressed=${this._viewMode===`grid`}
+                @click=${()=>this._viewMode=`grid`}
+              >
+                ${G(ct,18)}
+              </button>
+              <button
+                type="button"
+                class="view-mode-btn ${this._viewMode===`list`?`active`:``}"
+                title="List view"
+                aria-label="List view"
+                aria-pressed=${this._viewMode===`list`}
+                @click=${()=>this._viewMode=`list`}
+              >
+                ${G(lt,18)}
+              </button>
+              <button
+                type="button"
+                class="view-mode-btn ${this._viewMode===`compact`?`active`:``}"
+                title="Compact view"
+                aria-label="Compact view"
+                aria-pressed=${this._viewMode===`compact`}
+                @click=${()=>this._viewMode=`compact`}
+              >
+                ${G(st,18)}
+              </button>
+            </div>
           </div>
         </div>
-        ${c.length===0?L`<div class="empty-state" role="status">
-                ${n.length===0?`No Docker containers found. Docker monitoring can be off in the integration options.`:this._filter===`updates`?`No container updates available`:`No ${this._filter} containers`}
+        ${c||n.length>0?L`
+                <div class="workload-controls">
+                  ${c?L`
+                          <div class="workload-search">
+                            <label for="docker-search" class="sr-only"
+                              >Search Docker containers</label
+                            >
+                            <input
+                              id="docker-search"
+                              type="search"
+                              class="search-input"
+                              placeholder="Search containers..."
+                              .value=${this._searchQuery}
+                              @input=${e=>{this._searchQuery=e.target.value}}
+                            />
+                          </div>
+                        `:z}
+                  ${n.length>0?L`
+                          <label for="docker-sort" class="sr-only"
+                            >Sort containers</label
+                          >
+                          <select
+                            id="docker-sort"
+                            class="toolbar-select"
+                            aria-label="Sort containers"
+                            .value=${m}
+                            @change=${e=>{this._sortBy=e.target.value}}
+                          >
+                            ${p.map(e=>L`
+                                <option
+                                  value=${e.value}
+                                  ?selected=${e.value===m}
+                                >
+                                  ${e.label}
+                                </option>
+                              `)}
+                          </select>
+                        `:z}
+                </div>
+              `:z}
+        <div class="sr-only" role="status" aria-live="polite">
+          Showing ${h.length} of ${n.length} containers
+        </div>
+        ${h.length===0?L`<div class="empty-state">
+                ${n.length===0?`No Docker containers found. Docker monitoring can be off in the integration options.`:l?`No matching containers`:this._filter===`updates`?`No container updates available`:`No ${this._filter} containers`}
               </div>`:z}
         ${this._viewMode===`grid`?L`
                 <div class="container-grid">
-                  ${c.map(n=>{let r=t.has(n.rawName.trim());return L`
+                  ${h.map(n=>{let r=t.has(n.rawName.trim());return L`
                       <div class="container-tile">
                         <button
                           type="button"
@@ -1592,6 +1822,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                     <span class="sr-only">Protected</span>
                                   </span>
                                 `:z}
+                          ${this.renderWebUiLink(n,`grid`)}
                           ${!e&&!r?L`
                                   ${this.renderPauseControl(n,`grid`)}
                                   ${n.restartEntityId?L`
@@ -1604,7 +1835,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                             ?disabled=${!n.isAvailable||n.isPaused}
                                             @click=${e=>{e.stopPropagation(),this.handleRestart(n.restartEntityId,n.name)}}
                                           >
-                                            ${G(et,20)}
+                                            ${G(tt,20)}
                                           </button>
                                         `:z}
                                   <button
@@ -1616,16 +1847,82 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                     ?disabled=${!n.isAvailable}
                                     @click=${e=>{e.stopPropagation(),this.handleToggle(n.switchEntityId,n.isRunning||n.isPaused,n.name)}}
                                   >
-                                    ${G($e,20)}
+                                    ${G(et,20)}
                                   </button>
                                 `:z}
                         </div>
                       </div>
                     `})}
                 </div>
-              `:L`
+              `:this._viewMode===`compact`?L`
+                  <div class="compact-list">
+                    ${h.map(n=>{let r=t.has(n.rawName.trim());return L`
+                        <div class="compact-row">
+                          <button
+                            type="button"
+                            class="compact-name-button"
+                            title="${n.rawName}"
+                            aria-label="Show details for ${n.name}, ${n.status}"
+                            @click=${()=>this.openMoreInfo(n.switchEntityId)}
+                          >
+                            ${this.renderContainerIcon(n)}
+                            <span class="tile-name" title="${n.rawName}"
+                              >${n.name}</span
+                            >
+                            ${n.cpuText?L`<span class="compact-meta">${n.cpuText}</span>`:z}
+                            ${n.memoryUsage?L`<span class="compact-meta">${n.memoryUsage}</span>`:z}
+                          </button>
+                          <div class="compact-actions">
+                            ${n.hasUpdate?L`<span
+                                    style="color: var(--unraid-warning); display: inline-flex;"
+                                    title="Update available"
+                                    >${G(W,16)}<span
+                                      class="sr-only"
+                                      >Update available</span
+                                    ></span
+                                  >`:z}
+                            ${r?L`
+                                    <span
+                                      class="protected-indicator"
+                                      title="Protected workload"
+                                    >
+                                      ${G(Ye,16)}
+                                      <span class="sr-only">Protected</span>
+                                    </span>
+                                  `:z}
+                            ${this.renderWebUiLink(n,`compact`)}
+                            ${!e&&!r?L`
+                                    ${this.renderPauseControl(n,`compact`)}
+                                    ${n.restartEntityId?L`
+                                            <button
+                                              type="button"
+                                              class="compact-btn"
+                                              title="Restart ${n.name}"
+                                              aria-label="Restart ${n.name}"
+                                              ?disabled=${!n.isAvailable||n.isPaused}
+                                              @click=${e=>{e.stopPropagation(),this.handleRestart(n.restartEntityId,n.name)}}
+                                            >
+                                              ${G(tt,18)}
+                                            </button>
+                                          `:z}
+                                    <button
+                                      type="button"
+                                      class="compact-btn"
+                                      title="${n.isRunning||n.isPaused?`Stop`:`Start`} ${n.name}"
+                                      aria-label="${n.isRunning||n.isPaused?`Stop`:`Start`} ${n.name}"
+                                      ?disabled=${!n.isAvailable}
+                                      @click=${e=>{e.stopPropagation(),this.handleToggle(n.switchEntityId,n.isRunning||n.isPaused,n.name)}}
+                                    >
+                                      ${G(et,18)}
+                                    </button>
+                                  `:z}
+                          </div>
+                        </div>
+                      `})}
+                  </div>
+                `:L`
                 <div class="item-list">
-                  ${c.map(n=>{let r=t.has(n.rawName.trim());return L`
+                  ${h.map(n=>{let r=t.has(n.rawName.trim());return L`
                       <div class="list-row">
                         <div class="row-left">
                           <button
@@ -1667,6 +1964,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                     <span>Protected</span>
                                   </span>
                                 `:z}
+                          ${this.renderWebUiLink(n,`list`)}
                           ${!e&&!r?L`
                                   ${this.renderPauseControl(n,`list`)}
                                   ${n.restartEntityId?L`
@@ -1678,7 +1976,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                             ?disabled=${!n.isAvailable||n.isPaused}
                                             @click=${()=>void this.handleRestart(n.restartEntityId,n.name)}
                                           >
-                                            ${G(et,13)}
+                                            ${G(tt,13)}
                                             <span>Restart</span>
                                           </button>
                                         `:z}
@@ -1690,7 +1988,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                     ?disabled=${!n.isAvailable}
                                     @click=${()=>void this.handleToggle(n.switchEntityId,n.isRunning||n.isPaused,n.name)}
                                   >
-                                    ${G($e,13)}
+                                    ${G(et,13)}
                                     <span>${n.isRunning||n.isPaused?`Stop`:`Start`}</span>
                                   </button>
                                 `:z}
@@ -1700,7 +1998,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 </div>
               `}
       </ha-card>
-    `}},editor:kt,name:`Unraid Docker Containers Card`,description:`Monitor, start, pause, resume, stop, restart, and update Docker containers in grid or list view.`});function vn(e,t){if(!e||e===`unavailable`||e===`unknown`)return null;let n=e.trim();if(!n)return null;if(/[a-zA-Z]/.test(n))return n.replace(/(\b(?:minute|minutes|hour|hours|sec|second|seconds|min|mins)\b.*)\s+min$/i,`$1`);let r=Number(n);if(Number.isFinite(r)){let e=typeof t?.unit_of_measurement==`string`?t.unit_of_measurement.toLowerCase():``,n=r;n=Math.round(e===`s`||e===`sec`||e===`seconds`?r/60:r);let i=Math.floor(n/60),a=n%60;return i>0?a>0?`${i} hour${i>1?`s`:``} ${a} minute${a>1?`s`:``}`:`${i} hour${i>1?`s`:``}`:`${a} minute${a===1?``:`s`}`}return n}J({tag:De,editorTag:Oe,card:class extends K{static editorTag=Oe;render(){let e=this.getEntity(`ups_status`),t=this.getEntity(`ups_battery`),n=this.getEntity(`ups_load`),r=this.getEntity(`ups_runtime`),i=this.getEntity(`ups_power`),a=this.getEntity(`ups_output_voltage`),o=this.getEntity(`ups_battery_health`),s=!!(e&&e.state!==`unavailable`&&e.state!==`unknown`),c=s&&e?e.state:e?.state||`Unavailable`,l=s&&c.toLowerCase().includes(`online`),u=s&&(c.toLowerCase().includes(`battery`)||c.toLowerCase().includes(`discharge`)),d=!s||c===`Unavailable`||c===`unavailable`,f=this.percentValue(t),p=this.percentValue(n),m=i&&i.state!==`unavailable`&&i.state!==`unknown`&&i?`${i.state} W`:null,h=vn(r?.state,r?.attributes),g=a&&a.state!==`unavailable`&&a.state!==`unknown`&&a?`${a.state} V`:null,_=o&&o.state!==`unavailable`&&o.state!==`unknown`&&o?o.state:null,v=L`
+    `}},editor:Nt,name:`Unraid Docker Containers Card`,description:`Monitor, start, pause, resume, stop, restart, and update Docker containers in grid, list, or compact view.`});function En(e,t){if(!e||e===`unavailable`||e===`unknown`)return null;let n=e.trim();if(!n)return null;if(/[a-zA-Z]/.test(n))return n.replace(/(\b(?:minute|minutes|hour|hours|sec|second|seconds|min|mins)\b.*)\s+min$/i,`$1`);let r=Number(n);if(Number.isFinite(r)){let e=typeof t?.unit_of_measurement==`string`?t.unit_of_measurement.toLowerCase():``,n=r;n=Math.round(e===`s`||e===`sec`||e===`seconds`?r/60:r);let i=Math.floor(n/60),a=n%60;return i>0?a>0?`${i} hour${i>1?`s`:``} ${a} minute${a>1?`s`:``}`:`${i} hour${i>1?`s`:``}`:`${a} minute${a===1?``:`s`}`}return n}J({tag:De,editorTag:Oe,card:class extends K{static editorTag=Oe;render(){let e=this.getEntity(`ups_status`),t=this.getEntity(`ups_battery`),n=this.getEntity(`ups_load`),r=this.getEntity(`ups_runtime`),i=this.getEntity(`ups_power`),a=this.getEntity(`ups_output_voltage`),o=this.getEntity(`ups_battery_health`),s=!!(e&&e.state!==`unavailable`&&e.state!==`unknown`),c=s&&e?e.state:e?.state||`Unavailable`,l=s&&c.toLowerCase().includes(`online`),u=s&&(c.toLowerCase().includes(`battery`)||c.toLowerCase().includes(`discharge`)),d=!s||c===`Unavailable`||c===`unavailable`,f=this.percentValue(t),p=this.percentValue(n),m=i&&i.state!==`unavailable`&&i.state!==`unknown`&&i?`${i.state} W`:null,h=En(r?.state,r?.attributes),g=a&&a.state!==`unavailable`&&a.state!==`unknown`&&a?`${a.state} V`:null,_=o&&o.state!==`unavailable`&&o.state!==`unknown`&&o?o.state:null,v=L`
       <span
         class="badge ${d?`badge-standby`:l?`badge-online`:u?`badge-warning`:`badge-error`}"
       >
@@ -1803,7 +2101,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           </button>
         </div>
       </ha-card>
-    `}},editor:At,name:`Unraid Power & UPS Card`,description:`Monitor UPS battery level, power draw in Watts, load %, and estimated runtime.`});function yn(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_vm_reboot_/,``).replace(/^vm_reboot_/,``).replace(/^.*?_virtual_machine_status_/,``).replace(/^virtual_machine_status_/,``).replace(/^.*?_virtual_machine_/,``).replace(/^virtual_machine_/,``).replace(/_status$/,``).replace(/_virtual_machine$/,``)||t}J({tag:ke,editorTag:Ae,card:class extends K{static editorTag=Ae;static properties={...K.properties,_filter:{state:!0}};constructor(){super(),this._filter=`all`}willUpdate(e){if(super.willUpdate(e),e.has(`config`)&&e.get(`config`)?.default_filter!==this.config.default_filter){let e=this.config.default_filter;this._filter=e===`running`||e===`stopped`?e:`all`}}async handleToggle(e,t,n){(!t||await this.confirmAction({title:`Shut down virtual machine`,text:`Are you sure you want to shut down virtual machine "${n}"?`,confirmText:`Shut down`,destructive:!0}))&&await this.toggleEntity(e)}async handleReboot(e,t){await this.confirmAction({title:`Reboot virtual machine`,text:`Are you sure you want to reboot virtual machine "${t}"?`,confirmText:`Reboot`,destructive:!0})&&await this.pressButton(e)}getVms(){let e=this.getEntities(`virtual_machine`,`switch`),t=this.getEntities(`virtual_machine_status`,`sensor`),n=this.getEntities(`vm_reboot`,`button`),r=[];for(let i of e){let e=yn(i.entity_id),a=this.getWorkloadLabel(i,`vm_name`,e,this.config.vm_labels),o=i.state===`on`,s=i.state===`off`,c=t.find(t=>yn(t.entity_id)===e),l=c?this.formatState(c):o?`Running`:s?`Stopped`:this.formatState(i),u=n.find(t=>yn(t.entity_id)===e);r.push({id:e,...a,isRunning:o,isStopped:s,status:l,switchEntityId:i.entity_id,rebootEntityId:u?.entity_id})}return r.sort((e,t)=>e.isRunning&&!t.isRunning?-1:!e.isRunning&&t.isRunning?1:e.name.localeCompare(t.name))}render(){let e=this.isReadOnly(),t=this.getProtectedSet(this.config.protected_vms),n=this.getVms(),r=n.filter(e=>e.isRunning).length,i=n.filter(e=>e.isStopped).length,a=n.filter(e=>this._filter===`running`?e.isRunning:this._filter!==`stopped`||e.isStopped),o=L`
+    `}},editor:Pt,name:`Unraid Power & UPS Card`,description:`Monitor UPS battery level, power draw in Watts, load %, and estimated runtime.`});function Dn(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_vm_reboot_/,``).replace(/^vm_reboot_/,``).replace(/^.*?_virtual_machine_status_/,``).replace(/^virtual_machine_status_/,``).replace(/^.*?_virtual_machine_/,``).replace(/^virtual_machine_/,``).replace(/_status$/,``).replace(/_virtual_machine$/,``)||t}J({tag:ke,editorTag:Ae,card:class extends K{static editorTag=Ae;static properties={...K.properties,_filter:{state:!0}};constructor(){super(),this._filter=`all`}willUpdate(e){if(super.willUpdate(e),e.has(`config`)&&e.get(`config`)?.default_filter!==this.config.default_filter){let e=this.config.default_filter;this._filter=e===`running`||e===`stopped`?e:`all`}}async handleToggle(e,t,n){(!t||await this.confirmAction({title:`Shut down virtual machine`,text:`Are you sure you want to shut down virtual machine "${n}"?`,confirmText:`Shut down`,destructive:!0}))&&await this.toggleEntity(e)}async handleReboot(e,t){await this.confirmAction({title:`Reboot virtual machine`,text:`Are you sure you want to reboot virtual machine "${t}"?`,confirmText:`Reboot`,destructive:!0})&&await this.pressButton(e)}getVms(){let e=this.getEntities(`virtual_machine`,`switch`),t=this.getEntities(`virtual_machine_status`,`sensor`),n=this.getEntities(`vm_reboot`,`button`),r=[];for(let i of e){let e=Dn(i.entity_id),a=this.getWorkloadLabel(i,`vm_name`,e,this.config.vm_labels),o=i.state===`on`,s=i.state===`off`,c=t.find(t=>Dn(t.entity_id)===e),l=c?this.formatState(c):o?`Running`:s?`Stopped`:this.formatState(i),u=n.find(t=>Dn(t.entity_id)===e);r.push({id:e,...a,isRunning:o,isStopped:s,status:l,switchEntityId:i.entity_id,rebootEntityId:u?.entity_id})}return r.sort((e,t)=>e.isRunning&&!t.isRunning?-1:!e.isRunning&&t.isRunning?1:e.name.localeCompare(t.name))}render(){let e=this.isReadOnly(),t=this.getProtectedSet(this.config.protected_vms),n=this.getVms(),r=n.filter(e=>e.isRunning).length,i=n.filter(e=>e.isStopped).length,a=n.filter(e=>this._filter===`running`?e.isRunning:this._filter!==`stopped`||e.isStopped),o=L`
       <span class="badge ${r>0?`badge-online`:`badge-standby`}">
         ${r} Running
       </span>
@@ -1888,7 +2186,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                           ?disabled=${!n.isRunning}
                                           @click=${()=>void this.handleReboot(n.rebootEntityId,n.name)}
                                         >
-                                          ${G(et,13)}
+                                          ${G(tt,13)}
                                           <span>Reboot</span>
                                         </button>
                                       `:z}
@@ -1900,7 +2198,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                   ?disabled=${!n.isRunning&&!n.isStopped}
                                   @click=${()=>void this.handleToggle(n.switchEntityId,n.isRunning,n.name)}
                                 >
-                                  ${G($e,13)}
+                                  ${G(et,13)}
                                   <span>${n.isRunning?`Stop`:`Start`}</span>
                                 </button>
                               `:z}
@@ -1911,7 +2209,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 </div>`}
         </div>
       </ha-card>
-    `}},editor:jt,name:`Unraid Virtual Machines Card`,description:`Monitor and manage Unraid virtual machines.`});var bn=[{id:`overview`,label:`Overview`,icon:tt},{id:`storage`,label:`Storage & Disks`,icon:qe},{id:`shares`,label:`Shares`,icon:Ke},{id:`network`,label:`Network`,icon:Je},{id:`docker`,label:`Docker`,icon:He},{id:`ups`,label:`UPS Power`,icon:Ge},{id:`vms`,label:`VMs`,icon:Xe}];J({tag:Fe,editorTag:Ie,card:class extends K{static editorTag=Ie;static properties={...K.properties,_activeTab:{state:!0},_selectedServer:{state:!0}};_lastConfigServer;constructor(){super(),this._activeTab=`overview`,this._selectedServer=void 0,this._lastConfigServer=void 0}willUpdate(e){super.willUpdate(e),e.has(`config`)&&this.config.server!==this._lastConfigServer&&(this._lastConfigServer=this.config.server,this._selectedServer=void 0)}resolveSelectedDevice(){let e=this.getUnraidDevices();if(e.length!==0){if(this._selectedServer){let t=e.find(e=>e.id===this._selectedServer);if(t)return t}return this.getActiveDevice()}}handleServerChange=e=>{let t=e.currentTarget;t&&(this._selectedServer=t.value||void 0)};selectTab(e){this._activeTab=e;let t=this.renderRoot.querySelectorAll(`button[role="tab"]`),n;for(let r of t){let t=r.id===`tab-${e}`;r.tabIndex=t?0:-1,t&&(n=r)}n?.scrollIntoView?.({block:`nearest`,inline:`nearest`})}handleNavigateTab=e=>{let t=e.detail?.tab;t&&bn.some(e=>e.id===t)&&(e.stopPropagation(),this.selectTab(t))};renderActivePanel(e){let t={...this.config,embedded:!0,...e?{server:e}:{}};switch(this._activeTab){case`overview`:return L`<unraid-server-card
+    `}},editor:Ft,name:`Unraid Virtual Machines Card`,description:`Monitor and manage Unraid virtual machines.`});var On=[{id:`overview`,label:`Overview`,icon:nt},{id:`storage`,label:`Storage & Disks`,icon:qe},{id:`shares`,label:`Shares`,icon:Ke},{id:`network`,label:`Network`,icon:Je},{id:`docker`,label:`Docker`,icon:He},{id:`ups`,label:`UPS Power`,icon:Ge},{id:`vms`,label:`VMs`,icon:Xe}];J({tag:Fe,editorTag:Ie,card:class extends K{static editorTag=Ie;static properties={...K.properties,_activeTab:{state:!0},_selectedServer:{state:!0}};_lastConfigServer;constructor(){super(),this._activeTab=`overview`,this._selectedServer=void 0,this._lastConfigServer=void 0}willUpdate(e){super.willUpdate(e),e.has(`config`)&&this.config.server!==this._lastConfigServer&&(this._lastConfigServer=this.config.server,this._selectedServer=void 0)}resolveSelectedDevice(){let e=this.getUnraidDevices();if(e.length!==0){if(this._selectedServer){let t=e.find(e=>e.id===this._selectedServer);if(t)return t}return this.getActiveDevice()}}handleServerChange=e=>{let t=e.currentTarget;t&&(this._selectedServer=t.value||void 0)};selectTab(e){this._activeTab=e;let t=this.renderRoot.querySelectorAll(`button[role="tab"]`),n;for(let r of t){let t=r.id===`tab-${e}`;r.tabIndex=t?0:-1,t&&(n=r)}n?.scrollIntoView?.({block:`nearest`,inline:`nearest`})}handleNavigateTab=e=>{let t=e.detail?.tab;t&&On.some(e=>e.id===t)&&(e.stopPropagation(),this.selectTab(t))};renderActivePanel(e){let t={...this.config,embedded:!0,...e?{server:e}:{}};switch(this._activeTab){case`overview`:return L`<unraid-server-card
           .hass=${this.hass}
           .config=${{...t,type:`custom:unraid-server-card`}}
         ></unraid-server-card>`;case`storage`:return L`<unraid-storage-card
@@ -1936,7 +2234,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       <ha-card>
         <div class="header">
           <div class="header-main">
-            <div class="header-icon">${G(tt,22)}</div>
+            <div class="header-icon">${G(nt,22)}</div>
             <div class="header-titles">
               <h2 class="header-title">${n} Dashboard</h2>
               <span class="header-subtitle">Unified Unraid Control Center</span>
@@ -1976,7 +2274,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           @touchend=${this.tabStripTouchListener}
           @touchcancel=${this.tabStripTouchListener}
         >
-          ${bn.map(e=>L` <button
+          ${On.map(e=>L` <button
                 type="button"
                 role="tab"
                 id="tab-${e.id}"
@@ -1989,7 +2287,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 ${G(e.icon,20)} ${e.label}
               </button>`)}
         </div>
-        ${bn.map(e=>L` <div
+        ${On.map(e=>L` <div
               role="tabpanel"
               id="panel-${e.id}"
               aria-labelledby="tab-${e.id}"
@@ -2000,4 +2298,4 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               ${this._activeTab===e.id?this.renderActivePanel(t?.id):z}
             </div>`)}
       </ha-card>
-    `}},editor:Mt,name:`Unraid Unified Dashboard Card`,description:`All-in-one Unraid master card with tabbed overview, storage, docker, UPS, and VM monitoring.`});
+    `}},editor:It,name:`Unraid Unified Dashboard Card`,description:`All-in-one Unraid master card with tabbed overview, storage, docker, UPS, and VM monitoring.`});

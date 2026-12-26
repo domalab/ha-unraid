@@ -7,12 +7,35 @@ import {
   type HomeAssistant,
 } from "./ha-types";
 
+interface SelectOption {
+  readonly value: string;
+  readonly label: string;
+}
+
+const VIEW_MODE_OPTIONS: readonly SelectOption[] = [
+  { value: "grid", label: "Grid (icons and status)" },
+  { value: "list", label: "List (detailed table)" },
+  { value: "compact", label: "Compact (dense rows)" },
+];
+
+const VALID_VIEW_MODES = new Set(VIEW_MODE_OPTIONS.map((option) => option.value));
+
+const DOCKER_SORT_OPTIONS: readonly SelectOption[] = [
+  { value: "default", label: "Default (status, then name)" },
+  { value: "name", label: "Name (A–Z)" },
+  { value: "cpu", label: "CPU usage (high to low)" },
+  { value: "ram", label: "RAM usage (high to low)" },
+];
+
 interface CardFields {
   systemInfo?: boolean;
   viewMode?: boolean;
   filter?: boolean;
   /** Docker workloads can also be paused or have an update. */
   updates?: boolean;
+  /** Allowed `default_sort` options for standalone cards that support sorting. */
+  sortOptions?: readonly SelectOption[];
+  showIcons?: boolean;
   readOnly?: boolean;
   protectedContainers?: boolean;
   protectedVms?: boolean;
@@ -27,6 +50,8 @@ const fieldsByType: Record<string, CardFields> = {
     viewMode: true,
     filter: true,
     updates: true,
+    sortOptions: DOCKER_SORT_OPTIONS,
+    showIcons: true,
     readOnly: true,
     protectedContainers: true,
   },
@@ -40,6 +65,7 @@ const fieldsByType: Record<string, CardFields> = {
     viewMode: true,
     filter: true,
     updates: true,
+    showIcons: true,
     readOnly: true,
     protectedContainers: true,
     protectedVms: true,
@@ -58,7 +84,9 @@ const LABELS: Record<string, string> = {
   title: "Title",
   view_mode: "Default view",
   default_filter: "Default filter",
+  default_sort: "Default sort",
   show_system_info: "Show system details",
+  show_icons: "Show container icons",
   read_only: "Read-only mode",
   protected_containers: "Protected containers",
   protected_vms: "Protected virtual machines",
@@ -67,6 +95,8 @@ const LABELS: Record<string, string> = {
 const HELPERS: Record<string, string> = {
   server: "Leave empty to use the first Unraid server.",
   title: "Leave empty for the default title.",
+  show_icons:
+    "Load external Docker container icon images. Turn off to use the built-in Docker icon only.",
   read_only: "Hide state-changing controls on this card while keeping details active.",
   protected_containers:
     "Hide power controls for selected containers. Type a name to protect an offline container.",
@@ -79,6 +109,7 @@ const DEFAULTS: Partial<CardConfig> = {
   view_mode: "grid",
   default_filter: "all",
   show_system_info: true,
+  show_icons: true,
   read_only: false,
   protected_containers: [],
   protected_vms: [],
@@ -251,10 +282,7 @@ export function cardFormSchema(
       selector: {
         select: {
           mode: "dropdown",
-          options: [
-            { value: "grid", label: "Grid (icons and status)" },
-            { value: "list", label: "List (detailed table)" },
-          ],
+          options: [...VIEW_MODE_OPTIONS],
         },
       },
     });
@@ -273,8 +301,22 @@ export function cardFormSchema(
       },
     });
   }
+  if (fields.sortOptions?.length) {
+    schema.push({
+      name: "default_sort",
+      selector: {
+        select: {
+          mode: "dropdown",
+          options: [...fields.sortOptions],
+        },
+      },
+    });
+  }
   if (fields.systemInfo) {
     schema.push({ name: "show_system_info", selector: { boolean: {} } });
+  }
+  if (fields.showIcons) {
+    schema.push({ name: "show_icons", selector: { boolean: {} } });
   }
   if (fields.readOnly) {
     schema.push({ name: "read_only", selector: { boolean: {} } });
@@ -334,7 +376,9 @@ export function assertCardConfig(config: CardConfig): void {
     title,
     view_mode,
     default_filter,
+    default_sort,
     show_system_info,
+    show_icons,
     read_only,
     protected_containers,
     protected_vms,
@@ -346,7 +390,11 @@ export function assertCardConfig(config: CardConfig): void {
     throw new Error("'title' must be text.");
   }
   // Options this card's form doesn't show are kept as they are.
-  if (fields.viewMode && view_mode !== undefined && !["grid", "list"].includes(view_mode)) {
+  if (
+    fields.viewMode &&
+    view_mode !== undefined &&
+    (typeof view_mode !== "string" || !VALID_VIEW_MODES.has(view_mode))
+  ) {
     throw new Error(`'view_mode: ${String(view_mode)}' is not supported here.`);
   }
   if (
@@ -357,11 +405,26 @@ export function assertCardConfig(config: CardConfig): void {
     throw new Error(`'default_filter: ${String(default_filter)}' is not supported here.`);
   }
   if (
+    fields.sortOptions &&
+    default_sort !== undefined &&
+    (typeof default_sort !== "string" ||
+      !fields.sortOptions.some((option) => option.value === default_sort))
+  ) {
+    throw new Error(`'default_sort: ${String(default_sort)}' is not supported here.`);
+  }
+  if (
     fields.systemInfo &&
     show_system_info !== undefined &&
     typeof show_system_info !== "boolean"
   ) {
     throw new Error("'show_system_info' must be true or false.");
+  }
+  if (
+    fields.showIcons &&
+    show_icons !== undefined &&
+    typeof show_icons !== "boolean"
+  ) {
+    throw new Error("'show_icons' must be true or false.");
   }
   if (fields.readOnly && read_only !== undefined && typeof read_only !== "boolean") {
     throw new Error("'read_only' must be true or false.");
@@ -513,11 +576,16 @@ export class UnraidCardEditor extends LitElement {
       </p>`;
     }
     const schema = this._getSchema();
+    const fields = fieldsByType[this._config.type] ?? {};
     const data: Record<string, unknown> = { ...this._config };
     for (const { name } of schema) {
-      if (data[name] === undefined && name in DEFAULTS) {
-        const def = DEFAULTS[name];
-        data[name] = Array.isArray(def) ? [...def] : def;
+      if (data[name] === undefined) {
+        if (name === "default_sort" && fields.sortOptions?.[0]) {
+          data[name] = fields.sortOptions[0].value;
+        } else if (name in DEFAULTS) {
+          const def = DEFAULTS[name];
+          data[name] = Array.isArray(def) ? [...def] : def;
+        }
       }
     }
     this._shown = data;
