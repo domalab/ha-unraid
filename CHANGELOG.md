@@ -20,6 +20,12 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - Expanding the banner shows clickable rows that open Home Assistant `more-info` dialogs. The banner omits disabled monitoring categories and flags `unavailable` health entities as warnings.
   - Docker and Virtual Machines summary chips show running workload counts when those entities exist. Inside the Unified Dashboard card, clicking a chip opens the Docker or VMs tab.
   - The Unified Dashboard card shows a server switcher in the header when two or more Unraid server devices exist. Switching servers updates the embedded panel and keeps the active tab selected. Standalone cards stay fixed to their configured server.
+- Add disk role grouping and disk sorting to the Storage Array & Disks dashboard card ([#516](https://github.com/tinkerologie/ha-unraid/issues/516)):
+  - The Storage card groups disks under **Parity**, **Array Disks**, **Pools / Cache**, and **Flash (Boot)** headings in fixed order. It hides sections that have zero disks.
+  - Disk classification checks `attributes.type` first without case sensitivity, then uses disk name matching when `type` is absent.
+  - A live sort selector switches between **Slot / Name**, **Fullest %**, and **Most data**. Sorting applies to **Array Disks** and **Pools / Cache** while **Parity** and **Flash (Boot)** keep their fixed order.
+  - **Most data** compares formatted `used` byte values across binary units from `B` to `PB` and puts disks without parseable values at the bottom in slot order.
+  - Expose `default_sort` (`slot`, `usage`, `used`) in the standalone Storage card configuration and visual `ha-form` editor. Omit it from the Unified Dashboard card editor.
 
 ### Fixed
 

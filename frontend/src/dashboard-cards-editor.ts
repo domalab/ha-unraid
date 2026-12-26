@@ -7,12 +7,15 @@ import {
   type HomeAssistant,
 } from "./ha-types";
 
+type SortKind = "storage";
+
 interface CardFields {
   systemInfo?: boolean;
   viewMode?: boolean;
   filter?: boolean;
   /** Docker workloads can also be paused or have an update. */
   updates?: boolean;
+  sort?: SortKind;
   readOnly?: boolean;
   protectedContainers?: boolean;
   protectedVms?: boolean;
@@ -22,7 +25,7 @@ interface CardFields {
 
 const fieldsByType: Record<string, CardFields> = {
   "custom:unraid-server-card": { systemInfo: true },
-  "custom:unraid-storage-card": { readOnly: true },
+  "custom:unraid-storage-card": { sort: "storage", readOnly: true },
   "custom:unraid-docker-card": {
     viewMode: true,
     filter: true,
@@ -58,6 +61,7 @@ const LABELS: Record<string, string> = {
   title: "Title",
   view_mode: "Default view",
   default_filter: "Default filter",
+  default_sort: "Default sort",
   show_system_info: "Show system details",
   read_only: "Read-only mode",
   protected_containers: "Protected containers",
@@ -99,6 +103,18 @@ const FILTER_LABELS: Record<string, string> = {
   paused: "Paused",
   stopped: "Stopped",
   updates: "Updates",
+};
+
+const SORT_OPTIONS: Record<SortKind, ReadonlyArray<{ value: string; label: string }>> = {
+  storage: [
+    { value: "slot", label: "Slot / Name" },
+    { value: "usage", label: "Fullest %" },
+    { value: "used", label: "Most data" },
+  ],
+};
+
+const SORT_DEFAULTS: Record<SortKind, string> = {
+  storage: "slot",
 };
 
 function getUnraidDevices(hass?: HomeAssistant): DeviceRegistryEntry[] {
@@ -273,6 +289,17 @@ export function cardFormSchema(
       },
     });
   }
+  if (fields.sort) {
+    schema.push({
+      name: "default_sort",
+      selector: {
+        select: {
+          mode: "dropdown",
+          options: SORT_OPTIONS[fields.sort].map((option) => ({ ...option })),
+        },
+      },
+    });
+  }
   if (fields.systemInfo) {
     schema.push({ name: "show_system_info", selector: { boolean: {} } });
   }
@@ -334,6 +361,7 @@ export function assertCardConfig(config: CardConfig): void {
     title,
     view_mode,
     default_filter,
+    default_sort,
     show_system_info,
     read_only,
     protected_containers,
@@ -355,6 +383,12 @@ export function assertCardConfig(config: CardConfig): void {
     !filterOptions(fields).includes(default_filter)
   ) {
     throw new Error(`'default_filter: ${String(default_filter)}' is not supported here.`);
+  }
+  if (fields.sort && default_sort !== undefined) {
+    const allowedSortValues = SORT_OPTIONS[fields.sort].map((option) => option.value);
+    if (typeof default_sort !== "string" || !allowedSortValues.includes(default_sort)) {
+      throw new Error(`'default_sort: ${String(default_sort)}' is not supported here.`);
+    }
   }
   if (
     fields.systemInfo &&
@@ -513,9 +547,13 @@ export class UnraidCardEditor extends LitElement {
       </p>`;
     }
     const schema = this._getSchema();
+    const fields = fieldsByType[this._config.type] ?? {};
     const data: Record<string, unknown> = { ...this._config };
     for (const { name } of schema) {
-      if (data[name] === undefined && name in DEFAULTS) {
+      if (data[name] !== undefined) continue;
+      if (name === "default_sort" && fields.sort) {
+        data[name] = SORT_DEFAULTS[fields.sort];
+      } else if (name in DEFAULTS) {
         const def = DEFAULTS[name];
         data[name] = Array.isArray(def) ? [...def] : def;
       }
