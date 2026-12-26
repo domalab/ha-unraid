@@ -176,7 +176,15 @@ test("editors load Home Assistant's form and only show the fields that apply", a
       "read_only",
       "protected_containers",
     ],
-    vm: ["server", "title", "default_filter", "read_only", "protected_vms"],
+    vm: [
+      "server",
+      "title",
+      "view_mode",
+      "default_filter",
+      "default_sort",
+      "read_only",
+      "protected_vms",
+    ],
     storage: ["server", "title", "read_only"],
     server: ["server", "title", "show_system_info"],
     dashboard: [

@@ -570,3 +570,205 @@ test("server health summary expands with more-info rows, service chips switch da
   await expect(dashboard.locator("unraid-vm-card")).toContainText("Ubuntu Server");
   await expect(dashboard.locator("unraid-vm-card")).not.toContainText("Home Assistant");
 });
+
+test("supports VM Pause/Resume, Grid/List/Compact views, live search, sorting, and 280px RTL fit (#515)", async ({
+  page,
+}) => {
+  await page.goto("/test/browser/fixture.html");
+  await page.waitForFunction(
+    () => (window as unknown as { fixtureReady?: boolean }).fixtureReady === true
+  );
+
+  await page.evaluate(async () => {
+    const win = window as unknown as {
+      mockHass: HomeAssistant;
+      __dialogCalls: unknown[];
+      __dialogAccept: boolean;
+      loadCardHelpers: () => Promise<{
+        showConfirmationDialog: (
+          el: HTMLElement,
+          params: Record<string, unknown>
+        ) => Promise<boolean>;
+      }>;
+    };
+    win.__dialogCalls = [];
+    win.__dialogAccept = false;
+    win.loadCardHelpers = async () => ({
+      showConfirmationDialog: async (_el, params) => {
+        win.__dialogCalls.push(params);
+        return win.__dialogAccept;
+      },
+    });
+
+    const mk = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+    delete win.mockHass.states["switch.cube_virtual_machine_ha"];
+    win.mockHass.states["switch.cube_vm_home_assistant"] = mk(
+      "switch.cube_vm_home_assistant",
+      "on",
+      { vm_name: "Home Assistant", state: "running" }
+    );
+    win.mockHass.states["switch.cube_vm_windows_11"] = mk(
+      "switch.cube_vm_windows_11",
+      "off",
+      { vm_name: "Windows 11", state: "paused" }
+    );
+    win.mockHass.states["sensor.cube_vm_windows_11_status"] = mk(
+      "sensor.cube_vm_windows_11_status",
+      "paused"
+    );
+    win.mockHass.states["switch.cube_vm_alpha_lab"] = mk(
+      "switch.cube_vm_alpha_lab",
+      "off",
+      { vm_name: "Alpha Lab", state: "shutoff" }
+    );
+    win.mockHass.states["switch.cube_vm_media_box"] = mk(
+      "switch.cube_vm_media_box",
+      "on",
+      { vm_name: "Media Box", state: "running" }
+    );
+    win.mockHass.states["switch.cube_vm_backup_vm"] = mk(
+      "switch.cube_vm_backup_vm",
+      "off",
+      { vm_name: "Backup VM", state: "shutoff" }
+    );
+    win.mockHass.states["button.cube_pause_vm_home_assistant"] = mk(
+      "button.cube_pause_vm_home_assistant",
+      "unknown"
+    );
+    win.mockHass.states["button.cube_resume_vm_windows_11"] = mk(
+      "button.cube_resume_vm_windows_11",
+      "unknown"
+    );
+    win.mockHass.states["button.cube_reboot_vm_home_assistant"] = mk(
+      "button.cube_reboot_vm_home_assistant",
+      "unknown"
+    );
+
+    const card = document.querySelector<UnraidVmCard>("#vm-card")!;
+    card.setConfig({ type: "custom:unraid-vm-card", protected_vms: ["Media Box"] });
+    card.hass = { ...win.mockHass };
+    await card.updateComplete;
+  });
+
+  const vmCard = page.locator("#vm-card");
+
+  // Search appears because 5 VMs > 4; Pause requires confirmation; Resume is single-tap
+  const search = vmCard.getByRole("searchbox", { name: "Search virtual machines" });
+  await expect(search).toBeVisible();
+  await expect(vmCard.getByRole("button", { name: "Paused (1)" })).toBeVisible();
+
+  // Pause dismissed -> 0 service calls; Pause accepted -> presses pause button
+  await vmCard.getByRole("button", { name: "Pause Home Assistant", exact: true }).click();
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __dialogCalls: unknown[] }).__dialogCalls.length
+    )
+  ).toBe(1);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls
+    )
+  ).toEqual([]);
+
+  await page.evaluate(() => {
+    (window as unknown as { __dialogAccept: boolean }).__dialogAccept = true;
+  });
+  await vmCard.getByRole("button", { name: "Pause Home Assistant", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls
+      )
+    )
+    .toEqual([
+      ["button", "press", { entity_id: "button.cube_pause_vm_home_assistant" }],
+    ]);
+
+  // Resume executes single-tap without incrementing dialog calls
+  await vmCard.getByRole("button", { name: "Resume Windows 11", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls
+      )
+    )
+    .toEqual([
+      ["button", "press", { entity_id: "button.cube_pause_vm_home_assistant" }],
+      ["button", "press", { entity_id: "button.cube_resume_vm_windows_11" }],
+    ]);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __dialogCalls: unknown[] }).__dialogCalls.length
+    )
+  ).toBe(2);
+
+  // Live sort Name A-Z puts Alpha Lab first
+  await vmCard.locator("select#vm-sort").selectOption("name");
+  await expect(vmCard.locator(".vm-name")).toHaveText([
+    "Alpha Lab",
+    "Backup VM",
+    "Home Assistant",
+    "Media Box",
+    "Windows 11",
+  ]);
+
+  // Live search filters and updates aria-live status
+  await search.fill("windows");
+  await expect(vmCard.locator(".vm-name")).toHaveText(["Windows 11"]);
+  await expect(vmCard.locator('.sr-only[aria-live="polite"]')).toContainText("1 of 5");
+  await search.fill("");
+
+  // Switch across Grid, Compact, and List views at 280px RTL with zero overflow and >=40px targets
+  await page.setViewportSize({ width: 320, height: 1000 });
+  await page.evaluate(() => {
+    document.documentElement.dir = "rtl";
+    document.body.style.padding = "8px";
+    const card = document.querySelector<HTMLElement>("#vm-card")!;
+    card.style.width = "280px";
+  });
+
+  for (const [label, itemSelector] of [
+    ["Grid view", ".container-tile"],
+    ["Compact view", ".compact-row"],
+    ["List view", ".list-row"],
+  ] as const) {
+    const viewBtn = vmCard.getByRole("button", { name: label, exact: true });
+    await viewBtn.click();
+    await expect(viewBtn).toHaveAttribute("aria-pressed", "true");
+    await expect(vmCard.locator(itemSelector)).toHaveCount(5);
+
+    const metrics = await vmCard.evaluate((card) => {
+      const inner = card.shadowRoot!.querySelector("ha-card")!;
+      const controls = [
+        ...card.shadowRoot!.querySelectorAll<HTMLElement>("button, select, input"),
+      ]
+        .filter((el) => el.getClientRects().length)
+        .map((el) => ({
+          tag: el.localName,
+          icon: el.classList.contains("btn-icon"),
+          width: el.getBoundingClientRect().width,
+          height: el.getBoundingClientRect().height,
+        }));
+      return {
+        width: inner.clientWidth,
+        scroll: inner.scrollWidth,
+        controls,
+      };
+    });
+    expect(metrics.scroll, label).toBeLessThanOrEqual(metrics.width + 1);
+    for (const c of metrics.controls) {
+      expect(c.height, `${label} ${c.tag}`).toBeGreaterThanOrEqual(c.icon ? 48 : 40);
+      if (c.icon) expect(c.width, label).toBeGreaterThanOrEqual(48);
+    }
+  }
+});

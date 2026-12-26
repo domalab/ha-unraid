@@ -379,12 +379,30 @@ export abstract class BaseUnraidCard extends LitElement {
         return s.entity_id.includes("_share_") && s.entity_id.endsWith("_usage");
       }
       const objectId = s.entity_id.split(".")[1] || "";
-      return (
-        objectId === translationKey ||
-        objectId.endsWith(`_${translationKey}`) ||
-        objectId.includes(`_${translationKey}_`) ||
-        objectId.startsWith(`${translationKey}_`)
-      );
+      const matchesKey = (key: string) =>
+        objectId === key ||
+        objectId.endsWith(`_${key}`) ||
+        objectId.includes(`_${key}_`) ||
+        objectId.startsWith(`${key}_`);
+      if (translationKey === "virtual_machine") {
+        return matchesKey("virtual_machine") || matchesKey("vm");
+      }
+      if (translationKey === "virtual_machine_status") {
+        return (
+          matchesKey("virtual_machine_status") ||
+          (matchesKey("vm") && objectId.endsWith("_status"))
+        );
+      }
+      if (translationKey === "vm_pause") {
+        return matchesKey("vm_pause") || matchesKey("pause_vm");
+      }
+      if (translationKey === "vm_resume") {
+        return matchesKey("vm_resume") || matchesKey("resume_vm");
+      }
+      if (translationKey === "vm_reboot") {
+        return matchesKey("vm_reboot") || matchesKey("reboot_vm");
+      }
+      return matchesKey(translationKey);
     };
 
     const states = Object.values(this.hass.states);

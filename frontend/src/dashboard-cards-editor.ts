@@ -7,12 +7,27 @@ import {
   type HomeAssistant,
 } from "./ha-types";
 
+interface SortOption {
+  value: string;
+  label: string;
+}
+
+const VM_SORT_OPTIONS: readonly SortOption[] = [
+  { value: "default", label: "Default (status, then name)" },
+  { value: "name", label: "Name (A–Z)" },
+];
+
 interface CardFields {
   systemInfo?: boolean;
   viewMode?: boolean;
+  defaultViewMode?: "grid" | "list" | "compact";
   filter?: boolean;
-  /** Docker workloads can also be paused or have an update. */
+  /** Workloads with pause/resume support can filter by paused state. */
+  pausedFilter?: boolean;
+  /** Docker workloads can also have container updates. */
   updates?: boolean;
+  /** Standalone cards with persistent sort order expose card-specific sort options. */
+  sortOptions?: readonly SortOption[];
   readOnly?: boolean;
   protectedContainers?: boolean;
   protectedVms?: boolean;
@@ -26,12 +41,17 @@ const fieldsByType: Record<string, CardFields> = {
   "custom:unraid-docker-card": {
     viewMode: true,
     filter: true,
+    pausedFilter: true,
     updates: true,
     readOnly: true,
     protectedContainers: true,
   },
   "custom:unraid-vm-card": {
+    viewMode: true,
+    defaultViewMode: "list",
     filter: true,
+    pausedFilter: true,
+    sortOptions: VM_SORT_OPTIONS,
     readOnly: true,
     protectedVms: true,
   },
@@ -39,6 +59,7 @@ const fieldsByType: Record<string, CardFields> = {
     systemInfo: true,
     viewMode: true,
     filter: true,
+    pausedFilter: true,
     updates: true,
     readOnly: true,
     protectedContainers: true,
@@ -58,6 +79,7 @@ const LABELS: Record<string, string> = {
   title: "Title",
   view_mode: "Default view",
   default_filter: "Default filter",
+  default_sort: "Default sort",
   show_system_info: "Show system details",
   read_only: "Read-only mode",
   protected_containers: "Protected containers",
@@ -88,9 +110,11 @@ const DEFAULTS: Partial<CardConfig> = {
 const DEVICE_ID = /^[0-9a-f]{32}$/;
 
 function filterOptions(fields: CardFields): string[] {
-  return fields.updates
-    ? ["all", "running", "paused", "stopped", "updates"]
-    : ["all", "running", "stopped"];
+  const options = ["all", "running"];
+  if (fields.pausedFilter || fields.updates) options.push("paused");
+  options.push("stopped");
+  if (fields.updates) options.push("updates");
+  return options;
 }
 
 const FILTER_LABELS: Record<string, string> = {
@@ -254,6 +278,7 @@ export function cardFormSchema(
           options: [
             { value: "grid", label: "Grid (icons and status)" },
             { value: "list", label: "List (detailed table)" },
+            { value: "compact", label: "Compact (dense rows)" },
           ],
         },
       },
@@ -269,6 +294,17 @@ export function cardFormSchema(
             value,
             label: FILTER_LABELS[value],
           })),
+        },
+      },
+    });
+  }
+  if (fields.sortOptions) {
+    schema.push({
+      name: "default_sort",
+      selector: {
+        select: {
+          mode: "dropdown",
+          options: fields.sortOptions.map(({ value, label }) => ({ value, label })),
         },
       },
     });
@@ -334,6 +370,7 @@ export function assertCardConfig(config: CardConfig): void {
     title,
     view_mode,
     default_filter,
+    default_sort,
     show_system_info,
     read_only,
     protected_containers,
@@ -346,7 +383,11 @@ export function assertCardConfig(config: CardConfig): void {
     throw new Error("'title' must be text.");
   }
   // Options this card's form doesn't show are kept as they are.
-  if (fields.viewMode && view_mode !== undefined && !["grid", "list"].includes(view_mode)) {
+  if (
+    fields.viewMode &&
+    view_mode !== undefined &&
+    !["grid", "list", "compact"].includes(view_mode)
+  ) {
     throw new Error(`'view_mode: ${String(view_mode)}' is not supported here.`);
   }
   if (
@@ -355,6 +396,13 @@ export function assertCardConfig(config: CardConfig): void {
     !filterOptions(fields).includes(default_filter)
   ) {
     throw new Error(`'default_filter: ${String(default_filter)}' is not supported here.`);
+  }
+  if (
+    fields.sortOptions &&
+    default_sort !== undefined &&
+    !fields.sortOptions.some((option) => option.value === default_sort)
+  ) {
+    throw new Error(`'default_sort: ${String(default_sort)}' is not supported here.`);
   }
   if (
     fields.systemInfo &&
@@ -513,11 +561,18 @@ export class UnraidCardEditor extends LitElement {
       </p>`;
     }
     const schema = this._getSchema();
+    const fields = fieldsByType[this._config.type] ?? {};
     const data: Record<string, unknown> = { ...this._config };
     for (const { name } of schema) {
-      if (data[name] === undefined && name in DEFAULTS) {
-        const def = DEFAULTS[name];
-        data[name] = Array.isArray(def) ? [...def] : def;
+      if (data[name] === undefined) {
+        if (name === "view_mode" && fields.defaultViewMode) {
+          data[name] = fields.defaultViewMode;
+        } else if (name === "default_sort" && fields.sortOptions?.[0]) {
+          data[name] = fields.sortOptions[0].value;
+        } else if (name in DEFAULTS) {
+          const def = DEFAULTS[name];
+          data[name] = Array.isArray(def) ? [...def] : def;
+        }
       }
     }
     this._shown = data;

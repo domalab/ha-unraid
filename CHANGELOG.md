@@ -20,6 +20,12 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - Expanding the banner shows clickable rows that open Home Assistant `more-info` dialogs. The banner omits disabled monitoring categories and flags `unavailable` health entities as warnings.
   - Docker and Virtual Machines summary chips show running workload counts when those entities exist. Inside the Unified Dashboard card, clicking a chip opens the Docker or VMs tab.
   - The Unified Dashboard card shows a server switcher in the header when two or more Unraid server devices exist. Switching servers updates the embedded panel and keeps the active tab selected. Standalone cards stay fixed to their configured server.
+- Upgrade the Virtual Machines dashboard card with Pause and Resume controls, Grid, List, and Compact views, live search, and sorting ([#515](https://github.com/tinkerologie/ha-unraid/issues/515)):
+  - Discover `vm_pause` and `vm_resume` button entities across both Home Assistant generated and legacy entity IDs. Detect paused virtual machines from `virtual_machine_status` and switch state attributes.
+  - Show a **Pause** button on running virtual machines with a native Home Assistant confirmation dialog. Show a single-tap **Resume** button on paused virtual machines. Hide both controls when their entities do not exist, in **Read-only mode**, or for **Protected workloads**.
+  - Support `grid`, `list`, and `compact` values for `view_mode` through a live toolbar switcher and the visual `ha-form` editor.
+  - Show a labeled search box when more than four virtual machines exist. Filter display names and raw names together with status tabs, and announce visible counts for screen readers.
+  - Support live and persistent sorting by **Default** (status, then name) and **Name (A–Z)** through `default_sort` on the standalone Virtual Machines card and its visual editor.
 
 ### Fixed
 

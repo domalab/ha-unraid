@@ -35,6 +35,7 @@ import {
   mdiStop,
   mdiUpload,
   mdiUsbFlashDrive,
+  mdiViewCompact,
   mdiViewGrid,
   mdiViewList,
 } from "@mdi/js";
@@ -77,6 +78,7 @@ export {
   mdiStop,
   mdiUpload,
   mdiUsbFlashDrive,
+  mdiViewCompact,
   mdiViewGrid,
   mdiViewList,
 };

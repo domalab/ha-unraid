@@ -27,10 +27,11 @@ export interface CardConfig {
   server?: string;
   name?: string;
   title?: string;
-  view_mode?: "grid" | "list";
+  view_mode?: "grid" | "list" | "compact";
   container_labels?: Record<string, string>;
   vm_labels?: Record<string, string>;
   default_filter?: "all" | "running" | "paused" | "stopped" | "updates";
+  default_sort?: "default" | "name";
   show_system_info?: boolean;
   show_motherboard?: boolean;
   show_user_shares?: boolean;

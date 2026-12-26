@@ -166,8 +166,11 @@ export class UnraidDockerCard extends BaseUnraidCard {
     super.willUpdate(changedProperties);
     if (changedProperties.has("config") && this.config.view_mode) {
       const previous = changedProperties.get("config") as
-        { view_mode?: "grid" | "list" } | undefined;
-      if (previous?.view_mode !== this.config.view_mode) {
+        { view_mode?: "grid" | "list" | "compact" } | undefined;
+      if (
+        previous?.view_mode !== this.config.view_mode &&
+        (this.config.view_mode === "grid" || this.config.view_mode === "list")
+      ) {
         this._viewMode = this.config.view_mode;
       }
     }
