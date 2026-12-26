@@ -570,3 +570,179 @@ test("server health summary expands with more-info rows, service chips switch da
   await expect(dashboard.locator("unraid-vm-card")).toContainText("Ubuntu Server");
   await expect(dashboard.locator("unraid-vm-card")).not.toContainText("Home Assistant");
 });
+
+test("groups disks by role and sorts Array Disks and Pools / Cache while preserving fixed Parity and Flash sections (#516)", async ({
+  page,
+}) => {
+  await page.goto("/test/browser/fixture.html");
+  await page.waitForFunction(
+    () => (window as unknown as { fixtureReady?: boolean }).fixtureReady === true
+  );
+
+  await page.evaluate(async () => {
+    const hass = (window as unknown as { mockHass: HomeAssistant }).mockHass;
+    hass.states = {
+      "sensor.cube_array_usage": hass.states["sensor.cube_array_usage"]!,
+      "binary_sensor.cube_parity_valid": hass.states["binary_sensor.cube_parity_valid"]!,
+      "binary_sensor.cube_parity_check_running":
+        hass.states["binary_sensor.cube_parity_check_running"]!,
+      "binary_sensor.cube_disk_parity_health": {
+        entity_id: "binary_sensor.cube_disk_parity_health",
+        state: "off",
+        attributes: {
+          friendly_name: "Cube Disk parity health",
+          device: "sda",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk1_usage": {
+        entity_id: "sensor.cube_disk_disk1_usage",
+        state: "20",
+        attributes: {
+          friendly_name: "Cube Disk disk1 usage",
+          device: "sdb",
+          type: "DATA",
+          used: "5 TB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk2_usage": {
+        entity_id: "sensor.cube_disk_disk2_usage",
+        state: "85",
+        attributes: {
+          friendly_name: "Cube Disk disk2 usage",
+          device: "sdc",
+          type: "DATA",
+          used: "900 GB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_disk3_usage": {
+        entity_id: "sensor.cube_disk_disk3_usage",
+        state: "50",
+        attributes: {
+          friendly_name: "Cube Disk disk3 usage",
+          device: "sdd",
+          type: "DATA",
+          used: "bad-value",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_appdata_usage": {
+        entity_id: "sensor.cube_disk_appdata_usage",
+        state: "30",
+        attributes: {
+          friendly_name: "Cube Disk appdata usage",
+          device: "nvme0n1",
+          type: "CACHE",
+          used: "1.2 TB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_cache_usage": {
+        entity_id: "sensor.cube_disk_cache_usage",
+        state: "75",
+        attributes: {
+          friendly_name: "Cube Disk cache usage",
+          device: "nvme1n1",
+          type: "cache",
+          used: "400 GB",
+          status: "DISK_OK",
+          spin_state: "active",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+      "sensor.cube_disk_flash_usage": {
+        entity_id: "sensor.cube_disk_flash_usage",
+        state: "15",
+        attributes: {
+          friendly_name: "Cube Disk flash usage",
+          device: "sde",
+          type: "FLASH",
+          fs_used: "2.5 GB",
+          status: "DISK_OK",
+        },
+        last_changed: "",
+        last_updated: "",
+      },
+    };
+    const storage = document.querySelector("#storage-card") as HTMLElement & {
+      setConfig: (c: unknown) => void;
+      hass: HomeAssistant;
+      updateComplete: Promise<boolean>;
+    };
+    storage.setConfig({
+      type: "custom:unraid-storage-card",
+      default_sort: "usage",
+      read_only: true,
+    });
+    storage.hass = { ...hass };
+    await storage.updateComplete;
+  });
+
+  const storage = page.locator("#storage-card");
+  const getSections = () =>
+    storage.evaluate((card) =>
+      [...card.shadowRoot!.querySelectorAll<HTMLElement>(".disk-section")].map(
+        (sec) => ({
+          heading: sec
+            .querySelector<HTMLElement>("h3.disk-section-heading")!
+            .textContent!.trim(),
+          disks: [...sec.querySelectorAll<HTMLElement>(".disk-name")].map((el) =>
+            el.textContent!.trim()
+          ),
+        })
+      )
+    );
+
+  // Initialized from default_sort: "usage"
+  const sortSelect = storage.locator("select.storage-sort-select");
+  await expect(sortSelect).toHaveValue("usage");
+  expect(await getSections()).toEqual([
+    { heading: "Parity", disks: ["Parity"] },
+    { heading: "Array Disks", disks: ["Disk 2", "Disk 3", "Disk 1"] },
+    { heading: "Pools / Cache", disks: ["Cache", "Appdata"] },
+    { heading: "Flash (Boot)", disks: ["Flash (Boot)"] },
+  ]);
+
+  // Switch to Most data ("used"): 5 TB > 900 GB > unparsable; 1.2 TB > 400 GB
+  await sortSelect.selectOption("used");
+  expect(await getSections()).toEqual([
+    { heading: "Parity", disks: ["Parity"] },
+    { heading: "Array Disks", disks: ["Disk 1", "Disk 2", "Disk 3"] },
+    { heading: "Pools / Cache", disks: ["Appdata", "Cache"] },
+    { heading: "Flash (Boot)", disks: ["Flash (Boot)"] },
+  ]);
+
+  // Switch back to Slot / Name ("slot")
+  await sortSelect.selectOption("slot");
+  expect(await getSections()).toEqual([
+    { heading: "Parity", disks: ["Parity"] },
+    { heading: "Array Disks", disks: ["Disk 1", "Disk 2", "Disk 3"] },
+    { heading: "Pools / Cache", disks: ["Appdata", "Cache"] },
+    { heading: "Flash (Boot)", disks: ["Flash (Boot)"] },
+  ]);
+
+  // Read-only mode hides action buttons and emits zero service calls
+  await expect(storage.locator("button")).toHaveCount(0);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls
+    )
+  ).toEqual([]);
+});

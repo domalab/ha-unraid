@@ -400,6 +400,54 @@ export const dashboardCardStyles = [
       flex-direction: column;
       gap: var(--ha-space-2, 8px);
     }
+    .storage-sort-bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: flex-end;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+    }
+    .storage-sort-label {
+      font-size: var(--ha-font-size-s, 12px);
+      font-weight: var(--ha-font-weight-medium, 500);
+      color: var(--unraid-subtext);
+    }
+    .storage-sort-select {
+      min-block-size: var(--ha-space-10, 40px);
+      max-inline-size: 100%;
+      min-width: 0;
+      padding: var(--ha-space-1, 4px) var(--ha-space-3, 12px);
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid var(--unraid-control-border);
+      background: var(--unraid-card-bg);
+      color: var(--unraid-text);
+      font-size: var(--ha-font-size-m, 14px);
+      font-weight: var(--ha-font-weight-medium, 500);
+      cursor: pointer;
+    }
+    .storage-sort-select:hover {
+      border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
+    }
+    .disk-section {
+      display: flex;
+      flex-direction: column;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+    }
+    .disk-section + .disk-section {
+      margin-block-start: var(--ha-space-1, 4px);
+    }
+    .disk-section-heading {
+      margin: 0;
+      padding-inline: var(--ha-space-1, 4px);
+      font-size: var(--ha-font-size-s, 12px);
+      font-weight: var(--ha-font-weight-bold, 700);
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--unraid-subtext);
+      overflow-wrap: anywhere;
+    }
     .list-row {
       display: flex;
       align-items: center;
