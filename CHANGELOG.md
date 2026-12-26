@@ -41,6 +41,7 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ### Fixed
 
+- Derive the **System Health** detail on the Server Overview card from evaluated health checks when the unread alert notifications sensor is disabled ([#518](https://github.com/tinkerologie/ha-unraid/issues/518)). This prevents **System Health** from showing **No data** on default installations while the Health Summary banner reports server status.
 - Use a 4-tier nominal power order for UPS Power and UPS Energy sensors ([#507](https://github.com/tinkerologie/ha-unraid/issues/507)). A positive **UPS nominal power (W)** option overrides the server value. A value of `0` uses Unraid **Override UPS Capacity** or the API reading automatically. This change requires `unraid-api>=1.16.3`.
 
 ### Changed

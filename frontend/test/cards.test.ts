@@ -1669,6 +1669,123 @@ describe("system health status", () => {
     expect(row.querySelector(".detail-val")!.textContent!.trim()).toBe(expected);
     expect(row.querySelector(".detail-val")!.getAttribute("style")).toBeNull();
   });
+
+  it("derives System Health from ServerHealthSummary when unread alert sensor is disabled (#518)", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    hass.states["sensor.cube_active_notifications"] = {
+      entity_id: "sensor.cube_active_notifications",
+      state: "32",
+      attributes: { friendly_name: "Cube Active notifications" },
+      last_changed: "",
+      last_updated: "",
+    };
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const row = [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".detail-item")].find(
+      (el) => el.textContent!.includes("System Health")
+    )!;
+    expect(row.querySelector(".detail-val")!.textContent!.trim()).toBe(
+      "Normal • Healthy"
+    );
+    expect(row.disabled).toBe(false);
+
+    const opened: string[] = [];
+    card.addEventListener("hass-more-info", (ev) => {
+      opened.push((ev as CustomEvent<{ entityId: string }>).detail.entityId);
+    });
+    row.click();
+    expect(opened).toEqual(["sensor.cube_active_notifications"]);
+  });
+
+  it("falls back to first health check entity when active_notifications and unread alerts are both absent (#518)", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const row = [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".detail-item")].find(
+      (el) => el.textContent!.includes("System Health")
+    )!;
+    expect(row.querySelector(".detail-val")!.textContent!.trim()).toBe(
+      "Normal • Healthy"
+    );
+    expect(row.disabled).toBe(false);
+
+    const opened: string[] = [];
+    card.addEventListener("hass-more-info", (ev) => {
+      opened.push((ev as CustomEvent<{ entityId: string }>).detail.entityId);
+    });
+    row.click();
+    expect(opened).toEqual(["sensor.cube_array_state"]);
+  });
+
+  it("shows degraded summary and opens the highest-severity entity when health checks fail (#518)", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    hass.states["binary_sensor.cube_parity_valid"] = {
+      entity_id: "binary_sensor.cube_parity_valid",
+      state: "on",
+      attributes: { friendly_name: "Cube Parity valid" },
+      last_changed: "",
+      last_updated: "",
+    };
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const row = [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".detail-item")].find(
+      (el) => el.textContent!.includes("System Health")
+    )!;
+    expect(row.querySelector(".detail-val")!.textContent!.trim()).toBe("1 error");
+    expect(row.disabled).toBe(false);
+
+    const opened: string[] = [];
+    card.addEventListener("hass-more-info", (ev) => {
+      opened.push((ev as CustomEvent<{ entityId: string }>).detail.entityId);
+    });
+    row.click();
+    expect(opened).toEqual(["binary_sensor.cube_parity_valid"]);
+
+    // Also applies when unread alert notifications is enabled at "0" while another check is degraded
+    hass.states["sensor.cube_notifications_unread_alert"] = {
+      entity_id: "sensor.cube_notifications_unread_alert",
+      state: "0",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    card.hass = { ...hass };
+    await card.updateComplete;
+    expect(row.querySelector(".detail-val")!.textContent!.trim()).toBe("1 error");
+    row.click();
+    expect(opened).toEqual([
+      "binary_sensor.cube_parity_valid",
+      "binary_sensor.cube_parity_valid",
+    ]);
+  });
+
+  it("shows No data and disables System Health when no alerts or health checks exist (#518)", async () => {
+    const card = new UnraidServerCard();
+    const hass = createMockHass();
+    hass.states = {};
+    card.setConfig({ type: "custom:unraid-server-card" });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const row = [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".detail-item")].find(
+      (el) => el.textContent!.includes("System Health")
+    )!;
+    expect(row.querySelector(".detail-val")!.textContent!.trim()).toBe("No data");
+    expect(row.disabled).toBe(true);
+  });
 });
 
 function storageFixture(registry = true): HomeAssistant {
