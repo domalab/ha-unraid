@@ -23,7 +23,9 @@ export const DASHBOARD_CARD_TAG = "unraid-dashboard-card";
 export const DASHBOARD_EDITOR_TAG = "unraid-dashboard-card-editor";
 
 export type ViewMode = "grid" | "list" | "compact";
+export type DockerSortMode = "default" | "name" | "cpu" | "ram";
 export type StorageSortMode = "slot" | "usage" | "used";
+export type VmSortMode = "default" | "name";
 
 export interface CardConfig {
   type: string;
@@ -34,7 +36,7 @@ export interface CardConfig {
   container_labels?: Record<string, string>;
   vm_labels?: Record<string, string>;
   default_filter?: "all" | "running" | "paused" | "stopped" | "updates";
-  default_sort?: string;
+  default_sort?: DockerSortMode | StorageSortMode | VmSortMode;
   show_icons?: boolean;
   show_system_info?: boolean;
   show_motherboard?: boolean;

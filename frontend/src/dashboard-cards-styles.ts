@@ -527,32 +527,41 @@ export const dashboardCardStyles = [
     }
     a.btn,
     a.btn-icon,
-    a.compact-btn {
+    a.compact-btn,
+    a.btn-compact {
       text-decoration: none;
     }
     .view-switcher {
       display: inline-flex;
       align-items: center;
-      gap: var(--ha-space-1, 4px);
+      gap: 2px;
+      padding: 2px;
+      border-radius: var(--ha-border-radius-pill, 9999px);
+      border: 1px solid var(--unraid-control-border);
+      background: color-mix(in srgb, var(--unraid-text) 4%, var(--unraid-card-bg));
+      flex-shrink: 0;
     }
-    .view-mode-btn {
+    .view-mode-btn,
+    .view-btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
       min-inline-size: var(--ha-space-10, 40px);
       min-block-size: var(--ha-space-10, 40px);
-      padding: var(--ha-space-2, 8px);
+      padding: var(--ha-space-1, 4px);
       border-radius: var(--ha-border-radius-pill, 9999px);
-      border: 1px solid var(--unraid-control-border);
+      border: 1px solid transparent;
       background: transparent;
       color: var(--unraid-subtext);
       transition: background-color var(--ha-animation-duration-fast, 150ms) ease;
     }
-    .view-mode-btn:hover {
+    .view-mode-btn:hover,
+    .view-btn:hover {
       background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
       color: var(--unraid-text);
     }
-    .view-mode-btn.active {
+    .view-mode-btn.active,
+    .view-btn.active {
       background: color-mix(in srgb, var(--unraid-primary) 12%, var(--unraid-card-bg));
       color: var(--unraid-text);
       border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
@@ -577,7 +586,8 @@ export const dashboardCardStyles = [
     .compact-row:hover {
       border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
     }
-    .compact-name-button {
+    .compact-name-button,
+    .compact-main {
       display: flex;
       align-items: center;
       gap: var(--ha-space-2, 8px);
@@ -600,13 +610,21 @@ export const dashboardCardStyles = [
       white-space: nowrap;
       flex-shrink: 0;
     }
+    .compact-status {
+      font-size: var(--ha-font-size-s, 12px);
+      color: var(--unraid-subtext);
+      margin-inline-start: auto;
+      white-space: nowrap;
+      flex-shrink: 0;
+    }
     .compact-actions {
       display: flex;
       align-items: center;
       gap: var(--ha-space-1, 4px);
       flex-shrink: 0;
     }
-    .compact-btn {
+    .compact-btn,
+    .btn-compact {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -617,8 +635,10 @@ export const dashboardCardStyles = [
       border: 1px solid transparent;
       background: transparent;
       color: var(--unraid-subtext);
+      transition: background-color var(--ha-animation-duration-fast, 150ms) ease;
     }
-    .compact-btn:hover {
+    .compact-btn:hover,
+    .btn-compact:hover {
       background: color-mix(in srgb, var(--unraid-text) 8%, transparent);
       color: var(--unraid-text);
     }
@@ -818,9 +838,13 @@ export const dashboardCardStyles = [
       min-width: 0;
     }
     .workload-search {
-      flex: 1 1 160px;
+      display: flex;
       min-width: 0;
     }
+    .workload-controls > .workload-search {
+      flex: 1 1 160px;
+    }
+    .workload-search input[type="search"],
     input[type="search"].search-input {
       width: 100%;
       min-block-size: var(--ha-space-10, 40px);
@@ -830,12 +854,35 @@ export const dashboardCardStyles = [
       background: var(--unraid-card-bg);
       color: var(--unraid-text);
       font-size: var(--ha-font-size-m, 14px);
+      min-width: 0;
       box-sizing: border-box;
     }
+    .workload-search input[type="search"]::placeholder,
     input[type="search"].search-input::placeholder {
       color: var(--unraid-subtext);
     }
-    .toolbar-select {
+    .workload-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: var(--ha-space-2, 8px);
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+    .workload-toolbar > .tab-strip {
+      flex: 1 1 auto;
+      max-inline-size: 100%;
+    }
+    .toolbar-controls {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: var(--ha-space-2, 8px);
+      min-width: 0;
+      max-inline-size: 100%;
+    }
+    .toolbar-select,
+    .sort-select {
       min-block-size: var(--ha-space-10, 40px);
       max-inline-size: 100%;
       min-width: 0;
@@ -848,7 +895,8 @@ export const dashboardCardStyles = [
       font-weight: var(--ha-font-weight-medium, 500);
       cursor: pointer;
     }
-    .toolbar-select:hover {
+    .toolbar-select:hover,
+    .sort-select:hover {
       border-color: color-mix(in srgb, var(--unraid-primary) 50%, var(--unraid-text));
     }
     label {
@@ -896,7 +944,8 @@ export const dashboardCardStyles = [
       .compact-row {
         flex-wrap: wrap;
       }
-      .compact-name-button {
+      .compact-name-button,
+      .compact-main {
         flex-basis: 100%;
       }
       .compact-actions {

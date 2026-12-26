@@ -26,6 +26,12 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
   - Add live sorting by Default, Name A–Z, CPU usage, and RAM usage. The card hides CPU and RAM sort choices when no container reports those sensors. The standalone Docker card editor persists `default_sort`.
   - Show an Open WebUI link on running containers that report a valid `http:` or `https:` `web_ui_url`. The link opens in a new tab and stays visible in **Read-only mode** and on **Protected workloads**.
   - Add `show_icons` (default `true`) to the Docker and Unified Dashboard cards and editors. Setting `show_icons: false` omits external icon images and renders the built-in Docker icon.
+- Upgrade the Virtual Machines dashboard card with Pause and Resume controls, Grid, List, and Compact views, live search, and sorting ([#515](https://github.com/tinkerologie/ha-unraid/issues/515)):
+  - Discover `vm_pause` and `vm_resume` button entities across both Home Assistant generated and legacy entity IDs. Detect paused virtual machines from `virtual_machine_status` and switch state attributes.
+  - Show a **Pause** button on running virtual machines with a native Home Assistant confirmation dialog. Show a single-tap **Resume** button on paused virtual machines. Hide both controls when their entities do not exist, in **Read-only mode**, or for **Protected workloads**.
+  - Support `grid`, `list`, and `compact` values for `view_mode` through a live toolbar switcher and the visual `ha-form` editor.
+  - Show a labeled search box when more than four virtual machines exist. Filter display names and raw names together with status tabs, and announce visible counts for screen readers.
+  - Support live and persistent sorting by **Default** (status, then name) and **Name (A–Z)** through `default_sort` on the standalone Virtual Machines card and its visual editor.
 - Add disk role grouping and disk sorting to the Storage Array & Disks dashboard card ([#516](https://github.com/tinkerologie/ha-unraid/issues/516)):
   - The Storage card groups disks under **Parity**, **Array Disks**, **Pools / Cache**, and **Flash (Boot)** headings in fixed order. It hides sections that have zero disks.
   - Disk classification checks `attributes.type` first without case sensitivity, then uses disk name matching when `type` is absent.

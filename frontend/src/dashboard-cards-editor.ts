@@ -20,13 +20,16 @@ const VIEW_MODE_OPTIONS: readonly SelectOption[] = [
 
 const VALID_VIEW_MODES = new Set(VIEW_MODE_OPTIONS.map((option) => option.value));
 
-type SortKind = "docker" | "storage";
+type SortKind = "docker" | "storage" | "vm";
 
 interface CardFields {
   systemInfo?: boolean;
   viewMode?: boolean;
+  defaultViewMode?: "grid" | "list" | "compact";
   filter?: boolean;
-  /** Docker workloads can also be paused or have an update. */
+  /** Workloads with pause/resume support can filter by paused state. */
+  pausedFilter?: boolean;
+  /** Docker workloads can also have container updates. */
   updates?: boolean;
   sort?: SortKind;
   showIcons?: boolean;
@@ -43,6 +46,7 @@ const fieldsByType: Record<string, CardFields> = {
   "custom:unraid-docker-card": {
     viewMode: true,
     filter: true,
+    pausedFilter: true,
     updates: true,
     sort: "docker",
     showIcons: true,
@@ -50,7 +54,11 @@ const fieldsByType: Record<string, CardFields> = {
     protectedContainers: true,
   },
   "custom:unraid-vm-card": {
+    viewMode: true,
+    defaultViewMode: "list",
     filter: true,
+    pausedFilter: true,
+    sort: "vm",
     readOnly: true,
     protectedVms: true,
   },
@@ -58,6 +66,7 @@ const fieldsByType: Record<string, CardFields> = {
     systemInfo: true,
     viewMode: true,
     filter: true,
+    pausedFilter: true,
     updates: true,
     showIcons: true,
     readOnly: true,
@@ -113,9 +122,11 @@ const DEFAULTS: Partial<CardConfig> = {
 const DEVICE_ID = /^[0-9a-f]{32}$/;
 
 function filterOptions(fields: CardFields): string[] {
-  return fields.updates
-    ? ["all", "running", "paused", "stopped", "updates"]
-    : ["all", "running", "stopped"];
+  const options = ["all", "running"];
+  if (fields.pausedFilter || fields.updates) options.push("paused");
+  options.push("stopped");
+  if (fields.updates) options.push("updates");
+  return options;
 }
 
 const FILTER_LABELS: Record<string, string> = {
@@ -138,11 +149,16 @@ const SORT_OPTIONS: Record<SortKind, readonly SelectOption[]> = {
     { value: "usage", label: "Fullest %" },
     { value: "used", label: "Most data" },
   ],
+  vm: [
+    { value: "default", label: "Default (status, then name)" },
+    { value: "name", label: "Name (A–Z)" },
+  ],
 };
 
 const SORT_DEFAULTS: Record<SortKind, string> = {
   docker: "default",
   storage: "slot",
+  vm: "default",
 };
 
 function getUnraidDevices(hass?: HomeAssistant): DeviceRegistryEntry[] {
@@ -591,7 +607,9 @@ export class UnraidCardEditor extends LitElement {
     const data: Record<string, unknown> = { ...this._config };
     for (const { name } of schema) {
       if (data[name] !== undefined) continue;
-      if (name === "default_sort" && fields.sort) {
+      if (name === "view_mode" && fields.defaultViewMode) {
+        data[name] = fields.defaultViewMode;
+      } else if (name === "default_sort" && fields.sort) {
         data[name] = SORT_DEFAULTS[fields.sort];
       } else if (name in DEFAULTS) {
         const def = DEFAULTS[name];

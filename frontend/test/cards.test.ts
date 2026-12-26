@@ -1164,7 +1164,7 @@ describe("workload filter editors", () => {
     expect(selectOptions(editor, "default_filter")).toEqual(
       spec.updates
         ? ["all", "running", "paused", "stopped", "updates"]
-        : ["all", "running", "stopped"]
+        : ["all", "running", "paused", "stopped"]
     );
     let saved: Record<string, unknown> = {};
     editor.addEventListener("config-changed", (event) => {
@@ -3544,7 +3544,15 @@ describe("safety and protection card editors (#512)", () => {
     [
       UnraidVmCardEditor,
       "custom:unraid-vm-card",
-      ["server", "title", "default_filter", "read_only", "protected_vms"],
+      [
+        "server",
+        "title",
+        "view_mode",
+        "default_filter",
+        "default_sort",
+        "read_only",
+        "protected_vms",
+      ],
     ],
     [
       UnraidDashboardCardEditor,
@@ -6273,5 +6281,737 @@ describe("storage card live disk sorting (#516)", () => {
     document.body.append(dashboardEditor);
     await dashboardEditor.updateComplete;
     expect(formFields(dashboardEditor)).not.toContain("default_sort");
+  });
+});
+
+describe("VM pause and resume controls (#515)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as unknown as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function makeVmLifecycleHass(options?: {
+    naming?: "ha" | "legacy";
+    withRegistry?: boolean;
+    pauseDetection?: "status_sensor" | "switch_attr";
+    includePauseResume?: boolean;
+  }): HomeAssistant {
+    const naming = options?.naming ?? "legacy";
+    const withRegistry = options?.withRegistry ?? false;
+    const pauseDetection = options?.pauseDetection ?? "status_sensor";
+    const includePauseResume = options?.includePauseResume ?? true;
+    const hass = createMockHass();
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    delete hass.states["sensor.cube_virtual_machine_status_ha"];
+
+    const mk = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+
+    const swHa =
+      naming === "ha"
+        ? "switch.cube_vm_home_assistant"
+        : "switch.cube_virtual_machine_ha";
+    const swWin =
+      naming === "ha"
+        ? "switch.cube_vm_windows_11"
+        : "switch.cube_virtual_machine_win11";
+    const swStopped =
+      naming === "ha"
+        ? "switch.cube_vm_my_vm_box"
+        : "switch.cube_virtual_machine_my_vm_box";
+
+    const stHa =
+      naming === "ha"
+        ? "sensor.cube_vm_home_assistant_status"
+        : "sensor.cube_virtual_machine_status_ha";
+    const stWin =
+      naming === "ha"
+        ? "sensor.cube_vm_windows_11_status"
+        : "sensor.cube_virtual_machine_status_win11";
+
+    const pauseHa =
+      naming === "ha"
+        ? "button.cube_pause_vm_home_assistant"
+        : "button.cube_vm_pause_ha";
+    const resumeHa =
+      naming === "ha"
+        ? "button.cube_resume_vm_home_assistant"
+        : "button.cube_vm_resume_ha";
+    const rebootHa =
+      naming === "ha"
+        ? "button.cube_reboot_vm_home_assistant"
+        : "button.cube_vm_reboot_ha";
+
+    const pauseWin =
+      naming === "ha"
+        ? "button.cube_pause_vm_windows_11"
+        : "button.cube_vm_pause_win11";
+    const resumeWin =
+      naming === "ha"
+        ? "button.cube_resume_vm_windows_11"
+        : "button.cube_vm_resume_win11";
+    const rebootWin =
+      naming === "ha"
+        ? "button.cube_reboot_vm_windows_11"
+        : "button.cube_vm_reboot_win11";
+
+    hass.states[swHa] = mk(swHa, "on", {
+      friendly_name: "Cube VM Home Assistant",
+      vm_name: "Home Assistant",
+      state: "running",
+    });
+    // VirtualMachineSwitch.state is "off" when paused!
+    hass.states[swWin] = mk(swWin, "off", {
+      friendly_name: "Cube VM Windows 11",
+      vm_name: "Windows 11",
+      ...(pauseDetection === "switch_attr" ? { state: "PAUSED" } : { state: "shutoff" }),
+    });
+    hass.states[swStopped] = mk(swStopped, "off", {
+      friendly_name: "Cube VM My VM Box",
+      vm_name: "My VM Box",
+      state: "shutoff",
+    });
+
+    hass.states[stHa] = mk(stHa, "running");
+    if (pauseDetection === "status_sensor") {
+      hass.states[stWin] = mk(stWin, "paused");
+    }
+
+    hass.states[rebootHa] = mk(rebootHa, "unknown");
+    hass.states[rebootWin] = mk(rebootWin, "unknown");
+    if (includePauseResume) {
+      hass.states[pauseHa] = mk(pauseHa, "unknown");
+      hass.states[resumeHa] = mk(resumeHa, "unknown");
+      hass.states[pauseWin] = mk(pauseWin, "unknown");
+      hass.states[resumeWin] = mk(resumeWin, "unknown");
+    }
+
+    if (withRegistry) {
+      const reg = (entity_id: string, translation_key: string) => ({
+        entity_id,
+        device_id: "dev_1",
+        platform: "unraid",
+        translation_key,
+      });
+      hass.entities = {
+        [swHa]: reg(swHa, "virtual_machine"),
+        [swWin]: reg(swWin, "virtual_machine"),
+        [swStopped]: reg(swStopped, "virtual_machine"),
+        [stHa]: reg(stHa, "virtual_machine_status"),
+        ...(pauseDetection === "status_sensor"
+          ? { [stWin]: reg(stWin, "virtual_machine_status") }
+          : {}),
+        [rebootHa]: reg(rebootHa, "vm_reboot"),
+        [rebootWin]: reg(rebootWin, "vm_reboot"),
+        ...(includePauseResume
+          ? {
+              [pauseHa]: reg(pauseHa, "vm_pause"),
+              [resumeHa]: reg(resumeHa, "vm_resume"),
+              [pauseWin]: reg(pauseWin, "vm_pause"),
+              [resumeWin]: reg(resumeWin, "vm_resume"),
+            }
+          : {}),
+      };
+    }
+
+    return hass;
+  }
+
+  it.each([
+    ["legacy", false, "status_sensor"],
+    ["legacy", true, "status_sensor"],
+    ["ha", true, "status_sensor"],
+    ["ha", false, "switch_attr"],
+  ] as const)(
+    "discovers Pause/Resume and paused state (%s naming, registry=%s, via=%s)",
+    async (naming, withRegistry, pauseDetection) => {
+      const showConfirmationDialog = vi.fn().mockResolvedValue(false);
+      (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+        vi.fn().mockResolvedValue({ showConfirmationDialog });
+
+      const hass = makeVmLifecycleHass({ naming, withRegistry, pauseDetection });
+      const card = new UnraidVmCard();
+      card.setConfig({ type: "custom:unraid-vm-card" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Default sort: Running -> Paused -> Stopped
+      expect(vmNames(card)).toEqual(["Home Assistant", "Windows 11", "My VM Box"]);
+
+      // Paused status indicator and text
+      const rows = [...card.shadowRoot!.querySelectorAll(".list-row")];
+      const winRow = rows.find((r) => r.textContent!.includes("Windows 11"))!;
+      expect(winRow.querySelector(".status-dot.paused")).not.toBeNull();
+      expect(winRow.querySelector(".workload-status")!.textContent!.trim()).toBe("Paused");
+
+      // Filter strip includes Paused (1) when paused VMs exist
+      const tabs = [...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".tab-btn")];
+      expect(tabs.map((b) => b.textContent!.trim())).toEqual([
+        "All (3)",
+        "Running (1)",
+        "Paused (1)",
+        "Stopped (1)",
+      ]);
+
+      // Pause on running VM requires native confirmation
+      const pauseBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Pause Home Assistant"]'
+      )!;
+      expect(pauseBtn).not.toBeNull();
+      expect(
+        card.shadowRoot!.querySelector('button[aria-label="Resume Home Assistant"]')
+      ).toBeNull();
+
+      pauseBtn.click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(1));
+      expect(hass.callService).not.toHaveBeenCalled();
+
+      showConfirmationDialog.mockResolvedValueOnce(true);
+      pauseBtn.click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(1));
+      const expectedPauseId =
+        naming === "ha"
+          ? "button.cube_pause_vm_home_assistant"
+          : "button.cube_vm_pause_ha";
+      expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+        entity_id: expectedPauseId,
+      });
+
+      // Resume on paused VM executes single-tap without confirmation
+      vi.mocked(hass.callService).mockClear();
+      showConfirmationDialog.mockClear();
+      const resumeBtn = card.shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Resume Windows 11"]'
+      )!;
+      expect(resumeBtn).not.toBeNull();
+      expect(
+        card.shadowRoot!.querySelector('button[aria-label="Pause Windows 11"]')
+      ).toBeNull();
+      // Reboot and Start are disabled while paused
+      expect(
+        card.shadowRoot!.querySelector<HTMLButtonElement>(
+          'button[aria-label="Reboot Windows 11"]'
+        )!.disabled
+      ).toBe(true);
+      expect(
+        card.shadowRoot!.querySelector<HTMLButtonElement>(
+          'button[aria-label="Start Windows 11"]'
+        )!.disabled
+      ).toBe(true);
+
+      resumeBtn.click();
+      await Promise.resolve();
+      expect(showConfirmationDialog).not.toHaveBeenCalled();
+      const expectedResumeId =
+        naming === "ha"
+          ? "button.cube_resume_vm_windows_11"
+          : "button.cube_vm_resume_win11";
+      expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+        entity_id: expectedResumeId,
+      });
+
+      // Paused filter pill shows only paused VMs
+      tabs.find((b) => b.textContent!.includes("Paused"))!.click();
+      await card.updateComplete;
+      expect(vmNames(card)).toEqual(["Windows 11"]);
+    }
+  );
+
+  it("hides Pause/Resume when button entities are absent and hides all controls when read_only or protected", async () => {
+    const absentHass = makeVmLifecycleHass({ includePauseResume: false });
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card" });
+    card.hass = absentHass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelector('button[aria-label="Pause Home Assistant"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Resume Windows 11"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Stop Home Assistant"]')).not.toBeNull();
+
+    // Read-only hides Pause/Resume too
+    const fullHass = makeVmLifecycleHass({ includePauseResume: true });
+    card.setConfig({ type: "custom:unraid-vm-card", read_only: true });
+    card.hass = fullHass;
+    await card.updateComplete;
+    for (const label of [
+      "Pause Home Assistant",
+      "Resume Windows 11",
+      "Stop Home Assistant",
+      "Reboot Home Assistant",
+      "Start My VM Box",
+    ]) {
+      expect(card.shadowRoot!.querySelector(`button[aria-label="${label}"]`), label).toBeNull();
+    }
+
+    // Protected VMs hide Pause/Resume/Stop/Reboot and show lock indicator
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      protected_vms: ["Home Assistant", "Windows 11"],
+    });
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelector('button[aria-label="Pause Home Assistant"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Resume Windows 11"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Start My VM Box"]')).not.toBeNull();
+    expect(card.shadowRoot!.querySelectorAll(".protected-badge, .protected-indicator")).toHaveLength(2);
+  });
+});
+
+describe("VM live search (#515)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  function makeManyVmsHass(count: number): HomeAssistant {
+    const hass = createMockHass();
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    delete hass.states["sensor.cube_virtual_machine_status_ha"];
+    const entries: Array<[string, string, string, string?]> = [
+      ["alpha", "Alpha Box", "on", "running"],
+      ["beta", "Beta Lab", "off", "paused"],
+      ["gamma", "Gamma Server", "off", "shutoff"],
+      ["delta", "Delta Dev", "on", "running"],
+      ["epsilon", "Epsilon Media", "off", "shutoff"],
+      ["zeta", "Zeta Worker", "on", "running"],
+    ];
+    for (const [slug, vmName, state, rawState] of entries.slice(0, count)) {
+      const entityId = `switch.cube_virtual_machine_${slug}`;
+      hass.states[entityId] = {
+        entity_id: entityId,
+        state,
+        attributes: {
+          friendly_name: `Cube VM ${vmName}`,
+          vm_name: vmName,
+          ...(rawState ? { state: rawState } : {}),
+        },
+        last_changed: "",
+        last_updated: "",
+      };
+    }
+    return hass;
+  }
+
+  it("hides the search input when 4 or fewer VMs exist", async () => {
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card" });
+    card.hass = makeManyVmsHass(4);
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelector("input#vm-search")).toBeNull();
+  });
+
+  it("shows labeled search input for >4 VMs, filters display and raw names with status tabs, and announces live counts", async () => {
+    const card = new UnraidVmCard();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      vm_labels: { "Alpha Box": "Smart Home" },
+    });
+    card.hass = makeManyVmsHass(5);
+    document.body.append(card);
+    await card.updateComplete;
+
+    const label = card.shadowRoot!.querySelector<HTMLLabelElement>(
+      'label.sr-only[for="vm-search"]'
+    );
+    const input = card.shadowRoot!.querySelector<HTMLInputElement>(
+      'input#vm-search[type="search"]'
+    );
+    const live = card.shadowRoot!.querySelector<HTMLElement>(
+      '.sr-only[aria-live="polite"]'
+    );
+    expect(label).not.toBeNull();
+    expect(label!.textContent!.trim().length).toBeGreaterThan(0);
+    expect(input).not.toBeNull();
+    expect(live).not.toBeNull();
+    expect(live!.textContent!.trim()).toContain("5 of 5");
+
+    // Matches display label (case-insensitive)
+    input!.value = "smart";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    await card.updateComplete;
+    expect(vmNames(card)).toEqual(["Smart Home"]);
+    expect(live!.textContent!.trim()).toContain("1 of 5");
+
+    // Matches rawName even when display label differs
+    input!.value = "ALPHA";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    await card.updateComplete;
+    expect(vmNames(card)).toEqual(["Smart Home"]);
+
+    // Combines with status tab filter
+    input!.value = "e";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    await card.updateComplete;
+    // Smart Home (raw Alpha Box -> no 'e'? wait: Smart Home has 'e', Beta Lab, Gamma Server, Delta Dev, Epsilon Media -> all 5!)
+    const stoppedTab = [
+      ...card.shadowRoot!.querySelectorAll<HTMLButtonElement>(".tab-btn"),
+    ].find((b) => b.textContent!.includes("Stopped"))!;
+    stoppedTab.click();
+    await card.updateComplete;
+    expect(vmNames(card)).toEqual(["Epsilon Media", "Gamma Server"]);
+    expect(live!.textContent!.trim()).toContain("2 of 5");
+
+    // Empty search match shows distinct message
+    input!.value = "no-such-vm";
+    input!.dispatchEvent(new Event("input", { bubbles: true }));
+    await card.updateComplete;
+    expect(vmNames(card)).toEqual([]);
+    expect(card.shadowRoot!.querySelector(".empty-state")!.textContent).toContain(
+      "no-such-vm"
+    );
+    expect(live!.textContent!.trim()).toContain("0 of 5");
+  });
+});
+
+describe("VM live and persistent sorting (#515)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    vi.restoreAllMocks();
+  });
+
+  function makeSortableVmsHass(): HomeAssistant {
+    const hass = createMockHass();
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    delete hass.states["sensor.cube_virtual_machine_status_ha"];
+    const vms: Array<[string, string, string, string?]> = [
+      ["vm10", "vm 10", "on", "running"],
+      ["alpha", "Alpha", "off", "shutoff"],
+      ["zeta", "Zeta", "on", "running"],
+      ["beta", "beta", "off", "paused"],
+      ["vm2", "VM 2", "off", "shutoff"],
+      ["ghost", "00 Ghost", "unavailable"],
+    ];
+    for (const [slug, vmName, state, rawState] of vms) {
+      const entityId = `switch.cube_virtual_machine_${slug}`;
+      hass.states[entityId] = {
+        entity_id: entityId,
+        state,
+        attributes: {
+          friendly_name: `Cube VM ${vmName}`,
+          vm_name: vmName,
+          ...(rawState ? { state: rawState } : {}),
+        },
+        last_changed: "",
+        last_updated: "",
+      };
+    }
+    return hass;
+  }
+
+  it("sorts by default (status then name) and switches live to Name A-Z", async () => {
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card" });
+    card.hass = makeSortableVmsHass();
+    document.body.append(card);
+    await card.updateComplete;
+
+    // Default: Running (vm 10, Zeta) -> Paused (beta) -> Stopped (Alpha, VM 2) -> Unavailable (00 Ghost)
+    expect(vmNames(card)).toEqual([
+      "vm 10",
+      "Zeta",
+      "beta",
+      "Alpha",
+      "VM 2",
+      "00 Ghost",
+    ]);
+
+    const label = card.shadowRoot!.querySelector<HTMLLabelElement>(
+      'label.sr-only[for="vm-sort"]'
+    );
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>("select#vm-sort");
+    expect(label).not.toBeNull();
+    expect(select).not.toBeNull();
+    expect(select!.value).toBe("default");
+
+    select!.value = "name";
+    select!.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+
+    // Name A-Z (case-insensitive, numeric): 00 Ghost, Alpha, beta, VM 2, vm 10, Zeta
+    expect(vmNames(card)).toEqual([
+      "00 Ghost",
+      "Alpha",
+      "beta",
+      "VM 2",
+      "vm 10",
+      "Zeta",
+    ]);
+  });
+
+  it("honors persistent default_sort without overwriting runtime changes on refresh", async () => {
+    const card = new UnraidVmCard();
+    card.setConfig({ type: "custom:unraid-vm-card", default_sort: "name" });
+    card.hass = makeSortableVmsHass();
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(vmNames(card)).toEqual([
+      "00 Ghost",
+      "Alpha",
+      "beta",
+      "VM 2",
+      "vm 10",
+      "Zeta",
+    ]);
+
+    // Switch live to default
+    const select = card.shadowRoot!.querySelector<HTMLSelectElement>("select#vm-sort")!;
+    select.value = "default";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await card.updateComplete;
+    expect(vmNames(card)[0]).toBe("vm 10");
+
+    // Unrelated hass/title updates preserve runtime sort
+    card.hass = makeSortableVmsHass();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      default_sort: "name",
+      title: "My VMs",
+    });
+    await card.updateComplete;
+    expect(vmNames(card)[0]).toBe("vm 10");
+
+    // Removing default_sort restores default
+    card.setConfig({ type: "custom:unraid-vm-card" });
+    await card.updateComplete;
+    expect(select.value).toBe("default");
+  });
+
+  it("exposes default_sort in standalone VM editor, validates via assertCardConfig, and omits it on Dashboard editor", async () => {
+    const vmEditor = new UnraidVmCardEditor();
+    vmEditor.setConfig({ type: "custom:unraid-vm-card" });
+    vmEditor.hass = createMockHass();
+    document.body.append(vmEditor);
+    await vmEditor.updateComplete;
+
+    expect(formFields(vmEditor)).toContain("default_sort");
+    expect(haForm(vmEditor).data!.default_sort).toBe("default");
+    expect(selectOptions(vmEditor, "default_sort")).toEqual(["default", "name"]);
+
+    let saved: Record<string, unknown> = {};
+    vmEditor.addEventListener("config-changed", (ev) => {
+      saved = (ev as CustomEvent).detail.config;
+    });
+    editForm(vmEditor, { default_sort: "name" });
+    expect(saved.default_sort).toBe("name");
+
+    expect(() =>
+      vmEditor.setConfig({ type: "custom:unraid-vm-card", default_sort: "name" })
+    ).not.toThrow();
+    expect(() =>
+      vmEditor.setConfig({
+        type: "custom:unraid-vm-card",
+        default_sort: "cpu" as "name",
+      })
+    ).toThrow("default_sort");
+
+    // Dashboard editor omits default_sort
+    const dashboardEditor = new UnraidDashboardCardEditor();
+    dashboardEditor.setConfig({ type: "custom:unraid-dashboard-card" });
+    dashboardEditor.hass = createMockHass();
+    document.body.append(dashboardEditor);
+    await dashboardEditor.updateComplete;
+    expect(formFields(dashboardEditor)).not.toContain("default_sort");
+  });
+});
+
+describe("VM grid, list, and compact view modes (#515)", () => {
+  afterEach(() => {
+    document.body.replaceChildren();
+    delete (window as unknown as { loadCardHelpers?: unknown }).loadCardHelpers;
+    vi.restoreAllMocks();
+  });
+
+  function makeViewModeVmHass(): HomeAssistant {
+    const hass = createMockHass();
+    delete hass.states["switch.cube_virtual_machine_ha"];
+    delete hass.states["sensor.cube_virtual_machine_status_ha"];
+    const mk = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+    hass.states["switch.cube_virtual_machine_ha"] = mk(
+      "switch.cube_virtual_machine_ha",
+      "on",
+      { vm_name: "Home Assistant", state: "running" }
+    );
+    hass.states["switch.cube_virtual_machine_win11"] = mk(
+      "switch.cube_virtual_machine_win11",
+      "off",
+      { vm_name: "Windows 11", state: "paused" }
+    );
+    hass.states["switch.cube_virtual_machine_backup"] = mk(
+      "switch.cube_virtual_machine_backup",
+      "off",
+      { vm_name: "Backup", state: "shutoff" }
+    );
+    hass.states["button.cube_vm_pause_ha"] = mk("button.cube_vm_pause_ha", "unknown");
+    hass.states["button.cube_vm_reboot_ha"] = mk("button.cube_vm_reboot_ha", "unknown");
+    hass.states["button.cube_vm_resume_win11"] = mk(
+      "button.cube_vm_resume_win11",
+      "unknown"
+    );
+    return hass;
+  }
+
+  it("switches live between list, grid, and compact views with aria-pressed states and controls", async () => {
+    const showConfirmationDialog = vi.fn().mockResolvedValue(true);
+    (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+      vi.fn().mockResolvedValue({ showConfirmationDialog });
+
+    const hass = makeViewModeVmHass();
+    const card = new UnraidVmCard();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      protected_vms: ["Backup"],
+    });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    const viewGroup = card.shadowRoot!.querySelector<HTMLElement>(
+      '[role="group"][aria-label="View mode"]'
+    );
+    expect(viewGroup).not.toBeNull();
+    const gridBtn = viewGroup!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Grid view"]'
+    )!;
+    const listBtn = viewGroup!.querySelector<HTMLButtonElement>(
+      'button[aria-label="List view"]'
+    )!;
+    const compactBtn = viewGroup!.querySelector<HTMLButtonElement>(
+      'button[aria-label="Compact view"]'
+    )!;
+
+    // Default is list view
+    expect(listBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(gridBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(compactBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(card.shadowRoot!.querySelectorAll(".list-row")).toHaveLength(3);
+
+    // Switch to grid view
+    gridBtn.click();
+    await card.updateComplete;
+    expect(gridBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(listBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(card.shadowRoot!.querySelectorAll(".container-tile")).toHaveLength(3);
+    expect(card.shadowRoot!.querySelectorAll(".protected-indicator")).toHaveLength(1);
+    expect(
+      card.shadowRoot!.querySelector('button[aria-label="Pause Home Assistant"]')
+    ).not.toBeNull();
+    expect(
+      card.shadowRoot!.querySelector('button[aria-label="Resume Windows 11"]')
+    ).not.toBeNull();
+    expect(
+      card.shadowRoot!.querySelector('button[aria-label="Start Backup"]')
+    ).toBeNull();
+
+    // Switch to compact view
+    compactBtn.click();
+    await card.updateComplete;
+    expect(compactBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(gridBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(3);
+    expect(card.shadowRoot!.querySelectorAll(".protected-indicator")).toHaveLength(1);
+    expect(vmNames(card)).toEqual(["Home Assistant", "Windows 11", "Backup"]);
+
+    // Compact view Resume works single-tap without confirmation
+    card
+      .shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Resume Windows 11"]'
+      )!
+      .click();
+    await Promise.resolve();
+    expect(showConfirmationDialog).not.toHaveBeenCalled();
+    expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+      entity_id: "button.cube_vm_resume_win11",
+    });
+
+    // Compact view Pause uses native confirmation
+    card
+      .shadowRoot!.querySelector<HTMLButtonElement>(
+        'button[aria-label="Pause Home Assistant"]'
+      )!
+      .click();
+    await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(1));
+    expect(hass.callService).toHaveBeenCalledWith("button", "press", {
+      entity_id: "button.cube_vm_pause_ha",
+    });
+  });
+
+  it("honors persistent view_mode in config and read_only across all three views", async () => {
+    const hass = makeViewModeVmHass();
+    const card = new UnraidVmCard();
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      view_mode: "compact",
+      read_only: true,
+    });
+    card.hass = hass;
+    document.body.append(card);
+    await card.updateComplete;
+
+    expect(card.shadowRoot!.querySelectorAll(".compact-row")).toHaveLength(3);
+    expect(card.shadowRoot!.querySelector('button[aria-label="Pause Home Assistant"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Resume Windows 11"]')).toBeNull();
+    expect(card.shadowRoot!.querySelector('button[aria-label="Stop Home Assistant"]')).toBeNull();
+
+    card.setConfig({
+      type: "custom:unraid-vm-card",
+      view_mode: "grid",
+      read_only: true,
+    });
+    await card.updateComplete;
+    expect(card.shadowRoot!.querySelectorAll(".container-tile")).toHaveLength(3);
+    expect(card.shadowRoot!.querySelector('button[aria-label="Stop Home Assistant"]')).toBeNull();
+  });
+
+  it("exposes view_mode (grid, list, compact) on VM editor and validates via assertCardConfig", async () => {
+    const editor = new UnraidVmCardEditor();
+    editor.setConfig({ type: "custom:unraid-vm-card" });
+    editor.hass = createMockHass();
+    document.body.append(editor);
+    await editor.updateComplete;
+
+    expect(formFields(editor)).toContain("view_mode");
+    expect(haForm(editor).data!.view_mode).toBe("list");
+    expect(selectOptions(editor, "view_mode")).toEqual(["grid", "list", "compact"]);
+
+    let saved: Record<string, unknown> = {};
+    editor.addEventListener("config-changed", (ev) => {
+      saved = (ev as CustomEvent).detail.config;
+    });
+    editForm(editor, { view_mode: "compact" });
+    expect(saved.view_mode).toBe("compact");
+
+    expect(() =>
+      editor.setConfig({ type: "custom:unraid-vm-card", view_mode: "compact" })
+    ).not.toThrow();
+    expect(() =>
+      editor.setConfig({
+        type: "custom:unraid-vm-card",
+        view_mode: "cards" as "grid",
+      })
+    ).toThrow("view_mode");
   });
 });
