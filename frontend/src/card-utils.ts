@@ -113,41 +113,53 @@ export function evaluateDiskTemperature(
   return "normal";
 }
 
-const VM_ENTITY_PREFIXES = [
-  /^.*?_vm_reboot_/,
-  /^vm_reboot_/,
-  /^.*?_reboot_vm_/,
-  /^reboot_vm_/,
-  /^.*?_vm_pause_/,
-  /^vm_pause_/,
-  /^.*?_pause_vm_/,
-  /^pause_vm_/,
-  /^.*?_vm_resume_/,
-  /^vm_resume_/,
-  /^.*?_resume_vm_/,
-  /^resume_vm_/,
-  /^.*?_virtual_machine_status_/,
-  /^virtual_machine_status_/,
-  /^.*?_virtual_machine_/,
-  /^virtual_machine_/,
-  /^.*?_vm_/,
-  /^vm_/,
-];
+const NON_PROBLEM_DISK_STATUSES = new Set([
+  "DISK_OK",
+  "DISK_NP",
+  "DISK_NP_MISSING",
+  "DISK_NEW",
+  "OK",
+]);
 
-export function extractEntityVmSlug(entityId: string): string {
-  const objectId = entityId.split(".")[1] || "";
-  let slug = objectId;
-  for (const prefix of VM_ENTITY_PREFIXES) {
-    if (prefix.test(slug)) {
-      slug = slug.replace(prefix, "");
-      break;
-    }
-  }
-  slug = slug.replace(/_status$/, "").replace(/_virtual_machine$/, "");
-  return slug || objectId;
+/** Return true when a disk status attribute indicates a disabled, missing, wrong, invalid, or failed disk. */
+export function isProblemDiskStatus(status: unknown): boolean {
+  if (typeof status !== "string") return false;
+  const upper = status.trim().toUpperCase();
+  if (!upper || NON_PROBLEM_DISK_STATUSES.has(upper)) return false;
+  return (
+    upper.includes("ERR") ||
+    upper.includes("WRONG") ||
+    upper.includes("INVALID") ||
+    upper.includes("DSBL") ||
+    upper.includes("FAIL") ||
+    upper.includes("FAULT") ||
+    upper.includes("MISSING")
+  );
 }
 
-function slugifyVmName(name: string): string {
+const HEALTHY_SMART_STATUSES = new Set([
+  "OK",
+  "PASSED",
+  "PASS",
+  "HEALTHY",
+  "GOOD",
+  "UNKNOWN",
+  "UNAVAILABLE",
+  "N/A",
+]);
+
+/** Return true when a disk smart_status attribute indicates an unhealthy SMART result. */
+export function isProblemSmartStatus(smartStatus: unknown): boolean {
+  if (typeof smartStatus !== "string") return false;
+  const upper = smartStatus.trim().toUpperCase();
+  if (!upper || HEALTHY_SMART_STATUSES.has(upper)) return false;
+  return true;
+}
+
+export type VmEntityKind = "switch" | "status" | "pause" | "resume" | "reboot";
+
+/** Convert a VM or server display name into a normalized slug. */
+export function toVmSlug(name: string): string {
   return name
     .trim()
     .toLowerCase()
@@ -155,34 +167,156 @@ function slugifyVmName(name: string): string {
     .replace(/^_|_$/g, "");
 }
 
+function stripOnce(
+  value: string,
+  anchored: RegExp,
+  unanchored: RegExp | undefined,
+  allowUnanchored: boolean
+): { value: string; matched: boolean } {
+  if (anchored.test(value)) {
+    return { value: value.replace(anchored, ""), matched: true };
+  }
+  if (allowUnanchored && unanchored && unanchored.test(value)) {
+    return { value: value.replace(unanchored, ""), matched: true };
+  }
+  return { value, matched: false };
+}
+
+/**
+ * Extract the VM workload slug from an entity ID by stripping the domain,
+ * optional server slug prefix once, and ONLY the prefix/suffix for the given kind once.
+ */
+export function extractEntityVmSlug(
+  entityId: string,
+  serverSlug: string,
+  kind: VmEntityKind
+): string {
+  const objectId = entityId.replace(/^[^.]+\./, "");
+  const serverPrefix = toVmSlug(serverSlug);
+  const hasServerPrefix = Boolean(
+    serverPrefix && objectId.startsWith(`${serverPrefix}_`)
+  );
+  const remainder = hasServerPrefix
+    ? objectId.slice(serverPrefix.length + 1)
+    : objectId;
+  const allowUnanchored = !hasServerPrefix;
+
+  let slug = remainder;
+  switch (kind) {
+    case "switch": {
+      const res = stripOnce(
+        remainder,
+        /^(?:virtual_machine|vm)_/,
+        /^.*?_(?:virtual_machine|vm)_/,
+        allowUnanchored
+      );
+      slug = res.matched
+        ? res.value
+        : remainder.replace(/_virtual_machine$/, "");
+      break;
+    }
+    case "status": {
+      const prefStatus = stripOnce(
+        remainder,
+        /^virtual_machine_status_/,
+        /^.*?_virtual_machine_status_/,
+        allowUnanchored
+      );
+      if (prefStatus.matched) {
+        slug = prefStatus.value;
+      } else {
+        const prefVm = stripOnce(
+          remainder,
+          /^(?:virtual_machine|vm)_/,
+          /^.*?_(?:virtual_machine|vm)_/,
+          allowUnanchored
+        );
+        slug = prefVm.value.replace(/_status$/, "");
+      }
+      break;
+    }
+    case "pause": {
+      slug = stripOnce(
+        remainder,
+        /^(?:vm_pause|pause_vm)_/,
+        /^.*?_(?:vm_pause|pause_vm)_/,
+        allowUnanchored
+      ).value;
+      break;
+    }
+    case "resume": {
+      slug = stripOnce(
+        remainder,
+        /^(?:vm_resume|resume_vm)_/,
+        /^.*?_(?:vm_resume|resume_vm)_/,
+        allowUnanchored
+      ).value;
+      break;
+    }
+    case "reboot": {
+      slug = stripOnce(
+        remainder,
+        /^(?:vm_reboot|reboot_vm)_/,
+        /^.*?_(?:vm_reboot|reboot_vm)_/,
+        allowUnanchored
+      ).value;
+      break;
+    }
+  }
+  return slug || objectId;
+}
+
 export function findMatchingVmEntity(
   entities: readonly HassEntity[],
-  sw: HassEntity,
-  slug: string
+  vmName: string | undefined,
+  switchSlug: string,
+  serverSlug: string,
+  kind: VmEntityKind
 ): HassEntity | undefined {
-  const vmName =
-    typeof sw.attributes.vm_name === "string" && sw.attributes.vm_name.trim()
-      ? sw.attributes.vm_name.trim()
+  const normalizedVmName =
+    typeof vmName === "string" && vmName.trim()
+      ? vmName.trim().toLowerCase()
       : undefined;
-  if (vmName) {
+
+  // 1. Exact attributes.vm_name match (trimmed, case-insensitive)
+  if (normalizedVmName) {
     const byAttr = entities.find(
       (entity) =>
         typeof entity.attributes.vm_name === "string" &&
-        entity.attributes.vm_name.trim() === vmName
+        entity.attributes.vm_name.trim().toLowerCase() === normalizedVmName
     );
     if (byAttr) return byAttr;
   }
-  const bySlug = entities.find(
-    (entity) => extractEntityVmSlug(entity.entity_id) === slug
-  );
-  if (bySlug) return bySlug;
-  if (vmName) {
-    const nameSlug = slugifyVmName(vmName);
-    if (nameSlug && nameSlug !== slug) {
-      return entities.find(
-        (entity) => extractEntityVmSlug(entity.entity_id) === nameSlug
-      );
-    }
+
+  const compatibleCandidate = (entity: HassEntity): boolean => {
+    if (!normalizedVmName) return true;
+    const candidateName =
+      typeof entity.attributes.vm_name === "string" &&
+      entity.attributes.vm_name.trim()
+        ? entity.attributes.vm_name.trim().toLowerCase()
+        : undefined;
+    return !candidateName || candidateName === normalizedVmName;
+  };
+
+  // 2. Exact complete workload slug from vmName (falling back to switchSlug)
+  const targetSlug = (normalizedVmName ? toVmSlug(normalizedVmName) : "") || switchSlug;
+  if (targetSlug) {
+    const byTargetSlug = entities.find(
+      (entity) =>
+        compatibleCandidate(entity) &&
+        extractEntityVmSlug(entity.entity_id, serverSlug, kind) === targetSlug
+    );
+    if (byTargetSlug) return byTargetSlug;
   }
+
+  // 3. Exact switchSlug fallback (when vm_name differs from entity ID slug)
+  if (switchSlug && switchSlug !== targetSlug) {
+    return entities.find(
+      (entity) =>
+        compatibleCandidate(entity) &&
+        extractEntityVmSlug(entity.entity_id, serverSlug, kind) === switchSlug
+    );
+  }
+
   return undefined;
 }

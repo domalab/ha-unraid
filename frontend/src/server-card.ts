@@ -63,6 +63,7 @@ export class UnraidServerCard extends BaseUnraidCard {
       diskUsageEntities: this.getEntities("disk_usage"),
       diskTempEntities: this.getEntities("disk_temperature"),
       diskErrorEntities: this.getEntities("disk_error_count"),
+      diskSpinEntities: this.getEntities("disk_spin", "switch"),
       unreadAlerts: this.getEntity("notifications_unread_alert"),
       unreadWarnings: this.getEntity("notifications_unread_warning"),
       upsConnected: this.getEntity("ups_connected", "binary_sensor"),
@@ -114,10 +115,21 @@ export class UnraidServerCard extends BaseUnraidCard {
 
     const vmSwitches = this.getEntities("virtual_machine", "switch");
     if (vmSwitches.length > 0) {
+      const serverSlug = this.getServerSlug();
       const vmStatuses = this.getEntities("virtual_machine_status", "sensor");
       const running = vmSwitches.filter((sw) => {
-        const slug = extractEntityVmSlug(sw.entity_id);
-        const statusEntity = findMatchingVmEntity(vmStatuses, sw, slug);
+        const slug = extractEntityVmSlug(sw.entity_id, serverSlug, "switch");
+        const vmName =
+          typeof sw.attributes.vm_name === "string" && sw.attributes.vm_name.trim()
+            ? sw.attributes.vm_name.trim()
+            : undefined;
+        const statusEntity = findMatchingVmEntity(
+          vmStatuses,
+          vmName,
+          slug,
+          serverSlug,
+          "status"
+        );
         const attrState =
           typeof sw.attributes.state === "string"
             ? sw.attributes.state.trim().toLowerCase()

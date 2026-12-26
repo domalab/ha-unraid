@@ -638,7 +638,7 @@ test("parity and disk-spin controls keep existing mocked service payloads", asyn
       () => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls
     )
   ).toEqual([
-    ["switch", "toggle", { entity_id: "switch.cube_parity_check" }],
+    ["switch", "turn_on", { entity_id: "switch.cube_parity_check" }],
     ["switch", "toggle", { entity_id: "switch.cube_disk_cache_spin" }],
   ]);
 });

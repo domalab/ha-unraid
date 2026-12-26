@@ -288,8 +288,10 @@ export class UnraidDockerCard extends BaseUnraidCard {
       if (!confirmed || this.isContainerActionBlocked(rawName)) {
         return;
       }
+      await this.setSwitchState(entityId, false);
+      return;
     }
-    await this.toggleEntity(entityId);
+    await this.setSwitchState(entityId, true);
   }
 
   private async handleRestart(

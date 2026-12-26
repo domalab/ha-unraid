@@ -1,5 +1,7 @@
 import {
   evaluateDiskTemperature,
+  isProblemDiskStatus,
+  isProblemSmartStatus,
   isSsdOrNvme,
   parseTemperatureReading,
   type TemperatureReading,
@@ -43,6 +45,7 @@ export interface ServerHealthInput {
   diskUsageEntities: readonly HassEntity[];
   diskTempEntities: readonly HassEntity[];
   diskErrorEntities: readonly HassEntity[];
+  diskSpinEntities?: readonly HassEntity[];
   unreadAlerts?: HassEntity;
   unreadWarnings?: HassEntity;
   upsConnected?: HassEntity;
@@ -78,7 +81,9 @@ function isUnavailable(entity?: HassEntity): boolean {
 }
 
 function isUnknown(entity?: HassEntity): boolean {
-  return entity?.state.trim().toLowerCase() === "unknown";
+  if (!entity) return false;
+  const state = entity.state.trim().toLowerCase();
+  return state === "unknown" || state === "";
 }
 
 function parseNonNegativeInt(value: unknown): number | null {
@@ -182,6 +187,16 @@ function evaluateArrayCheck(
           entityId: arrayStarted!.entity_id,
         };
       }
+      if (isUnknown(arrayStarted)) {
+        return {
+          id: "array",
+          category: "array",
+          label: "Array",
+          detail: "Status unknown",
+          severity: "warning",
+          entityId: arrayStarted!.entity_id,
+        };
+      }
       return {
         id: "array",
         category: "array",
@@ -206,8 +221,8 @@ function evaluateArrayCheck(
   }
 
   if (arrayStarted && !isUnavailable(arrayStarted) && !isUnknown(arrayStarted)) {
-    const started = arrayStarted.state.trim().toLowerCase() === "on";
-    if (!started) {
+    const startedState = arrayStarted.state.trim().toLowerCase();
+    if (startedState === "off") {
       return {
         id: "array",
         category: "array",
@@ -225,6 +240,26 @@ function evaluateArrayCheck(
         detail: "Unavailable",
         severity: "warning",
         entityId: arrayState!.entity_id,
+      };
+    }
+    if (isUnknown(arrayState)) {
+      return {
+        id: "array",
+        category: "array",
+        label: "Array",
+        detail: "Status unknown",
+        severity: "warning",
+        entityId: arrayState!.entity_id,
+      };
+    }
+    if (startedState !== "on") {
+      return {
+        id: "array",
+        category: "array",
+        label: "Array",
+        detail: "Status unknown",
+        severity: "warning",
+        entityId: arrayStarted.entity_id,
       };
     }
     return {
@@ -246,7 +281,7 @@ function evaluateArrayCheck(
     id: "array",
     category: "array",
     label: "Array",
-    detail: isUnavailable(unavailableEntity) ? "Unavailable" : "Unknown",
+    detail: isUnavailable(unavailableEntity) ? "Unavailable" : "Status unknown",
     severity: "warning",
     entityId: unavailableEntity.entity_id,
   };
@@ -260,35 +295,75 @@ function evaluateParityCheck(
   const validEntity = parityValid ?? parityStatus;
   if (!validEntity && !lastParityCheckErrors) return null;
 
-  const isLegacyParityActive =
-    !parityValid &&
-    parityStatus?.state.trim().toLowerCase() === "on" &&
-    ["running", "paused"].includes(
-      String(parityStatus.attributes?.status ?? "").trim().toLowerCase()
-    );
+  const validState = validEntity?.state.trim().toLowerCase();
+  const attrErrors = validEntity
+    ? parseNonNegativeInt(validEntity.attributes?.errors)
+    : null;
+  const lastErrors = lastParityCheckErrors
+    ? parseNonNegativeInt(lastParityCheckErrors.state)
+    : null;
 
-  if (validEntity?.state.trim().toLowerCase() === "on" && !isLegacyParityActive) {
+  if (validEntity && validState === "on") {
+    const isLegacyRunningOrPaused =
+      !parityValid &&
+      ["running", "paused"].includes(
+        String(parityStatus?.attributes?.status ?? "").trim().toLowerCase()
+      );
+
+    if (isLegacyRunningOrPaused && attrErrors === 0) {
+      if (lastErrors !== null && lastErrors > 0) {
+        return {
+          id: "parity",
+          category: "parity",
+          label: "Parity",
+          detail: `${lastErrors} ${lastErrors === 1 ? "error" : "errors"}`,
+          severity: "warning",
+          entityId: lastParityCheckErrors!.entity_id,
+        };
+      }
+      return {
+        id: "parity",
+        category: "parity",
+        label: "Parity",
+        detail: "Status unknown",
+        severity: "warning",
+        entityId: validEntity.entity_id,
+      };
+    }
+
+    const reportedErrors = attrErrors ?? lastErrors;
     return {
       id: "parity",
       category: "parity",
       label: "Parity",
-      detail: "Invalid",
+      detail:
+        reportedErrors !== null && reportedErrors > 0
+          ? `${reportedErrors} ${reportedErrors === 1 ? "error" : "errors"}`
+          : "Invalid",
       severity: "error",
       entityId: validEntity.entity_id,
     };
   }
 
-  const parityErrors = lastParityCheckErrors
-    ? parseNonNegativeInt(lastParityCheckErrors.state)
-    : null;
-  if (parityErrors !== null && parityErrors > 0) {
+  if (lastErrors !== null && lastErrors > 0) {
     return {
       id: "parity",
       category: "parity",
       label: "Parity",
-      detail: `${parityErrors} ${parityErrors === 1 ? "error" : "errors"}`,
+      detail: `${lastErrors} ${lastErrors === 1 ? "error" : "errors"}`,
       severity: "warning",
       entityId: lastParityCheckErrors!.entity_id,
+    };
+  }
+
+  if (attrErrors !== null && attrErrors > 0) {
+    return {
+      id: "parity",
+      category: "parity",
+      label: "Parity",
+      detail: `${attrErrors} ${attrErrors === 1 ? "error" : "errors"}`,
+      severity: "warning",
+      entityId: validEntity!.entity_id,
     };
   }
 
@@ -314,6 +389,31 @@ function evaluateParityCheck(
     };
   }
 
+  if (validEntity && (isUnknown(validEntity) || validState !== "off")) {
+    return {
+      id: "parity",
+      category: "parity",
+      label: "Parity",
+      detail: "Status unknown",
+      severity: "warning",
+      entityId: validEntity.entity_id,
+    };
+  }
+
+  if (
+    lastParityCheckErrors &&
+    (isUnknown(lastParityCheckErrors) || lastErrors === null)
+  ) {
+    return {
+      id: "parity",
+      category: "parity",
+      label: "Parity",
+      detail: "Status unknown",
+      severity: "warning",
+      entityId: lastParityCheckErrors.entity_id,
+    };
+  }
+
   return {
     id: "parity",
     category: "parity",
@@ -331,6 +431,9 @@ interface DiskRecord {
   usageEntity?: HassEntity;
   tempEntity?: HassEntity;
   errorEntity?: HassEntity;
+  spinEntity?: HassEntity;
+  problemStatusEntity?: HassEntity;
+  problemSmartEntity?: HassEntity;
   rotational?: boolean;
   transport?: string;
   standby?: boolean;
@@ -376,6 +479,24 @@ function mergeSpinState(record: DiskRecord, entity: HassEntity): void {
   }
 }
 
+function mergeDiskProblemAttributes(
+  record: DiskRecord,
+  entity: HassEntity
+): void {
+  if (
+    !record.problemStatusEntity &&
+    isProblemDiskStatus(entity.attributes.status)
+  ) {
+    record.problemStatusEntity = entity;
+  }
+  if (
+    !record.problemSmartEntity &&
+    isProblemSmartStatus(entity.attributes.smart_status)
+  ) {
+    record.problemSmartEntity = entity;
+  }
+}
+
 function evaluateDiskChecks(
   input: Pick<
     ServerHealthInput,
@@ -383,6 +504,7 @@ function evaluateDiskChecks(
     | "diskUsageEntities"
     | "diskTempEntities"
     | "diskErrorEntities"
+    | "diskSpinEntities"
     | "entityRegistry"
   >
 ): HealthCheckItem[] {
@@ -390,11 +512,13 @@ function evaluateDiskChecks(
     isPhysicalDiskHealthEntity(entity, input.entityRegistry)
   );
   const { diskUsageEntities, diskTempEntities, diskErrorEntities } = input;
+  const diskSpinEntities = input.diskSpinEntities ?? [];
   if (
     healthEntities.length === 0 &&
     diskUsageEntities.length === 0 &&
     diskTempEntities.length === 0 &&
-    diskErrorEntities.length === 0
+    diskErrorEntities.length === 0 &&
+    diskSpinEntities.length === 0
   ) {
     return [];
   }
@@ -468,6 +592,7 @@ function evaluateDiskChecks(
     record.usageEntity ??= usage;
     mergeDiskDriveMeta(record, usage);
     mergeSpinState(record, usage);
+    mergeDiskProblemAttributes(record, usage);
     const usageErrors = parseNonNegativeInt(usage.attributes.num_errors);
     if (usageErrors !== null && usageErrors > record.errorCount) {
       record.errorCount = usageErrors;
@@ -483,6 +608,7 @@ function evaluateDiskChecks(
     record.healthEntity ??= health;
     mergeDiskDriveMeta(record, health);
     mergeSpinState(record, health);
+    mergeDiskProblemAttributes(record, health);
     const healthTemp = parseTemperatureReading(health.attributes.temperature);
     if (healthTemp) record.temp ??= healthTemp;
   }
@@ -492,6 +618,7 @@ function evaluateDiskChecks(
     record.tempEntity ??= tempEntity;
     mergeDiskDriveMeta(record, tempEntity);
     mergeSpinState(record, tempEntity);
+    mergeDiskProblemAttributes(record, tempEntity);
     if (!isUnavailable(tempEntity) && !isUnknown(tempEntity)) {
       const reading = parseTemperatureReading(
         tempEntity.state,
@@ -504,9 +631,23 @@ function evaluateDiskChecks(
   for (const errorEntity of diskErrorEntities) {
     const record = ensureDisk(errorEntity);
     record.errorEntity ??= errorEntity;
+    mergeDiskProblemAttributes(record, errorEntity);
     const count = parseNonNegativeInt(errorEntity.state);
     if (count !== null && count > record.errorCount) {
       record.errorCount = count;
+    }
+  }
+
+  for (const spinEntity of diskSpinEntities) {
+    const record = ensureDisk(spinEntity);
+    record.spinEntity ??= spinEntity;
+    mergeDiskDriveMeta(record, spinEntity);
+    mergeSpinState(record, spinEntity);
+    mergeDiskProblemAttributes(record, spinEntity);
+    if (record.standby === undefined) {
+      const spinState = spinEntity.state.trim().toLowerCase();
+      if (spinState === "on") record.standby = false;
+      else if (spinState === "off") record.standby = true;
     }
   }
 
@@ -518,7 +659,8 @@ function evaluateDiskChecks(
       disk.healthEntity?.entity_id ??
       disk.usageEntity?.entity_id ??
       disk.tempEntity?.entity_id ??
-      disk.errorEntity?.entity_id;
+      disk.errorEntity?.entity_id ??
+      disk.spinEntity?.entity_id;
     if (!primaryEntityId) continue;
     firstEntityId ??= primaryEntityId;
 
@@ -537,6 +679,30 @@ function evaluateDiskChecks(
         detail: "Health problem",
         severity: "error",
         entityId: disk.healthEntity.entity_id,
+      });
+      continue;
+    }
+
+    if (disk.problemStatusEntity) {
+      degradedChecks.push({
+        id: `disk:${disk.key}`,
+        category: "disks",
+        label: disk.name,
+        detail: "Health problem",
+        severity: "error",
+        entityId: disk.problemStatusEntity.entity_id,
+      });
+      continue;
+    }
+
+    if (disk.problemSmartEntity) {
+      degradedChecks.push({
+        id: `disk:${disk.key}`,
+        category: "disks",
+        label: disk.name,
+        detail: "SMART error",
+        severity: "error",
+        entityId: disk.problemSmartEntity.entity_id,
       });
       continue;
     }
@@ -598,6 +764,18 @@ function evaluateDiskChecks(
       continue;
     }
 
+    if (isUnknown(disk.healthEntity)) {
+      degradedChecks.push({
+        id: `disk:${disk.key}`,
+        category: "disks",
+        label: disk.name,
+        detail: "Health status unknown",
+        severity: "warning",
+        entityId: disk.healthEntity!.entity_id,
+      });
+      continue;
+    }
+
     if (isUnavailable(disk.errorEntity)) {
       degradedChecks.push({
         id: `disk:${disk.key}`,
@@ -606,6 +784,22 @@ function evaluateDiskChecks(
         detail: "Unavailable",
         severity: "warning",
         entityId: disk.errorEntity!.entity_id,
+      });
+      continue;
+    }
+
+    if (
+      disk.errorEntity &&
+      (isUnknown(disk.errorEntity) ||
+        parseNonNegativeInt(disk.errorEntity.state) === null)
+    ) {
+      degradedChecks.push({
+        id: `disk:${disk.key}`,
+        category: "disks",
+        label: disk.name,
+        detail: "Status unknown",
+        severity: "warning",
+        entityId: disk.errorEntity.entity_id,
       });
       continue;
     }
@@ -628,6 +822,18 @@ function evaluateDiskChecks(
         category: "disks",
         label: disk.name,
         detail: "Unavailable",
+        severity: "warning",
+        entityId: disk.usageEntity!.entity_id,
+      });
+      continue;
+    }
+
+    if (!disk.healthEntity && isUnknown(disk.usageEntity)) {
+      degradedChecks.push({
+        id: `disk:${disk.key}`,
+        category: "disks",
+        label: disk.name,
+        detail: "Status unknown",
         severity: "warning",
         entityId: disk.usageEntity!.entity_id,
       });
@@ -720,6 +926,28 @@ function evaluateNotificationsCheck(
     };
   }
 
+  if (unreadAlerts && (isUnknown(unreadAlerts) || alertCount === null)) {
+    return {
+      id: "notifications",
+      category: "notifications",
+      label: "Notifications",
+      detail: "Status unknown",
+      severity: "warning",
+      entityId: unreadAlerts.entity_id,
+    };
+  }
+
+  if (unreadWarnings && (isUnknown(unreadWarnings) || warningCount === null)) {
+    return {
+      id: "notifications",
+      category: "notifications",
+      label: "Notifications",
+      detail: "Status unknown",
+      severity: "warning",
+      entityId: unreadWarnings.entity_id,
+    };
+  }
+
   return {
     id: "notifications",
     category: "notifications",
@@ -809,10 +1037,34 @@ function evaluateUpsCheck(
     };
   }
 
+  if (
+    upsConnected &&
+    (isUnknown(upsConnected) ||
+      upsConnected.state.trim().toLowerCase() !== "on")
+  ) {
+    return {
+      id: "ups",
+      category: "ups",
+      label: "UPS",
+      detail: "Status unknown",
+      severity: "warning",
+      entityId: upsConnected.entity_id,
+    };
+  }
+
+  if (isUnknown(upsStatus)) {
+    return {
+      id: "ups",
+      category: "ups",
+      label: "UPS",
+      detail: "Status unknown",
+      severity: "warning",
+      entityId: upsStatus!.entity_id,
+    };
+  }
+
   const healthyDetail =
-    upsStatus && !isUnknown(upsStatus) && upsStatus.state.trim()
-      ? upsStatus.state.trim()
-      : "Online";
+    upsStatus && upsStatus.state.trim() ? upsStatus.state.trim() : "Online";
   return {
     id: "ups",
     category: "ups",

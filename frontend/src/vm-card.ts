@@ -115,8 +115,10 @@ export class UnraidVmCard extends BaseUnraidCard {
       if (!confirmed || this.isVmActionBlocked(rawName)) {
         return;
       }
+      await this.setSwitchState(entityId, false);
+      return;
     }
-    await this.toggleEntity(entityId);
+    await this.setSwitchState(entityId, true);
   }
 
   private async handlePause(
@@ -289,11 +291,22 @@ export class UnraidVmCard extends BaseUnraidCard {
     const reboots = this.getEntities("vm_reboot", "button");
 
     const list: VmItem[] = [];
+    const serverSlug = this.getServerSlug();
 
     for (const sw of switches) {
-      const slug = extractEntityVmSlug(sw.entity_id);
+      const slug = extractEntityVmSlug(sw.entity_id, serverSlug, "switch");
+      const vmName =
+        typeof sw.attributes.vm_name === "string" && sw.attributes.vm_name.trim()
+          ? sw.attributes.vm_name.trim()
+          : undefined;
       const label = this.getWorkloadLabel(sw, "vm_name", slug, this.config.vm_labels);
-      const statusEntity = findMatchingVmEntity(statuses, sw, slug);
+      const statusEntity = findMatchingVmEntity(
+        statuses,
+        vmName,
+        slug,
+        serverSlug,
+        "status"
+      );
       const isAvailable = sw.state === "on" || sw.state === "off";
       const statusState = statusEntity?.state?.toLowerCase();
       const attrState =
@@ -316,9 +329,27 @@ export class UnraidVmCard extends BaseUnraidCard {
             : isStopped
               ? "Stopped"
               : this.formatState(sw);
-      const pauseEntity = findMatchingVmEntity(pauses, sw, slug);
-      const resumeEntity = findMatchingVmEntity(resumes, sw, slug);
-      const reboot = findMatchingVmEntity(reboots, sw, slug);
+      const pauseEntity = findMatchingVmEntity(
+        pauses,
+        vmName,
+        slug,
+        serverSlug,
+        "pause"
+      );
+      const resumeEntity = findMatchingVmEntity(
+        resumes,
+        vmName,
+        slug,
+        serverSlug,
+        "resume"
+      );
+      const reboot = findMatchingVmEntity(
+        reboots,
+        vmName,
+        slug,
+        serverSlug,
+        "reboot"
+      );
 
       list.push({
         id: slug,

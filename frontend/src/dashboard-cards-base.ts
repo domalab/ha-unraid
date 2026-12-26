@@ -5,6 +5,7 @@ import {
   type PropertyValues,
   type TemplateResult,
 } from "lit";
+import { toVmSlug } from "./card-utils";
 import { type CardConfig } from "./config";
 import { dashboardCardStyles } from "./dashboard-cards-styles";
 import {
@@ -171,6 +172,12 @@ export abstract class BaseUnraidCard extends LitElement {
       if (match) return match;
     }
     return devices[0];
+  }
+
+  /** Normalized slug of the active Unraid server name for entity ID matching. */
+  protected getServerSlug(): string {
+    const device = this.getActiveDevice();
+    return device?.name ? toVmSlug(device.name) : "";
   }
 
   /**
@@ -585,6 +592,14 @@ export abstract class BaseUnraidCard extends LitElement {
       }
     }
     return typeof window.confirm === "function" ? window.confirm(options.text) : false;
+  }
+
+  /** Set switch state explicitly to avoid TOCTOU inversions after confirmation waits */
+  protected async setSwitchState(entityId: string, turnOn: boolean): Promise<void> {
+    if (!this.hass || this.isReadOnly()) return;
+    await this.hass.callService("switch", turnOn ? "turn_on" : "turn_off", {
+      entity_id: entityId,
+    });
   }
 
   /** Toggle switch service call */

@@ -11,9 +11,14 @@ import { UnraidNetworkCard } from "../src/network-card";
 import { evaluateServerHealth } from "../src/server-health";
 import {
   evaluateDiskTemperature,
+  extractEntityVmSlug,
+  findMatchingVmEntity,
+  isProblemDiskStatus,
+  isProblemSmartStatus,
   isSsdOrNvme,
   parseByteSize,
   toCelsius,
+  toVmSlug,
 } from "../src/card-utils";
 import {
   assertCardConfig,
@@ -1418,7 +1423,7 @@ describe("dashboard accessibility and action safeguards", () => {
         expect(confirm).toHaveBeenCalledOnce();
         expect(hass.callService).toHaveBeenCalledTimes(accept ? 1 : 0);
         if (accept)
-          expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", {
+          expect(hass.callService).toHaveBeenCalledWith("switch", "turn_off", {
             entity_id: spec.entity,
           });
       }
@@ -1438,7 +1443,7 @@ describe("dashboard accessibility and action safeguards", () => {
         )!
         .click();
       expect(confirm).not.toHaveBeenCalled();
-      expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", {
+      expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", {
         entity_id: spec.entity,
       });
       vi.mocked(hass.callService).mockClear();
@@ -2419,7 +2424,7 @@ describe("Docker paused lifecycle and controls", () => {
     card.shadowRoot!.querySelector<HTMLButtonElement>('[aria-label="Stop Paused app"]')!.click();
     await Promise.resolve();
     expect(confirm).toHaveBeenCalledWith('Are you sure you want to stop container "Paused app"?');
-    expect(hass.callService).toHaveBeenLastCalledWith("switch", "toggle", { entity_id: "switch.cube_docker_container_sleeping" });
+    expect(hass.callService).toHaveBeenLastCalledWith("switch", "turn_off", { entity_id: "switch.cube_docker_container_sleeping" });
   });
   it.each(["pause", "unpause"] as const)("disables unavailable %s buttons and hides absent ones", async action => {
     const hass = dockerPauseHass();
@@ -2874,7 +2879,7 @@ describe("native HA confirmation dialogs (#512)", () => {
         return c;
       },
       selector: 'button[aria-label="Stop plex"]',
-      expectedService: ["switch", "toggle", { entity_id: "switch.cube_docker_container_plex" }],
+      expectedService: ["switch", "turn_off", { entity_id: "switch.cube_docker_container_plex" }],
     },
     {
       name: "Docker Pause (list)",
@@ -2914,7 +2919,7 @@ describe("native HA confirmation dialogs (#512)", () => {
         return c;
       },
       selector: 'button[aria-label="Stop Home Assistant"]',
-      expectedService: ["switch", "toggle", { entity_id: "switch.cube_virtual_machine_ha" }],
+      expectedService: ["switch", "turn_off", { entity_id: "switch.cube_virtual_machine_ha" }],
     },
     {
       name: "VM Reboot",
@@ -2934,7 +2939,7 @@ describe("native HA confirmation dialogs (#512)", () => {
         return c;
       },
       selector: 'button[aria-label="Cancel parity check"]',
-      expectedService: ["switch", "toggle", { entity_id: "switch.cube_parity_check" }],
+      expectedService: ["switch", "turn_off", { entity_id: "switch.cube_parity_check" }],
     },
   ])(
     "confirms $name via Home Assistant showConfirmationDialog and honors accept/dismiss",
@@ -3010,7 +3015,7 @@ describe("native HA confirmation dialogs (#512)", () => {
       browserConfirm.mockReturnValueOnce(true);
       btn.click();
       await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(1));
-      expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", {
+      expect(hass.callService).toHaveBeenCalledWith("switch", "turn_off", {
         entity_id: "switch.cube_parity_check",
       });
     }
@@ -3054,11 +3059,11 @@ describe("native HA confirmation dialogs (#512)", () => {
     expect(showConfirmationDialog).not.toHaveBeenCalled();
     expect(browserConfirm).not.toHaveBeenCalled();
     expect(hass.callService).toHaveBeenCalledTimes(6);
-    expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", { entity_id: "switch.cube_docker_container_backup" });
+    expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", { entity_id: "switch.cube_docker_container_backup" });
     expect(hass.callService).toHaveBeenCalledWith("button", "press", { entity_id: "button.cube_docker_container_unpause_sleeping" });
     expect(hass.callService).toHaveBeenCalledWith("button", "press", { entity_id: "button.cube_check_container_updates" });
-    expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", { entity_id: "switch.cube_virtual_machine_backup" });
-    expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", { entity_id: "switch.cube_parity_check" });
+    expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", { entity_id: "switch.cube_virtual_machine_backup" });
+    expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", { entity_id: "switch.cube_parity_check" });
     expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", { entity_id: "switch.cube_disk_disk1_spin" });
   });
 });
@@ -4825,7 +4830,7 @@ describe("Docker card ergonomics (#514)", () => {
       expect(hass.callService).toHaveBeenCalledWith("button", "press", {
         entity_id: "button.cube_docker_container_unpause_sleeping",
       });
-      expect(hass.callService).toHaveBeenCalledWith("switch", "toggle", {
+      expect(hass.callService).toHaveBeenCalledWith("switch", "turn_on", {
         entity_id: "switch.cube_docker_container_backup",
       });
 
@@ -7115,6 +7120,9 @@ describe("Code review hardening & edge cases (#511)", () => {
       await (card as unknown as { toggleEntity: (id: string) => Promise<void> }).toggleEntity(
         "switch.cube_docker_container_plex"
       );
+      await (
+        card as unknown as { setSwitchState: (id: string, turnOn: boolean) => Promise<void> }
+      ).setSwitchState("switch.cube_docker_container_plex", false);
       await (card as unknown as { pressButton: (id: string) => Promise<void> }).pressButton(
         "button.cube_docker_container_restart_plex"
       );
@@ -7593,21 +7601,56 @@ describe("Code review hardening & edge cases (#511)", () => {
       last_updated: "",
     });
 
-    it("ignores legacy parity_status on when status is running or paused", () => {
+    it("flags running or paused parity_status on with errors or omitted error count as error and zero-error legacy activity as warning", () => {
       for (const status of ["running", "PAUSED"]) {
-        const summary = evaluateServerHealth({
+        const withErrors = evaluateServerHealth({
+          parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", {
+            status,
+            errors: 3,
+          }),
+          diskHealthEntities: [],
+          diskUsageEntities: [],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(withErrors.severity).toBe("error");
+        expect(withErrors.checks[0]).toMatchObject({
+          id: "parity",
+          detail: "3 errors",
+          severity: "error",
+        });
+
+        const withoutErrorsAttr = evaluateServerHealth({
           parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", { status }),
           diskHealthEntities: [],
           diskUsageEntities: [],
           diskTempEntities: [],
           diskErrorEntities: [],
         });
-        expect(summary.severity).toBe("healthy");
-        expect(summary.checks[0]).toMatchObject({
+        expect(withoutErrorsAttr.severity).toBe("error");
+        expect(withoutErrorsAttr.checks[0]).toMatchObject({
           id: "parity",
-          detail: "Valid",
-          severity: "healthy",
+          detail: "Invalid",
+          severity: "error",
         });
+
+        const zeroErrorsLegacy = evaluateServerHealth({
+          parityStatus: mkEntity("binary_sensor.cube_parity_status", "on", {
+            status,
+            errors: 0,
+          }),
+          diskHealthEntities: [],
+          diskUsageEntities: [],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(zeroErrorsLegacy.severity).toBe("warning");
+        expect(zeroErrorsLegacy.checks[0]).toMatchObject({
+          id: "parity",
+          detail: "Status unknown",
+          severity: "warning",
+        });
+        expect(zeroErrorsLegacy.checks[0]?.detail).not.toBe("Valid");
       }
 
       const invalid = evaluateServerHealth({
@@ -7823,6 +7866,572 @@ describe("Code review hardening & edge cases (#511)", () => {
       expect(evaluateDiskTemperature(60, true)).toBe("normal");
       expect(evaluateDiskTemperature(61, true)).toBe("warning");
       expect(evaluateDiskTemperature(71, true)).toBe("critical");
+    });
+  });
+
+  describe("8. Greptile P1/P2 review fixes (#511)", () => {
+    const mkEntity = (
+      entity_id: string,
+      state: string,
+      attributes: Record<string, unknown> = {}
+    ) => ({
+      entity_id,
+      state,
+      attributes,
+      last_changed: "",
+      last_updated: "",
+    });
+
+    it("Issue 1: matches VM controls by entity kind so 'media' and 'Pause/Resume/Reboot media' never collide", async () => {
+      expect(toVmSlug("Pause media")).toBe("pause_media");
+      expect(extractEntityVmSlug("switch.cube_vm_media", "cube", "switch")).toBe("media");
+      expect(extractEntityVmSlug("switch.cube_vm_pause_media", "cube", "switch")).toBe(
+        "pause_media"
+      );
+      expect(extractEntityVmSlug("button.cube_pause_vm_media", "cube", "pause")).toBe("media");
+      expect(extractEntityVmSlug("button.cube_pause_vm_pause_media", "cube", "pause")).toBe(
+        "pause_media"
+      );
+      expect(extractEntityVmSlug("button.cube_vm_pause_ha", "cube", "pause")).toBe("ha");
+      expect(extractEntityVmSlug("button.cube_resume_vm_resume_media", "cube", "resume")).toBe(
+        "resume_media"
+      );
+      expect(extractEntityVmSlug("button.cube_reboot_vm_reboot_media", "cube", "reboot")).toBe(
+        "reboot_media"
+      );
+
+      const hass = createMockHass();
+      delete hass.states["switch.cube_virtual_machine_ha"];
+      delete hass.states["sensor.cube_virtual_machine_status_ha"];
+
+      // VMs: "media", "Pause media", "Resume media", "Reboot media", plus legacy fixture "Home Assistant"
+      hass.states["switch.cube_vm_media"] = mkEntity("switch.cube_vm_media", "on", {
+        vm_name: "media",
+        state: "running",
+      });
+      hass.states["switch.cube_vm_pause_media"] = mkEntity("switch.cube_vm_pause_media", "on", {
+        vm_name: "Pause media",
+        state: "running",
+      });
+      hass.states["switch.cube_vm_resume_media"] = mkEntity("switch.cube_vm_resume_media", "off", {
+        vm_name: "Resume media",
+        state: "paused",
+      });
+      hass.states["switch.cube_vm_reboot_media"] = mkEntity("switch.cube_vm_reboot_media", "on", {
+        vm_name: "Reboot media",
+        state: "running",
+      });
+      hass.states["switch.cube_virtual_machine_ha"] = mkEntity(
+        "switch.cube_virtual_machine_ha",
+        "on",
+        { vm_name: "Home Assistant", state: "running" }
+      );
+
+      // Put "media" buttons BEFORE "pause_media" buttons in states map (exact bug trigger!)
+      hass.states["button.cube_pause_vm_media"] = mkEntity("button.cube_pause_vm_media", "unknown");
+      hass.states["button.cube_resume_vm_media"] = mkEntity(
+        "button.cube_resume_vm_media",
+        "unknown"
+      );
+      hass.states["button.cube_reboot_vm_media"] = mkEntity(
+        "button.cube_reboot_vm_media",
+        "unknown"
+      );
+
+      hass.states["button.cube_pause_vm_pause_media"] = mkEntity(
+        "button.cube_pause_vm_pause_media",
+        "unknown"
+      );
+      hass.states["button.cube_resume_vm_pause_media"] = mkEntity(
+        "button.cube_resume_vm_pause_media",
+        "unknown"
+      );
+      hass.states["button.cube_reboot_vm_pause_media"] = mkEntity(
+        "button.cube_reboot_vm_pause_media",
+        "unknown"
+      );
+
+      hass.states["button.cube_resume_vm_resume_media"] = mkEntity(
+        "button.cube_resume_vm_resume_media",
+        "unknown"
+      );
+      hass.states["button.cube_reboot_vm_reboot_media"] = mkEntity(
+        "button.cube_reboot_vm_reboot_media",
+        "unknown"
+      );
+
+      // Legacy fixture button ID
+      hass.states["button.cube_vm_pause_ha"] = mkEntity("button.cube_vm_pause_ha", "unknown");
+
+      vi.spyOn(window, "confirm").mockReturnValue(true);
+
+      const card = new UnraidVmCard();
+      card.setConfig({ type: "custom:unraid-vm-card", view_mode: "list" });
+      card.hass = hass;
+      document.body.append(card);
+      await card.updateComplete;
+
+      // Pause "Pause media" -> must call button.cube_pause_vm_pause_media (NOT media)
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Pause Pause media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(1));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_pause_vm_pause_media",
+      });
+
+      // Pause "media" -> must call button.cube_pause_vm_media
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Pause media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(2));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_pause_vm_media",
+      });
+
+      // Reboot "Pause media" -> must call button.cube_reboot_vm_pause_media
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Reboot Pause media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(3));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_reboot_vm_pause_media",
+      });
+
+      // Resume "Resume media" -> must call button.cube_resume_vm_resume_media
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Resume Resume media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(4));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_resume_vm_resume_media",
+      });
+
+      // Reboot "Reboot media" -> must call button.cube_reboot_vm_reboot_media
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Reboot Reboot media"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(5));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_reboot_vm_reboot_media",
+      });
+
+      // Legacy fixture "Home Assistant" -> matches button.cube_vm_pause_ha via switchSlug fallback
+      card
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Pause Home Assistant"]')!
+        .click();
+      await vi.waitFor(() => expect(hass.callService).toHaveBeenCalledTimes(6));
+      expect(hass.callService).toHaveBeenLastCalledWith("button", "press", {
+        entity_id: "button.cube_vm_pause_ha",
+      });
+
+      // Also verify findMatchingVmEntity matches Resume on "Pause media" directly
+      const resumeMatch = findMatchingVmEntity(
+        [
+          hass.states["button.cube_resume_vm_media"]!,
+          hass.states["button.cube_resume_vm_pause_media"]!,
+        ],
+        "Pause media",
+        "pause_media",
+        "cube",
+        "resume"
+      );
+      expect(resumeMatch?.entity_id).toBe("button.cube_resume_vm_pause_media");
+    });
+
+    it("Issue 2: flags failed disk status and SMART failure when disk_health entity is absent/disabled", () => {
+      for (const badStatus of [
+        "DISK_DSBL",
+        "DISK_INVALID",
+        "DISK_WRONG",
+        "DISK_DSBL_NEW",
+        "DISK_NP_DSBL",
+        "DISK_MISSING",
+        "FAULT",
+        "FAILED",
+        "ERROR",
+      ]) {
+        expect(isProblemDiskStatus(badStatus)).toBe(true);
+        const summary = evaluateServerHealth({
+          diskHealthEntities: [],
+          diskUsageEntities: [
+            mkEntity("sensor.cube_disk_disk1_usage", "42", {
+              friendly_name: "Cube Disk disk1 usage",
+              device: "sdb",
+              status: badStatus,
+              num_errors: 0,
+              temperature_celsius: 32,
+              spin_state: "active",
+            }),
+          ],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(summary.severity).toBe("error");
+        expect(summary.summaryText).not.toBe("All systems healthy");
+        expect(summary.checks[0]).toMatchObject({
+          category: "disks",
+          label: "Disk 1",
+          detail: "Health problem",
+          severity: "error",
+          entityId: "sensor.cube_disk_disk1_usage",
+        });
+      }
+
+      // Healthy / empty slot statuses stay healthy
+      for (const okStatus of ["DISK_OK", "DISK_NP", "DISK_NP_MISSING"]) {
+        expect(isProblemDiskStatus(okStatus)).toBe(false);
+        const summary = evaluateServerHealth({
+          diskHealthEntities: [],
+          diskUsageEntities: [
+            mkEntity("sensor.cube_disk_disk1_usage", "42", {
+              friendly_name: "Cube Disk disk1 usage",
+              device: "sdb",
+              status: okStatus,
+              num_errors: 0,
+              temperature_celsius: 32,
+              spin_state: "active",
+            }),
+          ],
+          diskTempEntities: [],
+          diskErrorEntities: [],
+        });
+        expect(summary.severity).toBe("healthy");
+      }
+
+      // Problem status reported via disk_spin or disk_temperature also surfaces as error
+      const spinProblem = evaluateServerHealth({
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+        diskSpinEntities: [
+          mkEntity("switch.cube_disk_disk2_spin", "on", {
+            friendly_name: "Cube Disk disk2 spin",
+            device: "sdc",
+            status: "DISK_DSBL",
+          }),
+        ],
+      });
+      expect(spinProblem.severity).toBe("error");
+      expect(spinProblem.checks[0]?.entityId).toBe("switch.cube_disk_disk2_spin");
+
+      // SMART failure without disk_health entity
+      expect(isProblemSmartStatus("FAILED")).toBe(true);
+      expect(isProblemSmartStatus("PASSED")).toBe(false);
+      expect(isProblemSmartStatus("OK")).toBe(false);
+      const smartFail = evaluateServerHealth({
+        diskHealthEntities: [],
+        diskUsageEntities: [
+          mkEntity("sensor.cube_disk_disk1_usage", "42", {
+            friendly_name: "Cube Disk disk1 usage",
+            device: "sdb",
+            status: "DISK_OK",
+            smart_status: "FAILED",
+          }),
+        ],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(smartFail.severity).toBe("error");
+      expect(smartFail.checks[0]).toMatchObject({
+        category: "disks",
+        label: "Disk 1",
+        detail: "SMART error",
+        severity: "error",
+        entityId: "sensor.cube_disk_disk1_usage",
+      });
+    });
+
+    it("Issue 3: reports running parity errors and parity_valid attribute errors accurately", () => {
+      const validWithAttrErrors = evaluateServerHealth({
+        parityValid: mkEntity("binary_sensor.cube_parity_valid", "off", { errors: 2 }),
+        diskHealthEntities: [],
+        diskUsageEntities: [],
+        diskTempEntities: [],
+        diskErrorEntities: [],
+      });
+      expect(validWithAttrErrors.severity).toBe("warning");
+      expect(validWithAttrErrors.checks[0]).toMatchObject({
+        id: "parity",
+        detail: "2 errors",
+        severity: "warning",
+      });
+    });
+
+    it("Issue 4: uses switch.turn_off when entity flips to off mid-confirmation for Storage, Docker, and VM", async () => {
+      let resolveDialog!: (accepted: boolean) => void;
+      const showConfirmationDialog = vi.fn(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveDialog = resolve;
+          })
+      );
+      (window as unknown as { loadCardHelpers: () => Promise<unknown> }).loadCardHelpers =
+        vi.fn().mockResolvedValue({ showConfirmationDialog });
+
+      // 1. Storage Parity Cancel: flips to off while dialog is open -> MUST call switch.turn_off
+      const storageHass = createMockHass();
+      storageHass.states["switch.cube_parity_check"] = mkEntity("switch.cube_parity_check", "on");
+      storageHass.states["binary_sensor.cube_parity_check_running"] = mkEntity(
+        "binary_sensor.cube_parity_check_running",
+        "on",
+        { status: "running" }
+      );
+      const storageCard = new UnraidStorageCard();
+      storageCard.setConfig({ type: "custom:unraid-storage-card" });
+      storageCard.hass = storageHass;
+      document.body.append(storageCard);
+      await storageCard.updateComplete;
+
+      storageCard
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Cancel parity check"]')!
+        .click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(1));
+
+      // Parity check finishes while dialog is open
+      storageHass.states["switch.cube_parity_check"]!.state = "off";
+      storageHass.states["binary_sensor.cube_parity_check_running"]!.state = "off";
+      storageCard.hass = { ...storageHass };
+      await storageCard.updateComplete;
+
+      resolveDialog(true);
+      await vi.waitFor(() => expect(storageHass.callService).toHaveBeenCalledTimes(1));
+      expect(storageHass.callService).toHaveBeenCalledWith("switch", "turn_off", {
+        entity_id: "switch.cube_parity_check",
+      });
+
+      // 2. Docker Stop: flips to off while dialog is open -> MUST call switch.turn_off
+      const dockerHass = createMockHass();
+      const dockerCard = new UnraidDockerCard();
+      dockerCard.setConfig({ type: "custom:unraid-docker-card", view_mode: "list" });
+      dockerCard.hass = dockerHass;
+      document.body.append(dockerCard);
+      await dockerCard.updateComplete;
+
+      dockerCard
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Stop plex"]')!
+        .click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(2));
+
+      dockerHass.states["switch.cube_docker_container_plex"]!.state = "off";
+      dockerCard.hass = { ...dockerHass };
+      await dockerCard.updateComplete;
+
+      resolveDialog(true);
+      await vi.waitFor(() => expect(dockerHass.callService).toHaveBeenCalledTimes(1));
+      expect(dockerHass.callService).toHaveBeenCalledWith("switch", "turn_off", {
+        entity_id: "switch.cube_docker_container_plex",
+      });
+
+      // 3. VM Shut down: flips to off while dialog is open -> MUST call switch.turn_off
+      const vmHass = createMockHass();
+      const vmCard = new UnraidVmCard();
+      vmCard.setConfig({ type: "custom:unraid-vm-card", view_mode: "list" });
+      vmCard.hass = vmHass;
+      document.body.append(vmCard);
+      await vmCard.updateComplete;
+
+      vmCard
+        .shadowRoot!.querySelector<HTMLButtonElement>('button[aria-label="Stop Home Assistant"]')!
+        .click();
+      await vi.waitFor(() => expect(showConfirmationDialog).toHaveBeenCalledTimes(3));
+
+      vmHass.states["switch.cube_virtual_machine_ha"]!.state = "off";
+      vmCard.hass = { ...vmHass };
+      await vmCard.updateComplete;
+
+      resolveDialog(true);
+      await vi.waitFor(() => expect(vmHass.callService).toHaveBeenCalledTimes(1));
+      expect(vmHass.callService).toHaveBeenCalledWith("switch", "turn_off", {
+        entity_id: "switch.cube_virtual_machine_ha",
+      });
+    });
+
+    it("Issue 5: reports unknown health readings across all categories as warnings while keeping standby disk unknown temperature healthy", () => {
+      const cases: Array<{
+        name: string;
+        input: Parameters<typeof evaluateServerHealth>[0];
+        expectedId: string;
+      }> = [
+        {
+          name: "array_state unknown",
+          input: {
+            arrayState: mkEntity("sensor.cube_array_state", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "array",
+        },
+        {
+          name: "array_started unknown with array_state started",
+          input: {
+            arrayState: mkEntity("sensor.cube_array_state", "started"),
+            arrayStarted: mkEntity("binary_sensor.cube_array_started", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "array",
+        },
+        {
+          name: "array_state unknown with array_started on",
+          input: {
+            arrayState: mkEntity("sensor.cube_array_state", "unknown"),
+            arrayStarted: mkEntity("binary_sensor.cube_array_started", "on"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "array",
+        },
+        {
+          name: "parity_valid unknown",
+          input: {
+            parityValid: mkEntity("binary_sensor.cube_parity_valid", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "parity",
+        },
+        {
+          name: "parity_status unknown",
+          input: {
+            parityStatus: mkEntity("binary_sensor.cube_parity_status", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "parity",
+        },
+        {
+          name: "last_parity_check_errors unknown",
+          input: {
+            lastParityCheckErrors: mkEntity("sensor.cube_last_parity_check_errors", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "parity",
+        },
+        {
+          name: "disk_health unknown",
+          input: {
+            diskHealthEntities: [
+              mkEntity("binary_sensor.cube_disk_disk1_health", "unknown", {
+                friendly_name: "Cube Disk disk1 health",
+              }),
+            ],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "disk:token:disk1",
+        },
+        {
+          name: "notifications_unread_alert unknown",
+          input: {
+            unreadAlerts: mkEntity("sensor.cube_notifications_unread_alert", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "notifications",
+        },
+        {
+          name: "notifications_unread_warning unknown",
+          input: {
+            unreadWarnings: mkEntity("sensor.cube_notifications_unread_warning", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "notifications",
+        },
+        {
+          name: "notifications_unread_alert non-numeric",
+          input: {
+            unreadAlerts: mkEntity("sensor.cube_notifications_unread_alert", "not-a-number"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "notifications",
+        },
+        {
+          name: "ups_connected unknown",
+          input: {
+            upsConnected: mkEntity("binary_sensor.cube_ups_connected", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "ups",
+        },
+        {
+          name: "ups_status unknown",
+          input: {
+            upsStatus: mkEntity("sensor.cube_ups_status", "unknown"),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "ups",
+        },
+        {
+          name: "ups_status empty",
+          input: {
+            upsStatus: mkEntity("sensor.cube_ups_status", ""),
+            diskHealthEntities: [],
+            diskUsageEntities: [],
+            diskTempEntities: [],
+            diskErrorEntities: [],
+          },
+          expectedId: "ups",
+        },
+      ];
+
+      for (const { name, input, expectedId } of cases) {
+        const summary = evaluateServerHealth(input);
+        expect(summary.severity, name).toBe("warning");
+        expect(summary.summaryText, name).not.toBe("All systems healthy");
+        expect(summary.checks[0]?.id, name).toBe(expectedId);
+        expect(summary.checks[0]?.severity, name).toBe("warning");
+        expect(summary.checks[0]?.detail, name).not.toBe("Valid");
+        expect(summary.checks[0]?.detail, name).not.toBe("Online");
+      }
+
+      // Standby disk with unknown temperature MUST remain healthy
+      const standbyUnknownTemp = evaluateServerHealth({
+        diskHealthEntities: [
+          mkEntity("binary_sensor.cube_disk_disk1_health", "off", {
+            friendly_name: "Cube Disk disk1 health",
+            standby: true,
+          }),
+        ],
+        diskUsageEntities: [],
+        diskTempEntities: [
+          mkEntity("sensor.cube_disk_disk1_temperature", "unknown", {
+            friendly_name: "Cube Disk disk1 temperature",
+          }),
+        ],
+        diskErrorEntities: [],
+      });
+      expect(standbyUnknownTemp.severity).toBe("healthy");
+      expect(standbyUnknownTemp.summaryText).toBe("All systems healthy");
     });
   });
 });

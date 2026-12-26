@@ -328,7 +328,7 @@ test("uses native HA showConfirmationDialog for disruptive actions in compiled b
     .poll(() =>
       page.evaluate(() => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls)
     )
-    .toEqual([["switch", "toggle", { entity_id: "switch.cube_parity_check" }]]);
+    .toEqual([["switch", "turn_off", { entity_id: "switch.cube_parity_check" }]]);
 });
 
 test("supports read_only mode and protected workloads across cards and unified dashboard at 280px RTL (#512)", async ({

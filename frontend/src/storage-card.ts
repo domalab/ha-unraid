@@ -1,6 +1,8 @@
 import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import {
   evaluateDiskTemperature,
+  isProblemDiskStatus,
+  isProblemSmartStatus,
   isSsdOrNvme,
   parseByteSize,
   parseTemperatureReading,
@@ -411,7 +413,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
         usageSortValue: parseNumericUsage(u),
         temp: "*",
         errors: attrErrors,
-        health: "healthy",
+        health: isProblemSmartStatus(u.attributes.smart_status) ? "error" : "healthy",
         statusText: attrStatus,
         isSpinning: attrSpin,
         usedSpace,
@@ -460,7 +462,10 @@ export class UnraidStorageCard extends BaseUnraidCard {
         usageSortValue: null,
         temp: "*",
         errors: 0,
-        health: h.state === "on" ? "error" : "healthy",
+        health:
+          h.state === "on" || isProblemSmartStatus(h.attributes.smart_status)
+            ? "error"
+            : "healthy",
         statusText: attrStatus,
         isSpinning: attrSpin,
         usedBytes: null,
@@ -527,7 +532,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
         if (h.attributes.temperature !== undefined && disk.temp === "*") {
           applyTemperature(disk, celsiusReading(h.attributes.temperature));
         }
-        if (h.state === "on") {
+        if (h.state === "on" || isProblemSmartStatus(h.attributes.smart_status)) {
           disk.health = "error";
         }
       }
@@ -540,13 +545,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
       disk.isCache = disk.role === "cache";
       disk.isBoot = disk.role === "boot";
 
-      const status = (disk.statusText || "").toUpperCase();
-      const hasStatusError =
-        status.includes("ERR") ||
-        status.includes("WRONG") ||
-        status.includes("INVALID") ||
-        status.includes("DSBL") ||
-        status.includes("FAIL");
+      const hasStatusError = isProblemDiskStatus(disk.statusText);
 
       if (disk.health === "error" || hasStatusError || disk.errors >= 10) {
         disk.health = "error";
@@ -585,8 +584,10 @@ export class UnraidStorageCard extends BaseUnraidCard {
       if (!confirmed || this.isReadOnly()) {
         return;
       }
+      await this.setSwitchState(entityId, false);
+      return;
     }
-    await this.toggleEntity(entityId);
+    await this.setSwitchState(entityId, true);
   }
 
   private isUsable(entity?: { state?: string } | null): boolean {
