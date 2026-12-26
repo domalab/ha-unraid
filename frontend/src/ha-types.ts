@@ -41,6 +41,27 @@ export interface HomeAssistant {
   ) => Promise<unknown>;
 }
 
+export interface ConfirmationDialogParams {
+  title?: string;
+  text?: string;
+  confirmText?: string;
+  dismissText?: string;
+  destructive?: boolean;
+}
+
+export interface CardHelpers {
+  showConfirmationDialog?: (
+    element: HTMLElement,
+    dialogParams: ConfirmationDialogParams
+  ) => Promise<boolean>;
+}
+
+declare global {
+  interface Window {
+    loadCardHelpers?: () => Promise<CardHelpers>;
+  }
+}
+
 export function fireEvent(
   node: HTMLElement | Window,
   type: string,

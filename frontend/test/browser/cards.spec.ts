@@ -259,3 +259,206 @@ test("maps collision-suffixed disk metrics and native RAM without foreign networ
     )
   ).toEqual([]);
 });
+
+test("uses native HA showConfirmationDialog for disruptive actions in compiled bundle (#512)", async ({
+  page,
+}) => {
+  await page.goto("/test/browser/fixture.html");
+  await page.waitForFunction(
+    () => (window as unknown as { fixtureReady?: boolean }).fixtureReady
+  );
+
+  await page.evaluate(async () => {
+    const win = window as unknown as {
+      mockHass: HomeAssistant;
+      __dialogCalls: unknown[];
+      __dialogAccept: boolean;
+      loadCardHelpers: () => Promise<{
+        showConfirmationDialog: (el: HTMLElement, params: Record<string, unknown>) => Promise<boolean>;
+      }>;
+    };
+    win.__dialogCalls = [];
+    win.__dialogAccept = false;
+    win.loadCardHelpers = async () => ({
+      showConfirmationDialog: async (_el, params) => {
+        win.__dialogCalls.push(params);
+        return win.__dialogAccept;
+      },
+    });
+    win.mockHass.states["switch.cube_parity_check"] = {
+      entity_id: "switch.cube_parity_check",
+      state: "on",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    win.mockHass.states["binary_sensor.cube_parity_check_running"] = {
+      entity_id: "binary_sensor.cube_parity_check_running",
+      state: "on",
+      attributes: { status: "running" },
+      last_changed: "",
+      last_updated: "",
+    };
+    const storage = document.querySelector("#storage-card") as HTMLElement & {
+      hass: HomeAssistant;
+      updateComplete: Promise<boolean>;
+    };
+    storage.hass = { ...win.mockHass };
+    await storage.updateComplete;
+  });
+
+  // Dismissed native confirmation -> zero service calls
+  await page.locator("#docker-card").getByRole("button", { name: "Stop plex", exact: true }).click();
+  await page.locator("#vm-card").getByRole("button", { name: "Stop Home Assistant", exact: true }).click();
+  await page.locator("#storage-card").getByRole("button", { name: "Cancel parity check", exact: true }).click();
+
+  expect(
+    await page.evaluate(() => (window as unknown as { __dialogCalls: unknown[] }).__dialogCalls.length)
+  ).toBe(3);
+  expect(
+    await page.evaluate(() => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls)
+  ).toEqual([]);
+
+  // Accepted native confirmation -> executes service call
+  await page.evaluate(() => {
+    (window as unknown as { __dialogAccept: boolean }).__dialogAccept = true;
+  });
+  await page.locator("#storage-card").getByRole("button", { name: "Cancel parity check", exact: true }).click();
+  await expect
+    .poll(() =>
+      page.evaluate(() => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls)
+    )
+    .toEqual([["switch", "toggle", { entity_id: "switch.cube_parity_check" }]]);
+});
+
+test("supports read_only mode and protected workloads across cards and unified dashboard at 280px RTL (#512)", async ({
+  page,
+}) => {
+  await page.goto("/test/browser/fixture.html");
+  await page.waitForFunction(
+    () => (window as unknown as { fixtureReady?: boolean }).fixtureReady
+  );
+
+  await page.evaluate(async () => {
+    const win = window as unknown as {
+      mockHass: HomeAssistant;
+      __details: string[];
+    };
+    win.__details = [];
+    document.addEventListener("hass-more-info", (e) =>
+      win.__details.push((e as CustomEvent).detail.entityId)
+    );
+    win.mockHass.states["switch.cube_parity_check"] = {
+      entity_id: "switch.cube_parity_check",
+      state: "off",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+    win.mockHass.states["switch.cube_disk_cache_spin"] = {
+      entity_id: "switch.cube_disk_cache_spin",
+      state: "on",
+      attributes: {},
+      last_changed: "",
+      last_updated: "",
+    };
+
+    const storage = document.querySelector("#storage-card") as HTMLElement & {
+      setConfig: (c: unknown) => void;
+      hass: HomeAssistant;
+      updateComplete: Promise<boolean>;
+    };
+    storage.setConfig({ type: "custom:unraid-storage-card", read_only: true });
+    storage.hass = { ...win.mockHass };
+    await storage.updateComplete;
+
+    const docker = document.querySelector("#docker-card") as HTMLElement & {
+      setConfig: (c: unknown) => void;
+      hass: HomeAssistant;
+      updateComplete: Promise<boolean>;
+    };
+    docker.style.width = "280px";
+    docker.setConfig({
+      type: "custom:unraid-docker-card",
+      view_mode: "list",
+      protected_containers: ["plex"],
+    });
+    docker.hass = { ...win.mockHass };
+    await docker.updateComplete;
+
+    const vm = document.querySelector("#vm-card") as HTMLElement & {
+      setConfig: (c: unknown) => void;
+      hass: HomeAssistant;
+      updateComplete: Promise<boolean>;
+    };
+    vm.style.width = "280px";
+    vm.setConfig({
+      type: "custom:unraid-vm-card",
+      protected_vms: ["Home Assistant"],
+    });
+    vm.hass = { ...win.mockHass };
+    await vm.updateComplete;
+
+    const dashboard = document.querySelector("#dashboard-card") as HTMLElement & {
+      setConfig: (c: unknown) => void;
+      hass: HomeAssistant;
+      updateComplete: Promise<boolean>;
+    };
+    dashboard.setConfig({
+      type: "custom:unraid-dashboard-card",
+      read_only: true,
+      protected_containers: ["plex"],
+      protected_vms: ["Home Assistant"],
+    });
+    dashboard.hass = { ...win.mockHass };
+    await dashboard.updateComplete;
+
+    document.documentElement.dir = "rtl";
+  });
+
+  // Storage in read_only: zero buttons, static Active badge still visible
+  const storage = page.locator("#storage-card");
+  await expect(storage.locator("button")).toHaveCount(0);
+  await expect(storage.getByText("Active", { exact: true }).first()).toBeVisible();
+
+  // Protected Docker container: lock badge visible, power buttons hidden, more-info works, no RTL overflow
+  const docker = page.locator("#docker-card");
+  await expect(docker.getByRole("button", { name: "Stop plex", exact: true })).toHaveCount(0);
+  await expect(docker.locator(".protected-badge")).toHaveText(/Protected/);
+  await expect(docker.getByRole("button", { name: "Stop sleeping", exact: true })).toBeVisible();
+  await docker.getByRole("button", { name: /Show details for plex/ }).click();
+  expect(
+    await docker.locator("ha-card").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
+  ).toBe(true);
+
+  // Protected VM: lock badge visible, power buttons hidden, more-info works, no RTL overflow
+  const vm = page.locator("#vm-card");
+  await expect(vm.getByRole("button", { name: "Stop Home Assistant", exact: true })).toHaveCount(0);
+  await expect(vm.locator(".protected-badge")).toHaveText(/Protected/);
+  await vm.getByRole("button", { name: /Show details for Home Assistant/ }).click();
+  expect(
+    await vm.locator("ha-card").evaluate((el) => el.scrollWidth <= el.clientWidth + 1)
+  ).toBe(true);
+
+  expect(
+    await page.evaluate(() => (window as unknown as { __details: string[] }).__details)
+  ).toEqual(["switch.cube_docker_container_plex", "switch.cube_virtual_machine_ha"]);
+
+  // Dashboard propagates read_only + protected lists to embedded Docker & VMs tabs
+  const dashboard = page.locator("#dashboard-card");
+  await dashboard.getByRole("tab", { name: "Docker", exact: true }).click();
+  await expect(dashboard.locator("unraid-docker-card .protected-indicator")).toBeVisible();
+  await expect(
+    dashboard.locator("unraid-docker-card").getByRole("button", { name: "Stop sleeping", exact: true })
+  ).toHaveCount(0);
+
+  await dashboard.getByRole("tab", { name: "VMs", exact: true }).click();
+  await expect(dashboard.locator("unraid-vm-card .protected-badge")).toBeVisible();
+  await expect(
+    dashboard.locator("unraid-vm-card").getByRole("button", { name: "Stop Home Assistant", exact: true })
+  ).toHaveCount(0);
+
+  expect(
+    await page.evaluate(() => (window as unknown as { __serviceCalls: unknown[] }).__serviceCalls)
+  ).toEqual([]);
+});

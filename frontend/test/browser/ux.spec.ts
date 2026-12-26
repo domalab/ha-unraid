@@ -147,7 +147,7 @@ test("editors load Home Assistant's form and only show the fields that apply", a
     customElements.define("hui-button-card", ButtonCard);
 
     const result: Record<string, string[]> = {};
-    for (const type of ["docker", "vm", "server", "dashboard"]) {
+    for (const type of ["docker", "vm", "storage", "server", "dashboard"]) {
       const editor = document.createElement(
         `unraid-${type}-card-editor`
       ) as HTMLElement & {
@@ -168,10 +168,27 @@ test("editors load Home Assistant's form and only show the fields that apply", a
     return result;
   });
   expect(fields).toEqual({
-    docker: ["server", "title", "view_mode", "default_filter"],
-    vm: ["server", "title", "default_filter"],
+    docker: [
+      "server",
+      "title",
+      "view_mode",
+      "default_filter",
+      "read_only",
+      "protected_containers",
+    ],
+    vm: ["server", "title", "default_filter", "read_only", "protected_vms"],
+    storage: ["server", "title", "read_only"],
     server: ["server", "title", "show_system_info"],
-    dashboard: ["server", "title", "view_mode", "default_filter", "show_system_info"],
+    dashboard: [
+      "server",
+      "title",
+      "view_mode",
+      "default_filter",
+      "show_system_info",
+      "read_only",
+      "protected_containers",
+      "protected_vms",
+    ],
   });
 });
 

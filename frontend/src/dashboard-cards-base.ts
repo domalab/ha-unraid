@@ -522,6 +522,53 @@ export abstract class BaseUnraidCard extends LitElement {
     tabs[next]?.scrollIntoView({ block: "nearest", inline: "nearest" });
   }
 
+  /** Return true when this card is configured in read-only mode. */
+  protected isReadOnly(): boolean {
+    return this.config.read_only === true;
+  }
+
+  /** Build a normalized lookup set of protected workload names. */
+  protected getProtectedSet(list?: readonly unknown[]): Set<string> {
+    const names = new Set<string>();
+    if (!Array.isArray(list)) return names;
+    for (const item of list) {
+      if (typeof item === "string") {
+        const trimmed = item.trim();
+        if (trimmed) names.add(trimmed);
+      }
+    }
+    return names;
+  }
+
+  /** Confirm a disruptive action with Home Assistant's native dialog, falling back cleanly. */
+  protected async confirmAction(options: {
+    title: string;
+    text: string;
+    confirmText: string;
+    dismissText?: string;
+    destructive?: boolean;
+  }): Promise<boolean> {
+    if (typeof window.loadCardHelpers === "function") {
+      try {
+        const helpers = await window.loadCardHelpers();
+        if (typeof helpers?.showConfirmationDialog === "function") {
+          return Boolean(
+            await helpers.showConfirmationDialog(this, {
+              title: options.title,
+              text: options.text,
+              confirmText: options.confirmText,
+              dismissText: options.dismissText ?? "Cancel",
+              destructive: options.destructive ?? true,
+            })
+          );
+        }
+      } catch {
+        // Fall back to browser confirmation when card helpers are unavailable.
+      }
+    }
+    return typeof window.confirm === "function" ? window.confirm(options.text) : false;
+  }
+
   /** Toggle switch service call */
   protected async toggleEntity(entityId: string): Promise<void> {
     if (!this.hass) return;

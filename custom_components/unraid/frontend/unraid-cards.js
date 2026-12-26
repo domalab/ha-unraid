@@ -183,6 +183,18 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
     .badge-standby {
       background: color-mix(in srgb, var(--unraid-standby) 12%, var(--unraid-card-bg));
     }
+    .protected-badge {
+      background: color-mix(in srgb, var(--unraid-standby) 12%, var(--unraid-card-bg));
+      color: var(--unraid-text);
+    }
+    .protected-indicator {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--ha-space-1, 4px);
+      color: var(--unraid-subtext);
+      flex-shrink: 0;
+    }
     .pulse-dot {
       inline-size: var(--ha-space-2, 8px);
       block-size: var(--ha-space-2, 8px);
@@ -591,7 +603,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         scroll-behavior: auto !important;
       }
     }
-  `];function K(e,t,n,r){let i=new CustomEvent(t,{bubbles:r?.bubbles??!0,cancelable:!!r?.cancelable,composed:r?.composed??!0,detail:n});return e.dispatchEvent(i),i}var q=`M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z`,Fe=`M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z`,Ie=`M21.81 10.25C21.75 10.21 21.25 9.82 20.17 9.82C19.89 9.82 19.61 9.85 19.33 9.9C19.12 8.5 17.95 7.79 17.9 7.76L17.61 7.59L17.43 7.86C17.19 8.22 17 8.63 16.92 9.05C16.72 9.85 16.84 10.61 17.25 11.26C16.76 11.54 15.96 11.61 15.79 11.61H2.62C2.28 11.61 2 11.89 2 12.24C2 13.39 2.18 14.54 2.58 15.62C3.03 16.81 3.71 17.69 4.58 18.23C5.56 18.83 7.17 19.17 9 19.17C9.79 19.17 10.61 19.1 11.42 18.95C12.54 18.75 13.62 18.36 14.61 17.79C15.43 17.32 16.16 16.72 16.78 16C17.83 14.83 18.45 13.5 18.9 12.35H19.09C20.23 12.35 20.94 11.89 21.33 11.5C21.59 11.26 21.78 10.97 21.92 10.63L22 10.39L21.81 10.25M3.85 11.24H5.61C5.69 11.24 5.77 11.17 5.77 11.08V9.5C5.77 9.42 5.7 9.34 5.61 9.34H3.85C3.76 9.34 3.69 9.41 3.69 9.5V11.08C3.7 11.17 3.76 11.24 3.85 11.24M6.28 11.24H8.04C8.12 11.24 8.2 11.17 8.2 11.08V9.5C8.2 9.42 8.13 9.34 8.04 9.34H6.28C6.19 9.34 6.12 9.41 6.12 9.5V11.08C6.13 11.17 6.19 11.24 6.28 11.24M8.75 11.24H10.5C10.6 11.24 10.67 11.17 10.67 11.08V9.5C10.67 9.42 10.61 9.34 10.5 9.34H8.75C8.67 9.34 8.6 9.41 8.6 9.5V11.08C8.6 11.17 8.66 11.24 8.75 11.24M11.19 11.24H12.96C13.04 11.24 13.11 11.17 13.11 11.08V9.5C13.11 9.42 13.05 9.34 12.96 9.34H11.19C11.11 9.34 11.04 9.41 11.04 9.5V11.08C11.04 11.17 11.11 11.24 11.19 11.24M6.28 9H8.04C8.12 9 8.2 8.91 8.2 8.82V7.25C8.2 7.16 8.13 7.09 8.04 7.09H6.28C6.19 7.09 6.12 7.15 6.12 7.25V8.82C6.13 8.91 6.19 9 6.28 9M8.75 9H10.5C10.6 9 10.67 8.91 10.67 8.82V7.25C10.67 7.16 10.61 7.09 10.5 7.09H8.75C8.67 7.09 8.6 7.15 8.6 7.25V8.82C8.6 8.91 8.66 9 8.75 9M11.19 9H12.96C13.04 9 13.11 8.91 13.11 8.82V7.25C13.11 7.16 13.04 7.09 12.96 7.09H11.19C11.11 7.09 11.04 7.15 11.04 7.25V8.82C11.04 8.91 11.11 9 11.19 9M11.19 6.72H12.96C13.04 6.72 13.11 6.65 13.11 6.56V5C13.11 4.9 13.04 4.83 12.96 4.83H11.19C11.11 4.83 11.04 4.89 11.04 5V6.56C11.04 6.64 11.11 6.72 11.19 6.72M13.65 11.24H15.41C15.5 11.24 15.57 11.17 15.57 11.08V9.5C15.57 9.42 15.5 9.34 15.41 9.34H13.65C13.57 9.34 13.5 9.41 13.5 9.5V11.08C13.5 11.17 13.57 11.24 13.65 11.24`,Le=`M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z`,Re=`M7,15H9V18H11V15H13V18H15V15H17V18H19V9H15V6H9V9H5V18H7V15M4.38,3H19.63C20.94,3 22,4.06 22,5.38V19.63A2.37,2.37 0 0,1 19.63,22H4.38C3.06,22 2,20.94 2,19.63V5.38C2,4.06 3.06,3 4.38,3Z`,ze=`M7,2V13H10V22L17,10H13L17,2H7Z`,Be=`M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z`,Ve=`M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,4A6,6 0 0,0 6,10C6,13.31 8.69,16 12.1,16L11.22,13.77C10.95,13.29 11.11,12.68 11.59,12.4L12.45,11.9C12.93,11.63 13.54,11.79 13.82,12.27L15.74,14.69C17.12,13.59 18,11.9 18,10A6,6 0 0,0 12,4M12,9A1,1 0 0,1 13,10A1,1 0 0,1 12,11A1,1 0 0,1 11,10A1,1 0 0,1 12,9M7,18A1,1 0 0,0 6,19A1,1 0 0,0 7,20A1,1 0 0,0 8,19A1,1 0 0,0 7,18M12.09,13.27L14.58,19.58L17.17,18.08L12.95,12.77L12.09,13.27Z`,He=`M4,1C2.89,1 2,1.89 2,3V7C2,8.11 2.89,9 4,9H1V11H13V9H10C11.11,9 12,8.11 12,7V3C12,1.89 11.11,1 10,1H4M4,3H10V7H4V3M3,13V18L3,20H10V18H5V13H3M14,13C12.89,13 12,13.89 12,15V19C12,20.11 12.89,21 14,21H11V23H23V21H20C21.11,21 22,20.11 22,19V15C22,13.89 21.11,13 20,13H14M14,15H20V19H14V15Z`,Ue=`M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z`,We=`M14,19H18V5H14M6,19H10V5H6V19Z`,Ge=`M8,5.14V19.14L19,12.14L8,5.14Z`,Ke=`M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13`,qe=`M12,4C14.1,4 16.1,4.8 17.6,6.3C20.7,9.4 20.7,14.5 17.6,17.6C15.8,19.5 13.3,20.2 10.9,19.9L11.4,17.9C13.1,18.1 14.9,17.5 16.2,16.2C18.5,13.9 18.5,10.1 16.2,7.7C15.1,6.6 13.5,6 12,6V10.6L7,5.6L12,0.6V4M6.3,17.6C3.7,15 3.3,11 5.1,7.9L6.6,9.4C5.5,11.6 5.9,14.4 7.8,16.2C8.3,16.7 8.9,17.1 9.6,17.4L9,19.4C8,19 7.1,18.4 6.3,17.6Z`,Je=`M4,1H20A1,1 0 0,1 21,2V6A1,1 0 0,1 20,7H4A1,1 0 0,1 3,6V2A1,1 0 0,1 4,1M4,9H20A1,1 0 0,1 21,10V14A1,1 0 0,1 20,15H4A1,1 0 0,1 3,14V10A1,1 0 0,1 4,9M4,17H20A1,1 0 0,1 21,18V22A1,1 0 0,1 20,23H4A1,1 0 0,1 3,22V18A1,1 0 0,1 4,17M9,5H10V3H9V5M9,13H10V11H9V13M9,21H10V19H9V21M5,3V5H7V3H5M5,11V13H7V11H5M5,19V21H7V19H5Z`,Ye=`M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5M11,7H13V13H11M11,15H13V17H11`,Xe=`M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z`,Ze=`M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z`,Qe=`M8 15C8.55 15 9 15.45 9 16C9 16.55 8.55 17 8 17C7.45 17 7 16.55 7 16C7 15.45 7.45 15 8 15M15.07 4.69L16.5 6.1L15.07 7.5L13.66 6.1L15.07 4.69M17.9 7.5L19.31 8.93L17.9 10.34L16.5 8.93L17.9 7.5M8 13C6.34 13 5 14.34 5 16C5 17.66 6.34 19 8 19C9.66 19 11 17.66 11 16C11 14.34 9.66 13 8 13M9.77 4.33L10.5 5.08L14.29 1.29C14.47 1.11 14.72 1 15 1C15.28 1 15.53 1.11 15.71 1.29L22.78 8.36L22.78 8.37C22.92 8.54 23 8.76 23 9C23 9.3 22.87 9.57 22.66 9.76L22.66 9.76L18.93 13.5L19.67 14.23L12.95 20.95C11.68 22.22 9.93 23 8 23C4.13 23 1 19.87 1 16C1 14.07 1.78 12.32 3.05 11.05L9.77 4.33M20.59 9L15 3.41L11.93 6.5L17.5 12.08L20.59 9Z`,$e=`M3,11H11V3H3M3,21H11V13H3M13,21H21V13H13M13,3V11H21V3`,et=`M9,5V9H21V5M9,19H21V15H9M9,14H21V10H9M4,9H8V5H4M4,19H8V15H4M4,14H8V10H4V14Z`;function J(e,t=20,n=`icon`){return z`
+  `];function K(e,t,n,r){let i=new CustomEvent(t,{bubbles:r?.bubbles??!0,cancelable:!!r?.cancelable,composed:r?.composed??!0,detail:n});return e.dispatchEvent(i),i}var q=`M13,13H11V7H13M13,17H11V15H13M12,2A10,10 0 0,0 2,12A10,10 0 0,0 12,22A10,10 0 0,0 22,12A10,10 0 0,0 12,2Z`,Fe=`M12 2C6.5 2 2 6.5 2 12S6.5 22 12 22 22 17.5 22 12 17.5 2 12 2M10 17L5 12L6.41 10.59L10 14.17L17.59 6.58L19 8L10 17Z`,Ie=`M21.81 10.25C21.75 10.21 21.25 9.82 20.17 9.82C19.89 9.82 19.61 9.85 19.33 9.9C19.12 8.5 17.95 7.79 17.9 7.76L17.61 7.59L17.43 7.86C17.19 8.22 17 8.63 16.92 9.05C16.72 9.85 16.84 10.61 17.25 11.26C16.76 11.54 15.96 11.61 15.79 11.61H2.62C2.28 11.61 2 11.89 2 12.24C2 13.39 2.18 14.54 2.58 15.62C3.03 16.81 3.71 17.69 4.58 18.23C5.56 18.83 7.17 19.17 9 19.17C9.79 19.17 10.61 19.1 11.42 18.95C12.54 18.75 13.62 18.36 14.61 17.79C15.43 17.32 16.16 16.72 16.78 16C17.83 14.83 18.45 13.5 18.9 12.35H19.09C20.23 12.35 20.94 11.89 21.33 11.5C21.59 11.26 21.78 10.97 21.92 10.63L22 10.39L21.81 10.25M3.85 11.24H5.61C5.69 11.24 5.77 11.17 5.77 11.08V9.5C5.77 9.42 5.7 9.34 5.61 9.34H3.85C3.76 9.34 3.69 9.41 3.69 9.5V11.08C3.7 11.17 3.76 11.24 3.85 11.24M6.28 11.24H8.04C8.12 11.24 8.2 11.17 8.2 11.08V9.5C8.2 9.42 8.13 9.34 8.04 9.34H6.28C6.19 9.34 6.12 9.41 6.12 9.5V11.08C6.13 11.17 6.19 11.24 6.28 11.24M8.75 11.24H10.5C10.6 11.24 10.67 11.17 10.67 11.08V9.5C10.67 9.42 10.61 9.34 10.5 9.34H8.75C8.67 9.34 8.6 9.41 8.6 9.5V11.08C8.6 11.17 8.66 11.24 8.75 11.24M11.19 11.24H12.96C13.04 11.24 13.11 11.17 13.11 11.08V9.5C13.11 9.42 13.05 9.34 12.96 9.34H11.19C11.11 9.34 11.04 9.41 11.04 9.5V11.08C11.04 11.17 11.11 11.24 11.19 11.24M6.28 9H8.04C8.12 9 8.2 8.91 8.2 8.82V7.25C8.2 7.16 8.13 7.09 8.04 7.09H6.28C6.19 7.09 6.12 7.15 6.12 7.25V8.82C6.13 8.91 6.19 9 6.28 9M8.75 9H10.5C10.6 9 10.67 8.91 10.67 8.82V7.25C10.67 7.16 10.61 7.09 10.5 7.09H8.75C8.67 7.09 8.6 7.15 8.6 7.25V8.82C8.6 8.91 8.66 9 8.75 9M11.19 9H12.96C13.04 9 13.11 8.91 13.11 8.82V7.25C13.11 7.16 13.04 7.09 12.96 7.09H11.19C11.11 7.09 11.04 7.15 11.04 7.25V8.82C11.04 8.91 11.11 9 11.19 9M11.19 6.72H12.96C13.04 6.72 13.11 6.65 13.11 6.56V5C13.11 4.9 13.04 4.83 12.96 4.83H11.19C11.11 4.83 11.04 4.89 11.04 5V6.56C11.04 6.64 11.11 6.72 11.19 6.72M13.65 11.24H15.41C15.5 11.24 15.57 11.17 15.57 11.08V9.5C15.57 9.42 15.5 9.34 15.41 9.34H13.65C13.57 9.34 13.5 9.41 13.5 9.5V11.08C13.5 11.17 13.57 11.24 13.65 11.24`,Le=`M5,20H19V18H5M19,9H15V3H9V9H5L12,16L19,9Z`,Re=`M7,15H9V18H11V15H13V18H15V15H17V18H19V9H15V6H9V9H5V18H7V15M4.38,3H19.63C20.94,3 22,4.06 22,5.38V19.63A2.37,2.37 0 0,1 19.63,22H4.38C3.06,22 2,20.94 2,19.63V5.38C2,4.06 3.06,3 4.38,3Z`,ze=`M7,2V13H10V22L17,10H13L17,2H7Z`,Be=`M10,4H4C2.89,4 2,4.89 2,6V18A2,2 0 0,0 4,20H20A2,2 0 0,0 22,18V8C22,6.89 21.1,6 20,6H12L10,4Z`,Ve=`M6,2H18A2,2 0 0,1 20,4V20A2,2 0 0,1 18,22H6A2,2 0 0,1 4,20V4A2,2 0 0,1 6,2M12,4A6,6 0 0,0 6,10C6,13.31 8.69,16 12.1,16L11.22,13.77C10.95,13.29 11.11,12.68 11.59,12.4L12.45,11.9C12.93,11.63 13.54,11.79 13.82,12.27L15.74,14.69C17.12,13.59 18,11.9 18,10A6,6 0 0,0 12,4M12,9A1,1 0 0,1 13,10A1,1 0 0,1 12,11A1,1 0 0,1 11,10A1,1 0 0,1 12,9M7,18A1,1 0 0,0 6,19A1,1 0 0,0 7,20A1,1 0 0,0 8,19A1,1 0 0,0 7,18M12.09,13.27L14.58,19.58L17.17,18.08L12.95,12.77L12.09,13.27Z`,He=`M4,1C2.89,1 2,1.89 2,3V7C2,8.11 2.89,9 4,9H1V11H13V9H10C11.11,9 12,8.11 12,7V3C12,1.89 11.11,1 10,1H4M4,3H10V7H4V3M3,13V18L3,20H10V18H5V13H3M14,13C12.89,13 12,13.89 12,15V19C12,20.11 12.89,21 14,21H11V23H23V21H20C21.11,21 22,20.11 22,19V15C22,13.89 21.11,13 20,13H14M14,15H20V19H14V15Z`,Ue=`M12,17C10.89,17 10,16.1 10,15C10,13.89 10.89,13 12,13A2,2 0 0,1 14,15A2,2 0 0,1 12,17M18,20V10H6V20H18M18,8A2,2 0 0,1 20,10V20A2,2 0 0,1 18,22H6C4.89,22 4,21.1 4,20V10C4,8.89 4.89,8 6,8H7V6A5,5 0 0,1 12,1A5,5 0 0,1 17,6V8H18M12,3A3,3 0 0,0 9,6V8H15V6A3,3 0 0,0 12,3Z`,We=`M21,16H3V4H21M21,2H3C1.89,2 1,2.89 1,4V16A2,2 0 0,0 3,18H10V20H8V22H16V20H14V18H21A2,2 0 0,0 23,16V4C23,2.89 22.1,2 21,2Z`,Ge=`M14,19H18V5H14M6,19H10V5H6V19Z`,Ke=`M8,5.14V19.14L19,12.14L8,5.14Z`,qe=`M16.56,5.44L15.11,6.89C16.84,7.94 18,9.83 18,12A6,6 0 0,1 12,18A6,6 0 0,1 6,12C6,9.83 7.16,7.94 8.88,6.88L7.44,5.44C5.36,6.88 4,9.28 4,12A8,8 0 0,0 12,20A8,8 0 0,0 20,12C20,9.28 18.64,6.88 16.56,5.44M13,3H11V13H13`,Je=`M12,4C14.1,4 16.1,4.8 17.6,6.3C20.7,9.4 20.7,14.5 17.6,17.6C15.8,19.5 13.3,20.2 10.9,19.9L11.4,17.9C13.1,18.1 14.9,17.5 16.2,16.2C18.5,13.9 18.5,10.1 16.2,7.7C15.1,6.6 13.5,6 12,6V10.6L7,5.6L12,0.6V4M6.3,17.6C3.7,15 3.3,11 5.1,7.9L6.6,9.4C5.5,11.6 5.9,14.4 7.8,16.2C8.3,16.7 8.9,17.1 9.6,17.4L9,19.4C8,19 7.1,18.4 6.3,17.6Z`,Ye=`M4,1H20A1,1 0 0,1 21,2V6A1,1 0 0,1 20,7H4A1,1 0 0,1 3,6V2A1,1 0 0,1 4,1M4,9H20A1,1 0 0,1 21,10V14A1,1 0 0,1 20,15H4A1,1 0 0,1 3,14V10A1,1 0 0,1 4,9M4,17H20A1,1 0 0,1 21,18V22A1,1 0 0,1 20,23H4A1,1 0 0,1 3,22V18A1,1 0 0,1 4,17M9,5H10V3H9V5M9,13H10V11H9V13M9,21H10V19H9V21M5,3V5H7V3H5M5,11V13H7V11H5M5,19V21H7V19H5Z`,Xe=`M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5M11,7H13V13H11M11,15H13V17H11`,Ze=`M10,17L6,13L7.41,11.59L10,14.17L16.59,7.58L18,9M12,1L3,5V11C3,16.55 6.84,21.74 12,23C17.16,21.74 21,16.55 21,11V5L12,1Z`,Qe=`M9,16V10H5L12,3L19,10H15V16H9M5,20V18H19V20H5Z`,$e=`M8 15C8.55 15 9 15.45 9 16C9 16.55 8.55 17 8 17C7.45 17 7 16.55 7 16C7 15.45 7.45 15 8 15M15.07 4.69L16.5 6.1L15.07 7.5L13.66 6.1L15.07 4.69M17.9 7.5L19.31 8.93L17.9 10.34L16.5 8.93L17.9 7.5M8 13C6.34 13 5 14.34 5 16C5 17.66 6.34 19 8 19C9.66 19 11 17.66 11 16C11 14.34 9.66 13 8 13M9.77 4.33L10.5 5.08L14.29 1.29C14.47 1.11 14.72 1 15 1C15.28 1 15.53 1.11 15.71 1.29L22.78 8.36L22.78 8.37C22.92 8.54 23 8.76 23 9C23 9.3 22.87 9.57 22.66 9.76L22.66 9.76L18.93 13.5L19.67 14.23L12.95 20.95C11.68 22.22 9.93 23 8 23C4.13 23 1 19.87 1 16C1 14.07 1.78 12.32 3.05 11.05L9.77 4.33M20.59 9L15 3.41L11.93 6.5L17.5 12.08L20.59 9Z`,et=`M3,11H11V3H3M3,21H11V13H3M13,21H21V13H13M13,3V11H21V3`,tt=`M9,5V9H21V5M9,19H21V15H9M9,14H21V10H9M4,9H8V5H4M4,19H8V15H4M4,14H8V10H4V14Z`;function J(e,t=20,n=`icon`){return z`
     <svg
       aria-hidden="true"
       focusable="false"
@@ -601,7 +613,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
     >
       <path d="${e}" fill="currentColor"></path>
     </svg>
-  `}var Y=class extends G{static styles=Pe;static editorTag=``;static async getConfigElement(){return document.createElement(this.editorTag)}static properties={hass:{attribute:!1},config:{attribute:!1}};_activeTabStripTouchIds=new Set;_tabStripTouchActive=!1;_isolatingTabStripTouch=!1;tabStripTouchListener={passive:!0,handleEvent:e=>{let t=e.currentTarget,n=!!(t&&t.scrollWidth>t.clientWidth),r=`changedTouches`in e?e.changedTouches:void 0;if(e.type===`touchstart`){if(this._tabStripTouchActive||(this._tabStripTouchActive=!0,this._isolatingTabStripTouch=n),r)for(let e of Array.from(r))this._activeTabStripTouchIds.add(e.identifier);this._isolatingTabStripTouch&&e.stopPropagation()}else if((this._tabStripTouchActive?this._isolatingTabStripTouch:n)&&e.stopPropagation(),e.type===`touchend`||e.type===`touchcancel`){if(r&&r.length>0)for(let e of Array.from(r))this._activeTabStripTouchIds.delete(e.identifier);else this._activeTabStripTouchIds.clear();this._activeTabStripTouchIds.size===0&&(this._tabStripTouchActive=!1,this._isolatingTabStripTouch=!1)}}};constructor(){super(),this.config={type:``}}willUpdate(e){super.willUpdate(e),e.has(`config`)&&(this.config.embedded?this.setAttribute(`embedded`,``):this.removeAttribute(`embedded`))}setConfig(e){if(!e||typeof e.type!=`string`)throw Error(`Invalid card configuration`);this.config={...e},this.config.embedded?this.setAttribute(`embedded`,``):this.removeAttribute(`embedded`)}getCardSize(){return 4}getWorkloadLabel(e,t,n,r){let i=e.attributes[t],a=typeof i==`string`&&i.trim()?i:void 0,o=r?.[a??n],s=this.hass?.formatEntityName?.(e)??e.attributes.friendly_name,c=a??(typeof s==`string`&&s.trim()?s:n);return{name:typeof o==`string`&&o.trim()?o:c,rawName:c}}getGridOptions(){return{columns:12,min_columns:6}}getUnraidDevices(){return this.hass?.devices?Object.values(this.hass.devices).filter(e=>e.identifiers?.some(([e])=>e===`unraid`)):[]}getActiveDevice(){let e=this.getUnraidDevices();if(e.length!==0){if(this.config.server){let t=e.find(e=>e.id===this.config.server||e.name?.toLowerCase()===this.config.server?.toLowerCase()||e.name_by_user?.toLowerCase()===this.config.server?.toLowerCase());if(t)return t}return e[0]}}getEntity(e,t){if(!this.hass?.states)return;let n=this.getActiveDevice(),r=n?.id;if(this.hass.entities&&r){for(let n of Object.values(this.hass.entities))if(n.device_id===r&&n.translation_key===e&&(!t||n.entity_id.startsWith(`${t}.`))){let e=this.hass.states[n.entity_id];if(e)return e}}return Object.values(this.hass.states).find(r=>{if(t&&!r.entity_id.startsWith(`${t}.`))return!1;if(this.hass?.entities){let e=this.hass.entities[r.entity_id];if(e&&e.platform!==`unraid`)return!1}let i=r.entity_id.split(`.`)[1]||``,a=i.endsWith(`_${e}`)||i===e||e===`uptime`&&(i.endsWith(`_up_since`)||i===`up_since`)||e===`network_interface_ip`&&i.includes(`_network_`)&&(i.endsWith(`_ip`)||i.endsWith(`_ip_address`));if(n?.name){let e=n.name.toLowerCase().replace(/[^a-z0-9]/g,`_`);return a&&i.includes(e)}return a})}getNetworkInterfaces(){if(!this.hass?.states)return[];let e=this.getActiveDevice(),t=e?.name?e.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0,n=new Map;for(let[r,i]of Object.entries(this.hass.states)){let a=this.hass.entities?.[r];if(a?.platform&&a.platform!==`unraid`||e&&a?.device_id&&a.device_id!==e.id||t&&!r.includes(t))continue;let o=r.match(/_network_([a-zA-Z0-9_-]+)_(inbound(?:_throughput)?|outbound(?:_throughput)?|rx(?:_throughput)?|tx(?:_throughput)?|speed|ip|ip_address|link)$/i);if(!o||!o[1]||!o[2])continue;let s=o[1],c=o[2].toLowerCase();n.has(s)||n.set(s,{name:s,displayName:s.toUpperCase()});let l=n.get(s);c.startsWith(`inbound`)||c.startsWith(`rx`)?l.rx=i:c.startsWith(`outbound`)||c.startsWith(`tx`)?l.tx=i:c===`speed`?l.speed=i:c===`ip`||c===`ip_address`?l.ip=i:c===`link`&&(l.link=i)}return Array.from(n.values()).sort((e,t)=>e.name.localeCompare(t.name,void 0,{numeric:!0}))}getBootDiskEntity(){if(!this.hass?.states)return;let e=this.getActiveDevice(),t=e?.name?e.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0;return Object.values(this.hass.states).find(e=>!e.entity_id.startsWith(`sensor.`)||t&&!e.entity_id.includes(t)?!1:(e.entity_id.includes(`_disk_flash_`)||e.entity_id.includes(`_disk_boot_`))&&e.entity_id.endsWith(`_usage`))}getEntities(e,t){if(!this.hass?.states)return[];let n=this.getActiveDevice(),r=n?.id;if(this.hass.entities&&r){let n=[];for(let i of Object.values(this.hass.entities))if(i.device_id===r&&i.translation_key===e&&(!t||i.entity_id.startsWith(`${t}.`))){let e=this.hass.states[i.entity_id];e&&n.push(e)}if(n.length>0)return n}let i=n?.name?n.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0,a=t=>{if(this.hass?.entities){let e=this.hass.entities[t.entity_id];if(e&&e.platform!==`unraid`)return!1}if(e===`disk_usage`)return(t.entity_id.includes(`_disk_`)||t.entity_id.includes(`_cache`)||t.entity_id.includes(`_parity`)||t.entity_id.includes(`_boot`)||t.entity_id.includes(`_flash`))&&/_usage(?:_\d+)?$/.test(t.entity_id)&&!t.entity_id.includes(`_array_usage`)&&!t.entity_id.includes(`_share_`);if(e===`disk_temperature`)return(t.entity_id.includes(`_disk_`)||t.entity_id.includes(`_cache`)||t.entity_id.includes(`_parity`)||t.entity_id.includes(`_boot`))&&/_(?:temperature|temp)(?:_\d+)?$/.test(t.entity_id);if(e===`disk_spin`)return(t.entity_id.includes(`_disk_`)||t.entity_id.includes(`_cache`)||t.entity_id.includes(`_parity`))&&/_spin(?:_\d+)?$/.test(t.entity_id);if(e===`disk_health`)return(t.entity_id.includes(`_disk_`)||t.entity_id.includes(`_cache`)||t.entity_id.includes(`_parity`)||t.entity_id.includes(`_boot`))&&/_health(?:_\d+)?$/.test(t.entity_id);if(e===`share_usage`||e===`share`)return t.entity_id.includes(`_share_`)&&t.entity_id.endsWith(`_usage`);let n=t.entity_id.split(`.`)[1]||``;return n===e||n.endsWith(`_${e}`)||n.includes(`_${e}_`)||n.startsWith(`${e}_`)},o=Object.values(this.hass.states),s=t?o.filter(e=>e.entity_id.startsWith(`${t}.`)):o;return i?s.filter(e=>e.entity_id.includes(i)&&a(e)):s.filter(e=>a(e))}findEntity(e){if(this.hass?.states)return typeof e==`string`?this.hass.states[e]:Object.values(this.hass.states).find(t=>e.test(t.entity_id))}numericStateText(e){if(!e?.state.trim()||!Number.isFinite(Number(e.state)))return;if(this.hass?.formatEntityState)return this.hass.formatEntityState(e);let t=e.attributes.unit_of_measurement;return`${e.state}${typeof t==`string`&&t.trim()?` ${t}`:``}`}rateText(e){if(!e?.state.trim())return;let t=Number(e.state);if(!Number.isFinite(t))return;if(this.hass?.formatEntityState)return this.hass.formatEntityState(t<0?{...e,state:`0`}:e);let n=Math.max(0,t),r=e.attributes.unit_of_measurement,i=typeof r==`string`?r.trim():``;if(!i)return n<.1?`${(n*1e3).toFixed(1)} kB/s`:`${n.toFixed(2)} MB/s`;let a=[`B/s`,`kB/s`,`MB/s`,`GB/s`],o=[`B/s`,`KiB/s`,`MiB/s`,`GiB/s`],s=o.includes(i)&&i!==`B/s`,c=s?o:a,l=c.indexOf(i);if(l<0)return`${n} ${i}`;let u=s?1024:1e3,d=n*u**l,f=0;for(;d>=u&&f<c.length-1;)d/=u,f++;return`${d.toFixed(2)} ${c[f]}`}attributeText(e,t){for(let n of t){let t=e?.attributes[n];if(typeof t==`number`&&Number.isFinite(t))return String(t);if(typeof t==`string`&&t.trim()&&![`unknown`,`unavailable`].includes(t.trim().toLowerCase()))return t}}formatState(e,t=`Unavailable`){return e?this.hass?.formatEntityState?.(e)??{unknown:`Unknown`,unavailable:`Unavailable`}[e.state]??e.state:t}percentValue(e){if(!e?.state.trim())return null;let t=Number(e.state);return Number.isFinite(t)?Math.round(Math.min(100,Math.max(0,t))):null}handleTabKeydown(e){if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||![`ArrowLeft`,`ArrowRight`,`Home`,`End`].includes(e.key))return;let t=[...e.currentTarget.querySelectorAll(`button[role="tab"]`)],n=e.target.closest(`button[role="tab"]`),r=n?t.indexOf(n):-1;if(r<0)return;let i=getComputedStyle(this).direction===`rtl`,a=(e.key===`ArrowRight`?1:-1)*(i?-1:1),o=e.key===`Home`?0:e.key===`End`?t.length-1:(r+a+t.length)%t.length;e.preventDefault(),t[o]?.focus();for(let[e,n]of t.entries())n.tabIndex=e===o?0:-1;t[o]?.scrollIntoView({block:`nearest`,inline:`nearest`})}async toggleEntity(e){if(!this.hass)return;let t=e.split(`.`)[0]||`homeassistant`;await this.hass.callService(t,`toggle`,{entity_id:e})}async pressButton(e){this.hass&&await this.hass.callService(`button`,`press`,{entity_id:e})}openMoreInfo(e){K(this,`hass-more-info`,{entityId:e})}navigate(e,t=!1){e&&(t?window.history.replaceState(null,``,e):window.history.pushState(null,``,e),K(window,`location-changed`,{replace:t}))}renderHeader(e,t,n,r){return this.config.embedded||this.config.hide_header?V:z`
+  `}var Y=class extends G{static styles=Pe;static editorTag=``;static async getConfigElement(){return document.createElement(this.editorTag)}static properties={hass:{attribute:!1},config:{attribute:!1}};_activeTabStripTouchIds=new Set;_tabStripTouchActive=!1;_isolatingTabStripTouch=!1;tabStripTouchListener={passive:!0,handleEvent:e=>{let t=e.currentTarget,n=!!(t&&t.scrollWidth>t.clientWidth),r=`changedTouches`in e?e.changedTouches:void 0;if(e.type===`touchstart`){if(this._tabStripTouchActive||(this._tabStripTouchActive=!0,this._isolatingTabStripTouch=n),r)for(let e of Array.from(r))this._activeTabStripTouchIds.add(e.identifier);this._isolatingTabStripTouch&&e.stopPropagation()}else if((this._tabStripTouchActive?this._isolatingTabStripTouch:n)&&e.stopPropagation(),e.type===`touchend`||e.type===`touchcancel`){if(r&&r.length>0)for(let e of Array.from(r))this._activeTabStripTouchIds.delete(e.identifier);else this._activeTabStripTouchIds.clear();this._activeTabStripTouchIds.size===0&&(this._tabStripTouchActive=!1,this._isolatingTabStripTouch=!1)}}};constructor(){super(),this.config={type:``}}willUpdate(e){super.willUpdate(e),e.has(`config`)&&(this.config.embedded?this.setAttribute(`embedded`,``):this.removeAttribute(`embedded`))}setConfig(e){if(!e||typeof e.type!=`string`)throw Error(`Invalid card configuration`);this.config={...e},this.config.embedded?this.setAttribute(`embedded`,``):this.removeAttribute(`embedded`)}getCardSize(){return 4}getWorkloadLabel(e,t,n,r){let i=e.attributes[t],a=typeof i==`string`&&i.trim()?i:void 0,o=r?.[a??n],s=this.hass?.formatEntityName?.(e)??e.attributes.friendly_name,c=a??(typeof s==`string`&&s.trim()?s:n);return{name:typeof o==`string`&&o.trim()?o:c,rawName:c}}getGridOptions(){return{columns:12,min_columns:6}}getUnraidDevices(){return this.hass?.devices?Object.values(this.hass.devices).filter(e=>e.identifiers?.some(([e])=>e===`unraid`)):[]}getActiveDevice(){let e=this.getUnraidDevices();if(e.length!==0){if(this.config.server){let t=e.find(e=>e.id===this.config.server||e.name?.toLowerCase()===this.config.server?.toLowerCase()||e.name_by_user?.toLowerCase()===this.config.server?.toLowerCase());if(t)return t}return e[0]}}getEntity(e,t){if(!this.hass?.states)return;let n=this.getActiveDevice(),r=n?.id;if(this.hass.entities&&r){for(let n of Object.values(this.hass.entities))if(n.device_id===r&&n.translation_key===e&&(!t||n.entity_id.startsWith(`${t}.`))){let e=this.hass.states[n.entity_id];if(e)return e}}return Object.values(this.hass.states).find(r=>{if(t&&!r.entity_id.startsWith(`${t}.`))return!1;if(this.hass?.entities){let e=this.hass.entities[r.entity_id];if(e&&e.platform!==`unraid`)return!1}let i=r.entity_id.split(`.`)[1]||``,a=i.endsWith(`_${e}`)||i===e||e===`uptime`&&(i.endsWith(`_up_since`)||i===`up_since`)||e===`network_interface_ip`&&i.includes(`_network_`)&&(i.endsWith(`_ip`)||i.endsWith(`_ip_address`));if(n?.name){let e=n.name.toLowerCase().replace(/[^a-z0-9]/g,`_`);return a&&i.includes(e)}return a})}getNetworkInterfaces(){if(!this.hass?.states)return[];let e=this.getActiveDevice(),t=e?.name?e.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0,n=new Map;for(let[r,i]of Object.entries(this.hass.states)){let a=this.hass.entities?.[r];if(a?.platform&&a.platform!==`unraid`||e&&a?.device_id&&a.device_id!==e.id||t&&!r.includes(t))continue;let o=r.match(/_network_([a-zA-Z0-9_-]+)_(inbound(?:_throughput)?|outbound(?:_throughput)?|rx(?:_throughput)?|tx(?:_throughput)?|speed|ip|ip_address|link)$/i);if(!o||!o[1]||!o[2])continue;let s=o[1],c=o[2].toLowerCase();n.has(s)||n.set(s,{name:s,displayName:s.toUpperCase()});let l=n.get(s);c.startsWith(`inbound`)||c.startsWith(`rx`)?l.rx=i:c.startsWith(`outbound`)||c.startsWith(`tx`)?l.tx=i:c===`speed`?l.speed=i:c===`ip`||c===`ip_address`?l.ip=i:c===`link`&&(l.link=i)}return Array.from(n.values()).sort((e,t)=>e.name.localeCompare(t.name,void 0,{numeric:!0}))}getBootDiskEntity(){if(!this.hass?.states)return;let e=this.getActiveDevice(),t=e?.name?e.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0;return Object.values(this.hass.states).find(e=>!e.entity_id.startsWith(`sensor.`)||t&&!e.entity_id.includes(t)?!1:(e.entity_id.includes(`_disk_flash_`)||e.entity_id.includes(`_disk_boot_`))&&e.entity_id.endsWith(`_usage`))}getEntities(e,t){if(!this.hass?.states)return[];let n=this.getActiveDevice(),r=n?.id;if(this.hass.entities&&r){let n=[];for(let i of Object.values(this.hass.entities))if(i.device_id===r&&i.translation_key===e&&(!t||i.entity_id.startsWith(`${t}.`))){let e=this.hass.states[i.entity_id];e&&n.push(e)}if(n.length>0)return n}let i=n?.name?n.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0,a=t=>{if(this.hass?.entities){let e=this.hass.entities[t.entity_id];if(e&&e.platform!==`unraid`)return!1}if(e===`disk_usage`)return(t.entity_id.includes(`_disk_`)||t.entity_id.includes(`_cache`)||t.entity_id.includes(`_parity`)||t.entity_id.includes(`_boot`)||t.entity_id.includes(`_flash`))&&/_usage(?:_\d+)?$/.test(t.entity_id)&&!t.entity_id.includes(`_array_usage`)&&!t.entity_id.includes(`_share_`);if(e===`disk_temperature`)return(t.entity_id.includes(`_disk_`)||t.entity_id.includes(`_cache`)||t.entity_id.includes(`_parity`)||t.entity_id.includes(`_boot`))&&/_(?:temperature|temp)(?:_\d+)?$/.test(t.entity_id);if(e===`disk_spin`)return(t.entity_id.includes(`_disk_`)||t.entity_id.includes(`_cache`)||t.entity_id.includes(`_parity`))&&/_spin(?:_\d+)?$/.test(t.entity_id);if(e===`disk_health`)return(t.entity_id.includes(`_disk_`)||t.entity_id.includes(`_cache`)||t.entity_id.includes(`_parity`)||t.entity_id.includes(`_boot`))&&/_health(?:_\d+)?$/.test(t.entity_id);if(e===`share_usage`||e===`share`)return t.entity_id.includes(`_share_`)&&t.entity_id.endsWith(`_usage`);let n=t.entity_id.split(`.`)[1]||``;return n===e||n.endsWith(`_${e}`)||n.includes(`_${e}_`)||n.startsWith(`${e}_`)},o=Object.values(this.hass.states),s=t?o.filter(e=>e.entity_id.startsWith(`${t}.`)):o;return i?s.filter(e=>e.entity_id.includes(i)&&a(e)):s.filter(e=>a(e))}findEntity(e){if(this.hass?.states)return typeof e==`string`?this.hass.states[e]:Object.values(this.hass.states).find(t=>e.test(t.entity_id))}numericStateText(e){if(!e?.state.trim()||!Number.isFinite(Number(e.state)))return;if(this.hass?.formatEntityState)return this.hass.formatEntityState(e);let t=e.attributes.unit_of_measurement;return`${e.state}${typeof t==`string`&&t.trim()?` ${t}`:``}`}rateText(e){if(!e?.state.trim())return;let t=Number(e.state);if(!Number.isFinite(t))return;if(this.hass?.formatEntityState)return this.hass.formatEntityState(t<0?{...e,state:`0`}:e);let n=Math.max(0,t),r=e.attributes.unit_of_measurement,i=typeof r==`string`?r.trim():``;if(!i)return n<.1?`${(n*1e3).toFixed(1)} kB/s`:`${n.toFixed(2)} MB/s`;let a=[`B/s`,`kB/s`,`MB/s`,`GB/s`],o=[`B/s`,`KiB/s`,`MiB/s`,`GiB/s`],s=o.includes(i)&&i!==`B/s`,c=s?o:a,l=c.indexOf(i);if(l<0)return`${n} ${i}`;let u=s?1024:1e3,d=n*u**l,f=0;for(;d>=u&&f<c.length-1;)d/=u,f++;return`${d.toFixed(2)} ${c[f]}`}attributeText(e,t){for(let n of t){let t=e?.attributes[n];if(typeof t==`number`&&Number.isFinite(t))return String(t);if(typeof t==`string`&&t.trim()&&![`unknown`,`unavailable`].includes(t.trim().toLowerCase()))return t}}formatState(e,t=`Unavailable`){return e?this.hass?.formatEntityState?.(e)??{unknown:`Unknown`,unavailable:`Unavailable`}[e.state]??e.state:t}percentValue(e){if(!e?.state.trim())return null;let t=Number(e.state);return Number.isFinite(t)?Math.round(Math.min(100,Math.max(0,t))):null}handleTabKeydown(e){if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||![`ArrowLeft`,`ArrowRight`,`Home`,`End`].includes(e.key))return;let t=[...e.currentTarget.querySelectorAll(`button[role="tab"]`)],n=e.target.closest(`button[role="tab"]`),r=n?t.indexOf(n):-1;if(r<0)return;let i=getComputedStyle(this).direction===`rtl`,a=(e.key===`ArrowRight`?1:-1)*(i?-1:1),o=e.key===`Home`?0:e.key===`End`?t.length-1:(r+a+t.length)%t.length;e.preventDefault(),t[o]?.focus();for(let[e,n]of t.entries())n.tabIndex=e===o?0:-1;t[o]?.scrollIntoView({block:`nearest`,inline:`nearest`})}isReadOnly(){return this.config.read_only===!0}getProtectedSet(e){let t=new Set;if(!Array.isArray(e))return t;for(let n of e)if(typeof n==`string`){let e=n.trim();e&&t.add(e)}return t}async confirmAction(e){if(typeof window.loadCardHelpers==`function`)try{let t=await window.loadCardHelpers();if(typeof t?.showConfirmationDialog==`function`)return!!await t.showConfirmationDialog(this,{title:e.title,text:e.text,confirmText:e.confirmText,dismissText:e.dismissText??`Cancel`,destructive:e.destructive??!0})}catch{}return typeof window.confirm==`function`&&window.confirm(e.text)}async toggleEntity(e){if(!this.hass)return;let t=e.split(`.`)[0]||`homeassistant`;await this.hass.callService(t,`toggle`,{entity_id:e})}async pressButton(e){this.hass&&await this.hass.callService(`button`,`press`,{entity_id:e})}openMoreInfo(e){K(this,`hass-more-info`,{entityId:e})}navigate(e,t=!1){e&&(t?window.history.replaceState(null,``,e):window.history.pushState(null,``,e),K(window,`location-changed`,{replace:t}))}renderHeader(e,t,n,r){return this.config.embedded||this.config.hide_header?V:z`
       <div class="header">
         <div class="header-main">
           <div class="header-icon">${J(n,22)}</div>
@@ -612,14 +624,14 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         </div>
         ${r?z`<div class="header-actions">${r}</div>`:``}
       </div>
-    `}},tt={"custom:unraid-server-card":{systemInfo:!0},"custom:unraid-docker-card":{viewMode:!0,filter:!0,updates:!0},"custom:unraid-vm-card":{filter:!0},"custom:unraid-dashboard-card":{systemInfo:!0,viewMode:!0,filter:!0,updates:!0}},nt={server:`Unraid server`,title:`Title`,view_mode:`Default view`,default_filter:`Default filter`,show_system_info:`Show system details`},rt={server:`Leave empty to use the first Unraid server.`,title:`Leave empty for the default title.`},it={view_mode:`grid`,default_filter:`all`,show_system_info:!0},at=/^[0-9a-f]{32}$/;function ot(e){return e.updates?[`all`,`running`,`paused`,`stopped`,`updates`]:[`all`,`running`,`stopped`]}var st={all:`All`,running:`Running`,paused:`Paused`,stopped:`Stopped`,updates:`Updates`};function ct(e){let t=tt[e]??{},n=[{name:`server`,selector:{device:{filter:{integration:`unraid`}}}},{name:`title`,selector:{text:{}}}];return t.viewMode&&n.push({name:`view_mode`,selector:{select:{mode:`dropdown`,options:[{value:`grid`,label:`Grid (icons and status)`},{value:`list`,label:`List (detailed table)`}]}}}),t.filter&&n.push({name:`default_filter`,selector:{select:{mode:`dropdown`,options:ot(t).map(e=>({value:e,label:st[e]}))}}}),t.systemInfo&&n.push({name:`show_system_info`,selector:{boolean:{}}}),n}function lt(e){let t=tt[e.type]??{},{server:n,title:r,view_mode:i,default_filter:a,show_system_info:o}=e;if(n!==void 0&&(typeof n!=`string`||!at.test(n)))throw Error(`'server' names the server; edit this card in YAML.`);if(r!==void 0&&typeof r!=`string`)throw Error(`'title' must be text.`);if(t.viewMode&&i!==void 0&&![`grid`,`list`].includes(i))throw Error(`'view_mode: ${String(i)}' is not supported here.`);if(t.filter&&a!==void 0&&!ot(t).includes(a))throw Error(`'default_filter: ${String(a)}' is not supported here.`);if(t.systemInfo&&o!==void 0&&typeof o!=`boolean`)throw Error(`'show_system_info' must be true or false.`)}var ut;async function dt(){return customElements.get(`ha-form`)?!0:(ut??=(async()=>{await customElements.get(`hui-button-card`)?.getConfigElement?.()})().catch(()=>void 0).finally(()=>{customElements.get(`ha-form`)||(ut=void 0)}),await ut,!!customElements.get(`ha-form`))}var X=class extends G{static properties={hass:{attribute:!1},_config:{state:!0},_formState:{state:!0}};_shown={};static styles=o`
+    `}},nt={"custom:unraid-server-card":{systemInfo:!0},"custom:unraid-storage-card":{readOnly:!0},"custom:unraid-docker-card":{viewMode:!0,filter:!0,updates:!0,readOnly:!0,protectedContainers:!0},"custom:unraid-vm-card":{filter:!0,readOnly:!0,protectedVms:!0},"custom:unraid-dashboard-card":{systemInfo:!0,viewMode:!0,filter:!0,updates:!0,readOnly:!0,protectedContainers:!0,protectedVms:!0,allServersWorkloads:!0}},rt={server:`Unraid server`,title:`Title`,view_mode:`Default view`,default_filter:`Default filter`,show_system_info:`Show system details`,read_only:`Read-only mode`,protected_containers:`Protected containers`,protected_vms:`Protected virtual machines`},it={server:`Leave empty to use the first Unraid server.`,title:`Leave empty for the default title.`,read_only:`Hide state-changing controls on this card while keeping details active.`,protected_containers:`Hide power controls for selected containers. Type a name to protect an offline container.`,protected_vms:`Hide power controls for selected virtual machines. Type a name to protect an offline VM.`},at={view_mode:`grid`,default_filter:`all`,show_system_info:!0,read_only:!1,protected_containers:[],protected_vms:[]},ot=/^[0-9a-f]{32}$/;function st(e){return e.updates?[`all`,`running`,`paused`,`stopped`,`updates`]:[`all`,`running`,`stopped`]}var ct={all:`All`,running:`Running`,paused:`Paused`,stopped:`Stopped`,updates:`Updates`};function lt(e){return e?.devices?Object.values(e.devices).filter(e=>e.identifiers?.some(([e])=>e===`unraid`)):[]}function ut(e,t,n){let r=lt(e);if(r.length===0)return[];if(n)return r;if(t){let e=t.toLowerCase(),n=r.find(n=>n.id===t||n.name?.toLowerCase()===e||n.name_by_user?.toLowerCase()===e);if(n)return[n]}return r[0]?[r[0]]:[]}function dt(e,t,n){let r=e.attributes[t];if(typeof r==`string`&&r.trim())return r.trim();let i=n.formatEntityName?.(e)??e.attributes.friendly_name;if(typeof i==`string`&&i.trim())return i.trim();let a=e.entity_id.split(`.`)[1]||``;return a.replace(/^.*?_(?:docker_container|container_switch|virtual_machine)_/,``)||a}function ft(e,t,n,r){if(!e?.states)return[];let i=t===`container`?`docker_container`:`virtual_machine`,a=t===`container`?`container_name`:`vm_name`,o=ut(e,n,r),s=Object.values(e.states),c=n=>s.filter(r=>{if(!r.entity_id.startsWith(`switch.`))return!1;let a=e.entities?.[r.entity_id];if(a?.platform&&a.platform!==`unraid`)return!1;let o=r.entity_id.split(`.`)[1]||``;return t===`container`&&(a?.translation_key===`docker_container_autostart`||o.includes(`autostart`))||n&&!r.entity_id.includes(n)?!1:o===i||o.endsWith(`_${i}`)||o.includes(`_${i}_`)||o.startsWith(`${i}_`)}),l=[];if(o.length===0)l.push(...c());else for(let t of o){let n=[];if(e.entities){for(let r of Object.values(e.entities))if(r.device_id===t.id&&r.translation_key===i&&r.entity_id.startsWith(`switch.`)){let t=e.states[r.entity_id];t&&n.push(t)}}if(n.length>0)l.push(...n);else{let e=t.name?t.name.toLowerCase().replace(/[^a-z0-9]/g,`_`):void 0;l.push(...c(e))}}let u=new Set;for(let t of l){let n=dt(t,a,e);n&&u.add(n)}return Array.from(u).sort((e,t)=>e.localeCompare(t))}function pt(e,t){return e===t?!0:Array.isArray(e)&&Array.isArray(t)?e.length===t.length&&e.every((e,n)=>e===t[n]):!1}function mt(e,t){if(t!==void 0&&(!Array.isArray(t)||t.some(e=>typeof e!=`string`||!e.trim())))throw Error(`'${e}' must be a list of non-empty names.`)}function ht(e,t,n){let r=nt[e]??{},i=[{name:`server`,selector:{device:{filter:{integration:`unraid`}}}},{name:`title`,selector:{text:{}}}];if(r.viewMode&&i.push({name:`view_mode`,selector:{select:{mode:`dropdown`,options:[{value:`grid`,label:`Grid (icons and status)`},{value:`list`,label:`List (detailed table)`}]}}}),r.filter&&i.push({name:`default_filter`,selector:{select:{mode:`dropdown`,options:st(r).map(e=>({value:e,label:ct[e]}))}}}),r.systemInfo&&i.push({name:`show_system_info`,selector:{boolean:{}}}),r.readOnly&&i.push({name:`read_only`,selector:{boolean:{}}}),r.protectedContainers){let e=ft(t,`container`,n,!!r.allServersWorkloads).map(e=>({value:e,label:e}));i.push({name:`protected_containers`,selector:{select:{mode:`dropdown`,multiple:!0,custom_value:!0,options:e}}})}if(r.protectedVms){let e=ft(t,`vm`,n,!!r.allServersWorkloads).map(e=>({value:e,label:e}));i.push({name:`protected_vms`,selector:{select:{mode:`dropdown`,multiple:!0,custom_value:!0,options:e}}})}return i}function gt(e){let t=nt[e.type]??{},{server:n,title:r,view_mode:i,default_filter:a,show_system_info:o,read_only:s,protected_containers:c,protected_vms:l}=e;if(n!==void 0&&(typeof n!=`string`||!ot.test(n)))throw Error(`'server' names the server; edit this card in YAML.`);if(r!==void 0&&typeof r!=`string`)throw Error(`'title' must be text.`);if(t.viewMode&&i!==void 0&&![`grid`,`list`].includes(i))throw Error(`'view_mode: ${String(i)}' is not supported here.`);if(t.filter&&a!==void 0&&!st(t).includes(a))throw Error(`'default_filter: ${String(a)}' is not supported here.`);if(t.systemInfo&&o!==void 0&&typeof o!=`boolean`)throw Error(`'show_system_info' must be true or false.`);if(t.readOnly&&s!==void 0&&typeof s!=`boolean`)throw Error(`'read_only' must be true or false.`);t.protectedContainers&&mt(`protected_containers`,c),t.protectedVms&&mt(`protected_vms`,l)}var _t;async function vt(){return customElements.get(`ha-form`)?!0:(_t??=(async()=>{await customElements.get(`hui-button-card`)?.getConfigElement?.()})().catch(()=>void 0).finally(()=>{customElements.get(`ha-form`)||(_t=void 0)}),await _t,!!customElements.get(`ha-form`))}var X=class extends G{static properties={hass:{attribute:!1},_config:{state:!0},_formState:{state:!0}};_shown={};_schemaKey;_cachedSchema;static styles=o`
     .unavailable {
       margin: 0;
       color: var(--secondary-text-color);
     }
-  `;constructor(){super(),this._formState=customElements.get(`ha-form`)?`ready`:`loading`}connectedCallback(){super.connectedCallback(),this._formState!==`ready`&&(this._formState=`loading`,dt().then(e=>{this._formState=e?`ready`:`failed`}))}setConfig(e){lt(e),this._config={...e}}_valueChanged(e){if(e.stopPropagation(),!this._config)return;let t={...this._config};for(let[n,r]of Object.entries(e.detail.value))r!==this._shown[n]&&(r===``||r==null?delete t[n]:t[n]=r);this._config=t,K(this,`config-changed`,{config:this._config})}_computeLabel=e=>nt[e.name]??e.name;_computeHelper=e=>rt[e.name];render(){if(!this._config)return z``;if(this._formState!==`ready`)return z`<p class="unavailable">
+  `;constructor(){super(),this._formState=customElements.get(`ha-form`)?`ready`:`loading`}connectedCallback(){super.connectedCallback(),this._formState!==`ready`&&(this._formState=`loading`,vt().then(e=>{this._formState=e?`ready`:`failed`}))}setConfig(e){gt(e),this._config={...e}}_getSchema(){let e=this._config.type,t=this._config.server,n=nt[e]??{},r=!!n.allServersWorkloads,i=n.protectedContainers?ft(this.hass,`container`,t,r):[],a=n.protectedVms?ft(this.hass,`vm`,t,r):[],o=`${e}\0${t??``}\0${i.join(``)}\0${a.join(``)}`;if(this._schemaKey===o&&this._cachedSchema)return this._cachedSchema;let s=ht(e,this.hass,t);return this._schemaKey=o,this._cachedSchema=s,s}_valueChanged(e){if(e.stopPropagation(),!this._config)return;let t={...this._config};for(let[n,r]of Object.entries(e.detail.value)){let e=Array.isArray(r)?Array.from(new Set(r.filter(e=>typeof e==`string`).map(e=>e.trim()).filter(Boolean))):r;pt(e,this._shown[n])||(e===``||e==null||Array.isArray(e)&&e.length===0?delete t[n]:t[n]=e)}this._config=t,K(this,`config-changed`,{config:this._config})}_computeLabel=e=>rt[e.name]??e.name;_computeHelper=e=>it[e.name];render(){if(!this._config)return z``;if(this._formState!==`ready`)return z`<p class="unavailable">
         ${this._formState===`loading`?`Loading the editor…`:`The visual editor could not load. Use the code editor, or reopen this card's editor to try again.`}
-      </p>`;let e=ct(this._config.type),t={...this._config};for(let{name:n}of e)t[n]===void 0&&n in it&&(t[n]=it[n]);return this._shown=t,z`
+      </p>`;let e=this._getSchema(),t={...this._config};for(let{name:n}of e)if(t[n]===void 0&&n in at){let e=at[n];t[n]=Array.isArray(e)?[...e]:e}return this._shown=t,z`
       <ha-form
         .hass=${this.hass}
         .data=${t}
@@ -628,7 +640,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
         .computeHelper=${this._computeHelper}
         @value-changed=${this._valueChanged}
       ></ha-form>
-    `}},ft=class extends X{},pt=class extends X{},mt=class extends X{},ht=class extends X{},gt=class extends X{},_t=class extends X{},vt=class extends X{},yt=class extends X{};function bt(e,t){if(!customElements.get(e))try{customElements.define(e,t)}catch(n){if(n instanceof Error&&(n.name===`NotSupportedError`||n.message.includes(`already been registered`))){class n extends t{}customElements.define(e,n)}else throw n}}function Z(e){bt(e.tag,e.card),bt(e.editorTag,e.editor),window.customCards??=[],window.customCards.some(t=>t.type===e.tag)||window.customCards.push({type:e.tag,name:e.name,description:e.description,preview:!0,documentationURL:`https://github.com/tinkerologie/ha-unraid`})}Z({tag:ve,editorTag:ye,card:class extends Y{static editorTag=ye;formatUptime(e){if(!e)return`Unknown`;let t=e.trim(),n=0;if(/^\d+(\.\d+)?$/.test(t))n=Math.floor(Number(t));else{let t=new Date(e);if(!isNaN(t.getTime()))n=Math.max(0,Math.floor((Date.now()-t.getTime())/1e3));else return e}let r=Math.floor(n/86400),i=Math.floor(n%86400/3600),a=Math.floor(n%3600/60);return r>0?`${r}d ${i}h`:i>0?`${i}h ${a}m`:`${a}m`}render(){let e=this.getActiveDevice(),t=this.config.title||e?.name_by_user||e?.name||`Unraid Server`,n=this.getEntity(`cpu_usage`),r=this.getEntity(`ram_usage`),i=this.getEntity(`array_usage`),a=this.getEntity(`array_state`),o=this.getEntity(`system_temperature`)||this.getEntity(`temperature_average`),s=this.getEntity(`cpu_power`),c=this.getEntity(`uptime`),l=this.getEntity(`notifications_unread_alert`),u=this.getEntity(`network_interface_ip`),d=this.percentValue(n),f=this.percentValue(r),p=this.percentValue(i),m=a?.state?.toLowerCase()===`started`||a?.state===`Normal`,h=l?.state.trim()?Number(l.state):NaN,g=Number.isFinite(h)&&h>=0?h:null,_=n?.attributes?.cpu_model||(e?.model??`Multi-Core CPU`),v=this.getEntity(`ram_used`),y=v&&Number(v.state)>=0?this.numericStateText(v):void 0,b=this.attributeText(i,[`used`,`capacity_used`]),x=this.attributeText(i,[`total`,`capacity_total`]),S=this.getNetworkInterfaces(),C=S.length>0?S[0]:void 0,w=C?.speed?.state||C?.link?.attributes?.speed_mbps,T=w==null?void 0:Number(w),E=T?T>=1e3?`${T/1e3} Gbps`:`${T} Mbps`:``,D=this.rateText(C?.rx),O=this.rateText(C?.tx),k=D&&O?`↓ ${D} • ↑ ${O}`:E||`Active`,A=this.getBootDiskEntity(),j=A?.attributes,M=j?.used||j?.fs_used,N=j?.total||j?.fs_size,P=j?.device,F=M&&N?`Flash (${M} / ${N})`:P?`Flash (${P})`:`Flash (USB)`,ee=j?.filesystem?`Device: ${P||`USB`} • FS: ${j.filesystem}`:`USB Flash Boot Drive`,I=z`
+    `}},yt=class extends X{},bt=class extends X{},xt=class extends X{},St=class extends X{},Ct=class extends X{},wt=class extends X{},Tt=class extends X{},Et=class extends X{};function Dt(e,t){if(!customElements.get(e))try{customElements.define(e,t)}catch(n){if(n instanceof Error&&(n.name===`NotSupportedError`||n.message.includes(`already been registered`))){class n extends t{}customElements.define(e,n)}else throw n}}function Z(e){Dt(e.tag,e.card),Dt(e.editorTag,e.editor),window.customCards??=[],window.customCards.some(t=>t.type===e.tag)||window.customCards.push({type:e.tag,name:e.name,description:e.description,preview:!0,documentationURL:`https://github.com/tinkerologie/ha-unraid`})}Z({tag:ve,editorTag:ye,card:class extends Y{static editorTag=ye;formatUptime(e){if(!e)return`Unknown`;let t=e.trim(),n=0;if(/^\d+(\.\d+)?$/.test(t))n=Math.floor(Number(t));else{let t=new Date(e);if(!isNaN(t.getTime()))n=Math.max(0,Math.floor((Date.now()-t.getTime())/1e3));else return e}let r=Math.floor(n/86400),i=Math.floor(n%86400/3600),a=Math.floor(n%3600/60);return r>0?`${r}d ${i}h`:i>0?`${i}h ${a}m`:`${a}m`}render(){let e=this.getActiveDevice(),t=this.config.title||e?.name_by_user||e?.name||`Unraid Server`,n=this.getEntity(`cpu_usage`),r=this.getEntity(`ram_usage`),i=this.getEntity(`array_usage`),a=this.getEntity(`array_state`),o=this.getEntity(`system_temperature`)||this.getEntity(`temperature_average`),s=this.getEntity(`cpu_power`),c=this.getEntity(`uptime`),l=this.getEntity(`notifications_unread_alert`),u=this.getEntity(`network_interface_ip`),d=this.percentValue(n),f=this.percentValue(r),p=this.percentValue(i),m=a?.state?.toLowerCase()===`started`||a?.state===`Normal`,h=l?.state.trim()?Number(l.state):NaN,g=Number.isFinite(h)&&h>=0?h:null,_=n?.attributes?.cpu_model||(e?.model??`Multi-Core CPU`),v=this.getEntity(`ram_used`),y=v&&Number(v.state)>=0?this.numericStateText(v):void 0,b=this.attributeText(i,[`used`,`capacity_used`]),x=this.attributeText(i,[`total`,`capacity_total`]),S=this.getNetworkInterfaces(),C=S.length>0?S[0]:void 0,w=C?.speed?.state||C?.link?.attributes?.speed_mbps,T=w==null?void 0:Number(w),E=T?T>=1e3?`${T/1e3} Gbps`:`${T} Mbps`:``,D=this.rateText(C?.rx),O=this.rateText(C?.tx),k=D&&O?`↓ ${D} • ↑ ${O}`:E||`Active`,A=this.getBootDiskEntity(),j=A?.attributes,M=j?.used||j?.fs_used,N=j?.total||j?.fs_size,P=j?.device,F=M&&N?`Flash (${M} / ${N})`:P?`Flash (${P})`:`Flash (USB)`,ee=j?.filesystem?`Device: ${P||`USB`} • FS: ${j.filesystem}`:`USB Flash Boot Drive`,I=z`
       <span class="badge ${m?`badge-online`:`badge-standby`}">
         <span class="pulse-dot"></span>
         <span>Array ${this.formatState(a)}</span>
@@ -641,7 +653,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
             `:V}
     `;return z`
       <ha-card>
-        ${this.renderHeader(t,`${e?.model||`Unraid OS`} • Up ${this.formatUptime(c?.state)}`,Je,I)}
+        ${this.renderHeader(t,`${e?.model||`Unraid OS`} • Up ${this.formatUptime(c?.state)}`,Ye,I)}
         <div class="rings-grid">
           <button
             type="button"
@@ -786,23 +798,23 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 </div>
               `}
       </ha-card>
-    `}},editor:ft,name:`Unraid Server Overview Card`,description:`Server metrics, CPU/RAM ring gauges, and hardware health.`});var xt=new Map([[`parity_check`,`Parity Check`],[`read_check`,`Read Check`],[`parity_sync`,`Parity Sync`],[`data_rebuild`,`Data Rebuild`],[`disk_clear`,`Disk Clear`],[`other`,`Array Operation`]]),St=45,Ct=55,wt=60,Tt=70;function Et(e){if(typeof e==`number`)return Number.isFinite(e)?e:void 0;if(typeof e==`string`){let t=e.trim();if(!t)return;let n=Number(t);return Number.isFinite(n)?n:void 0}}function Dt(e){let t=Et(e);if(t!==void 0)return{displayValue:t,celsius:t,unit:`°C`}}function Ot(e,t){let n=Et(e);if(n===void 0)return;let r=typeof t==`string`?t.trim():``,i=r===`°F`||r.toUpperCase()===`F`,a=i?`°F`:`°C`;return{displayValue:n,celsius:i?(n-32)*5/9:n,unit:a}}function kt(e,t){t&&(e.temp=`${t.displayValue}${t.unit}`,e.tempNum=t.displayValue,e.tempCelsius=t.celsius,e.tempUnit=t.unit)}function At(e,t){return e===!1||t?.trim().toLowerCase()===`nvme`}function jt(e,t){return e>(t?Tt:Ct)?`var(--unraid-error)`:e>(t?wt:St)?`var(--unraid-warning)`:`var(--unraid-online)`}function Mt(e,t){e.rotational===void 0&&typeof t.attributes.rotational==`boolean`&&(e.rotational=t.attributes.rotational),e.transport===void 0&&typeof t.attributes.transport==`string`&&t.attributes.transport.trim()&&(e.transport=t.attributes.transport.trim())}function Nt(e,t){let n=e.trim().replace(/_(usage|temperature|temp|errors|health|spin)(?:_\d+)?$/i,``),r=n.match(/^(?:.*?\s+)?(?:Disk\s+)?([a-zA-Z0-9_-]+)(?:\s+(?:usage|health|temperature|temp|spin|errors))?$/i);if(r&&r[1]){let e=r[1],t=e.match(/^disk[_\s]?(\d+)$/i);if(t)return`Disk ${t[1]}`;if(/^\d+$/.test(e))return`Disk ${e}`;if(e.toLowerCase()===`parity`)return`Parity`;let n=e.match(/^parity[_\s]?(\d+)$/i);return n?`Parity ${n[1]}`:e.toLowerCase()===`cache`?`Cache`:e.toLowerCase().startsWith(`cache_`)?`Cache (${e.slice(6).toUpperCase()})`:e.toLowerCase()===`boot`||e.toLowerCase()===`flash`?`Flash (Boot)`:e.replace(/\b\w/g,e=>e.toUpperCase())}return n||t}function Q(e){let t=(e.split(`.`)[1]||``).replace(/^.*?_disk_/,``).replace(/_(usage|temperature|temp|errors|health|spin)(?:_\d+)?$/i,``).toLowerCase().replace(/_/g,``),n=t.match(/^(?:disk)?(\d+)$/);return n?`disk${n[1]}`:t}Z({tag:be,editorTag:xe,card:class extends Y{static editorTag=xe;getDisks(){let e=this.getEntities(`disk_usage`),t=this.getEntities(`disk_health`,`binary_sensor`).filter(e=>{let t=this.hass?.entities?.[e.entity_id]?.translation_key;if(t===`parity_status`||t===`parity_valid`)return!1;if(t===`disk_health`)return!0;let n=e.entity_id.split(`.`)[1]??``,r=[`device`,`smart_status`,`filesystem`,`spinning`,`standby`].some(t=>{let n=e.attributes[t];return n!=null&&(typeof n!=`string`||!!n.trim())});return n.includes(`_disk_`)||!/(?:^|_)parity_health(?:_\d+)?$/.test(n)||r}),n=this.getEntities(`disk_temperature`),r=this.getEntities(`disk_error_count`),i=this.getEntities(`disk_spin`,`switch`),a=new Map,o=e=>{let t=e.attributes.device;return typeof t==`string`&&t.trim()?t.trim().toLowerCase():void 0},s=new Map,c=new Set;for(let n of[e,t]){let e=new Map;for(let t of n){let n=o(t);if(!n)continue;let r=Q(t.entity_id),i=e.get(n);i!==void 0&&i!==r&&c.add(n),e.set(n,r),s.has(n)||s.set(n,r)}}let l=e=>{let t=o(e);return t&&s.has(t)&&!c.has(t)?`device:${t}`:void 0},u=new Map;for(let n of[...e,...t]){let e=l(n);if(!e)continue;let t=Q(n.entity_id),r=u.get(t)??new Set;r.add(e),u.set(t,r)}let d=e=>{let t=l(e);if(t)return t;let n=Q(e.entity_id),r=o(e),i=u.get(n);return!r&&i?.size===1?i.values().next().value:`token:${n}`},f=new Map;for(let t of e){let e=d(t),n=f.get(e);(!n||this.percentValue(n)===null&&this.percentValue(t)!==null)&&f.set(e,t)}for(let e of f.values()){let t=d(e),n=Nt(e.attributes.friendly_name||Q(e.entity_id),Q(e.entity_id)),r=n.toLowerCase().includes(`parity`),i=n.toLowerCase().includes(`cache`)||n.toLowerCase().includes(`pool`),o=n.toLowerCase().includes(`boot`)||n.toLowerCase().includes(`flash`),s=e.attributes.spin_state===`active`||e.attributes.spinning===!0,c=Dt(e.attributes.temperature_celsius??e.attributes.temperature),l=Number(e.attributes.num_errors??0),u=e.attributes.status||`DISK_OK`,f={id:t,name:n,isParity:r,isCache:i,isBoot:o,usagePct:this.percentValue(e),temp:`*`,errors:l,health:`healthy`,statusText:u,isSpinning:s,freeSpace:this.attributeText(e,[`free`]),totalSpace:this.attributeText(e,[`total`])};kt(f,c),Mt(f,e),a.set(t,f)}for(let e of t){let t=d(e);if(a.has(t))continue;let n=Q(e.entity_id);if(n.includes(`disabled`)||n.includes(`missing`)||n.includes(`invalid`)||!l(e)&&(u.get(n)?.size??0)>1)continue;let r=Nt(e.attributes.friendly_name||Q(e.entity_id),Q(e.entity_id)),i=r.toLowerCase().includes(`parity`),o=r.toLowerCase().includes(`cache`),s=r.toLowerCase().includes(`boot`),c=e.attributes.spinning===!0||e.attributes.standby!==void 0&&!e.attributes.standby,f=Dt(e.attributes.temperature),p=e.attributes.status||`DISK_OK`,m={id:t,name:r,isParity:i,isCache:o,isBoot:s,usagePct:null,temp:`*`,errors:0,health:e.state===`on`?`error`:`healthy`,statusText:p,isSpinning:c};kt(m,f),Mt(m,e),a.set(t,m)}for(let e of n){let t=d(e),n=a.get(t);n&&(Mt(n,e),e.state!==`unavailable`&&e.state!==`unknown`&&kt(n,Ot(e.state,e.attributes.unit_of_measurement)))}for(let e of r){let t=d(e),n=a.get(t);if(n){let t=Number(e.state);isNaN(t)||(n.errors=t)}}for(let e of i){let t=d(e),n=a.get(t);n&&(n.isSpinning=e.state===`on`,n.spinEntityId=e.entity_id)}for(let e of t){let t=d(e),n=a.get(t);n&&(Mt(n,e),e.attributes.status&&(n.statusText=e.attributes.status),e.attributes.spinning===void 0?e.attributes.standby!==void 0&&(n.isSpinning=!e.attributes.standby):n.isSpinning=!!e.attributes.spinning,e.attributes.temperature!==void 0&&n.temp===`*`&&kt(n,Dt(e.attributes.temperature)),e.state===`on`&&(n.health=`error`))}for(let e of a.values()){let t=(e.statusText||``).toUpperCase(),n=t.includes(`ERR`)||t.includes(`WRONG`)||t.includes(`INVALID`)||t.includes(`DSBL`)||t.includes(`FAIL`);e.health=e.health===`error`||n||e.errors>=10?`error`:e.errors>0?`warning`:`healthy`}return Array.from(a.values()).sort((e,t)=>e.isParity===t.isParity?e.isBoot===t.isBoot?e.isCache===t.isCache?e.name.localeCompare(t.name,void 0,{numeric:!0}):e.isCache?1:-1:e.isBoot?1:-1:e.isParity?-1:1)}isUsable(e){if(!e||!e.state)return!1;let t=e.state.toLowerCase().trim();return t!==`unavailable`&&t!==`unknown`&&t!==`none`&&t!==`--`}getParityViewState(){let e=this.getEntity(`parity_valid`,`binary_sensor`),t=this.getEntity(`parity_check_running`,`binary_sensor`),n=this.getEntity(`parity_status`,`binary_sensor`)??this.getEntity(`parity_status`),r=this.getEntity(`parity_progress`),i=`unknown`;if(this.isUsable(e)){let t=e.state.toLowerCase().trim();t===`off`?i=`valid`:t===`on`&&(i=`invalid`)}else if(this.isUsable(n)){let e=n.state.toLowerCase().trim();if(e===`off`)i=`valid`;else if(e===`on`){let e=String(n.attributes?.status??``).toLowerCase().trim();e!==`running`&&e!==`paused`&&(i=`invalid`)}}let a=`unknown`;if(this.isUsable(t)){let e=t.state.toLowerCase().trim();e===`off`?a=`idle`:e===`on`&&(a=String(t.attributes?.status??``).toLowerCase().trim()===`paused`?`paused`:`running`)}else if(this.isUsable(n)){let e=String(n.attributes?.status??``).toLowerCase().trim();e===`running`?a=`running`:e===`paused`?a=`paused`:n.state.toLowerCase().trim()===`off`&&(a=`idle`)}return{validity:i,activity:a,progressPct:this.percentValue(r)}}render(){let e=this.getEntity(`array_usage`),t=this.getEntity(`parity_check`,`switch`),n=this.getEntity(`last_parity_check_date`),r=this.getEntity(`last_parity_check_errors`),i=this.percentValue(e),a=this.attributeText(e,[`used`,`capacity_used`]),o=this.attributeText(e,[`total`,`capacity_total`]),s=this.attributeText(e,[`free`,`capacity_free`]),c=this.getParityViewState(),{validity:l}=c,u=this.getEntity(`array_operation`,`sensor`),d=u?.state,f=xt.get(d??``),{activity:p,progressPct:m}=c;if(f){p=u?.attributes.paused===!0?`paused`:`running`;let e=this.getEntity(`array_operation_progress`,`sensor`);e&&(m=this.percentValue(e))}else d===`idle`&&(p=`idle`);let h=p===`running`||p===`paused`,g=!f&&d!==`idle`||(d===`idle`||d===`parity_check`||d===`read_check`)&&t?.state===(h?`on`:`off`),_=`badge-standby`,v=`Parity Status Unknown`,y=Ye;l===`valid`?(_=`badge-online`,v=`Parity Valid`,y=Xe):l===`invalid`&&(_=`badge-warning`,v=`Parity Check Needed`,y=Ye);let b=this.getDisks(),x=z`
-      <span class="badge ${_}">
-        ${J(y,13)}
-        <span>${v}</span>
+    `}},editor:yt,name:`Unraid Server Overview Card`,description:`Server metrics, CPU/RAM ring gauges, and hardware health.`});var Ot=new Map([[`parity_check`,`Parity Check`],[`read_check`,`Read Check`],[`parity_sync`,`Parity Sync`],[`data_rebuild`,`Data Rebuild`],[`disk_clear`,`Disk Clear`],[`other`,`Array Operation`]]),kt=45,At=55,jt=60,Mt=70;function Nt(e){if(typeof e==`number`)return Number.isFinite(e)?e:void 0;if(typeof e==`string`){let t=e.trim();if(!t)return;let n=Number(t);return Number.isFinite(n)?n:void 0}}function Pt(e){let t=Nt(e);if(t!==void 0)return{displayValue:t,celsius:t,unit:`°C`}}function Ft(e,t){let n=Nt(e);if(n===void 0)return;let r=typeof t==`string`?t.trim():``,i=r===`°F`||r.toUpperCase()===`F`,a=i?`°F`:`°C`;return{displayValue:n,celsius:i?(n-32)*5/9:n,unit:a}}function It(e,t){t&&(e.temp=`${t.displayValue}${t.unit}`,e.tempNum=t.displayValue,e.tempCelsius=t.celsius,e.tempUnit=t.unit)}function Lt(e,t){return e===!1||t?.trim().toLowerCase()===`nvme`}function Rt(e,t){return e>(t?Mt:At)?`var(--unraid-error)`:e>(t?jt:kt)?`var(--unraid-warning)`:`var(--unraid-online)`}function zt(e,t){e.rotational===void 0&&typeof t.attributes.rotational==`boolean`&&(e.rotational=t.attributes.rotational),e.transport===void 0&&typeof t.attributes.transport==`string`&&t.attributes.transport.trim()&&(e.transport=t.attributes.transport.trim())}function Bt(e,t){let n=e.trim().replace(/_(usage|temperature|temp|errors|health|spin)(?:_\d+)?$/i,``),r=n.match(/^(?:.*?\s+)?(?:Disk\s+)?([a-zA-Z0-9_-]+)(?:\s+(?:usage|health|temperature|temp|spin|errors))?$/i);if(r&&r[1]){let e=r[1],t=e.match(/^disk[_\s]?(\d+)$/i);if(t)return`Disk ${t[1]}`;if(/^\d+$/.test(e))return`Disk ${e}`;if(e.toLowerCase()===`parity`)return`Parity`;let n=e.match(/^parity[_\s]?(\d+)$/i);return n?`Parity ${n[1]}`:e.toLowerCase()===`cache`?`Cache`:e.toLowerCase().startsWith(`cache_`)?`Cache (${e.slice(6).toUpperCase()})`:e.toLowerCase()===`boot`||e.toLowerCase()===`flash`?`Flash (Boot)`:e.replace(/\b\w/g,e=>e.toUpperCase())}return n||t}function Q(e){let t=(e.split(`.`)[1]||``).replace(/^.*?_disk_/,``).replace(/_(usage|temperature|temp|errors|health|spin)(?:_\d+)?$/i,``).toLowerCase().replace(/_/g,``),n=t.match(/^(?:disk)?(\d+)$/);return n?`disk${n[1]}`:t}Z({tag:be,editorTag:xe,card:class extends Y{static editorTag=xe;getDisks(){let e=this.getEntities(`disk_usage`),t=this.getEntities(`disk_health`,`binary_sensor`).filter(e=>{let t=this.hass?.entities?.[e.entity_id]?.translation_key;if(t===`parity_status`||t===`parity_valid`)return!1;if(t===`disk_health`)return!0;let n=e.entity_id.split(`.`)[1]??``,r=[`device`,`smart_status`,`filesystem`,`spinning`,`standby`].some(t=>{let n=e.attributes[t];return n!=null&&(typeof n!=`string`||!!n.trim())});return n.includes(`_disk_`)||!/(?:^|_)parity_health(?:_\d+)?$/.test(n)||r}),n=this.getEntities(`disk_temperature`),r=this.getEntities(`disk_error_count`),i=this.getEntities(`disk_spin`,`switch`),a=new Map,o=e=>{let t=e.attributes.device;return typeof t==`string`&&t.trim()?t.trim().toLowerCase():void 0},s=new Map,c=new Set;for(let n of[e,t]){let e=new Map;for(let t of n){let n=o(t);if(!n)continue;let r=Q(t.entity_id),i=e.get(n);i!==void 0&&i!==r&&c.add(n),e.set(n,r),s.has(n)||s.set(n,r)}}let l=e=>{let t=o(e);return t&&s.has(t)&&!c.has(t)?`device:${t}`:void 0},u=new Map;for(let n of[...e,...t]){let e=l(n);if(!e)continue;let t=Q(n.entity_id),r=u.get(t)??new Set;r.add(e),u.set(t,r)}let d=e=>{let t=l(e);if(t)return t;let n=Q(e.entity_id),r=o(e),i=u.get(n);return!r&&i?.size===1?i.values().next().value:`token:${n}`},f=new Map;for(let t of e){let e=d(t),n=f.get(e);(!n||this.percentValue(n)===null&&this.percentValue(t)!==null)&&f.set(e,t)}for(let e of f.values()){let t=d(e),n=Bt(e.attributes.friendly_name||Q(e.entity_id),Q(e.entity_id)),r=n.toLowerCase().includes(`parity`),i=n.toLowerCase().includes(`cache`)||n.toLowerCase().includes(`pool`),o=n.toLowerCase().includes(`boot`)||n.toLowerCase().includes(`flash`),s=e.attributes.spin_state===`active`||e.attributes.spinning===!0,c=Pt(e.attributes.temperature_celsius??e.attributes.temperature),l=Number(e.attributes.num_errors??0),u=e.attributes.status||`DISK_OK`,f={id:t,name:n,isParity:r,isCache:i,isBoot:o,usagePct:this.percentValue(e),temp:`*`,errors:l,health:`healthy`,statusText:u,isSpinning:s,freeSpace:this.attributeText(e,[`free`]),totalSpace:this.attributeText(e,[`total`])};It(f,c),zt(f,e),a.set(t,f)}for(let e of t){let t=d(e);if(a.has(t))continue;let n=Q(e.entity_id);if(n.includes(`disabled`)||n.includes(`missing`)||n.includes(`invalid`)||!l(e)&&(u.get(n)?.size??0)>1)continue;let r=Bt(e.attributes.friendly_name||Q(e.entity_id),Q(e.entity_id)),i=r.toLowerCase().includes(`parity`),o=r.toLowerCase().includes(`cache`),s=r.toLowerCase().includes(`boot`),c=e.attributes.spinning===!0||e.attributes.standby!==void 0&&!e.attributes.standby,f=Pt(e.attributes.temperature),p=e.attributes.status||`DISK_OK`,m={id:t,name:r,isParity:i,isCache:o,isBoot:s,usagePct:null,temp:`*`,errors:0,health:e.state===`on`?`error`:`healthy`,statusText:p,isSpinning:c};It(m,f),zt(m,e),a.set(t,m)}for(let e of n){let t=d(e),n=a.get(t);n&&(zt(n,e),e.state!==`unavailable`&&e.state!==`unknown`&&It(n,Ft(e.state,e.attributes.unit_of_measurement)))}for(let e of r){let t=d(e),n=a.get(t);if(n){let t=Number(e.state);isNaN(t)||(n.errors=t)}}for(let e of i){let t=d(e),n=a.get(t);n&&(n.isSpinning=e.state===`on`,n.spinEntityId=e.entity_id)}for(let e of t){let t=d(e),n=a.get(t);n&&(zt(n,e),e.attributes.status&&(n.statusText=e.attributes.status),e.attributes.spinning===void 0?e.attributes.standby!==void 0&&(n.isSpinning=!e.attributes.standby):n.isSpinning=!!e.attributes.spinning,e.attributes.temperature!==void 0&&n.temp===`*`&&It(n,Pt(e.attributes.temperature)),e.state===`on`&&(n.health=`error`))}for(let e of a.values()){let t=(e.statusText||``).toUpperCase(),n=t.includes(`ERR`)||t.includes(`WRONG`)||t.includes(`INVALID`)||t.includes(`DSBL`)||t.includes(`FAIL`);e.health=e.health===`error`||n||e.errors>=10?`error`:e.errors>0?`warning`:`healthy`}return Array.from(a.values()).sort((e,t)=>e.isParity===t.isParity?e.isBoot===t.isBoot?e.isCache===t.isCache?e.name.localeCompare(t.name,void 0,{numeric:!0}):e.isCache?1:-1:e.isBoot?1:-1:e.isParity?-1:1)}async handleParityToggle(e,t){(!t||await this.confirmAction({title:`Cancel parity check`,text:`Are you sure you want to cancel the running parity check?`,confirmText:`Cancel check`,dismissText:`Keep running`,destructive:!0}))&&await this.toggleEntity(e)}isUsable(e){if(!e||!e.state)return!1;let t=e.state.toLowerCase().trim();return t!==`unavailable`&&t!==`unknown`&&t!==`none`&&t!==`--`}getParityViewState(){let e=this.getEntity(`parity_valid`,`binary_sensor`),t=this.getEntity(`parity_check_running`,`binary_sensor`),n=this.getEntity(`parity_status`,`binary_sensor`)??this.getEntity(`parity_status`),r=this.getEntity(`parity_progress`),i=`unknown`;if(this.isUsable(e)){let t=e.state.toLowerCase().trim();t===`off`?i=`valid`:t===`on`&&(i=`invalid`)}else if(this.isUsable(n)){let e=n.state.toLowerCase().trim();if(e===`off`)i=`valid`;else if(e===`on`){let e=String(n.attributes?.status??``).toLowerCase().trim();e!==`running`&&e!==`paused`&&(i=`invalid`)}}let a=`unknown`;if(this.isUsable(t)){let e=t.state.toLowerCase().trim();e===`off`?a=`idle`:e===`on`&&(a=String(t.attributes?.status??``).toLowerCase().trim()===`paused`?`paused`:`running`)}else if(this.isUsable(n)){let e=String(n.attributes?.status??``).toLowerCase().trim();e===`running`?a=`running`:e===`paused`?a=`paused`:n.state.toLowerCase().trim()===`off`&&(a=`idle`)}return{validity:i,activity:a,progressPct:this.percentValue(r)}}render(){let e=this.isReadOnly(),t=this.getEntity(`array_usage`),n=this.getEntity(`parity_check`,`switch`),r=this.getEntity(`last_parity_check_date`),i=this.getEntity(`last_parity_check_errors`),a=this.percentValue(t),o=this.attributeText(t,[`used`,`capacity_used`]),s=this.attributeText(t,[`total`,`capacity_total`]),c=this.attributeText(t,[`free`,`capacity_free`]),l=this.getParityViewState(),{validity:u}=l,d=this.getEntity(`array_operation`,`sensor`),f=d?.state,p=Ot.get(f??``),{activity:m,progressPct:h}=l;if(p){m=d?.attributes.paused===!0?`paused`:`running`;let e=this.getEntity(`array_operation_progress`,`sensor`);e&&(h=this.percentValue(e))}else f===`idle`&&(m=`idle`);let g=m===`running`||m===`paused`,_=!p&&f!==`idle`||(f===`idle`||f===`parity_check`||f===`read_check`)&&n?.state===(g?`on`:`off`),v=`badge-standby`,y=`Parity Status Unknown`,b=Xe;u===`valid`?(v=`badge-online`,y=`Parity Valid`,b=Ze):u===`invalid`&&(v=`badge-warning`,y=`Parity Check Needed`,b=Xe);let x=this.getDisks(),S=z`
+      <span class="badge ${v}">
+        ${J(b,13)}
+        <span>${y}</span>
       </span>
-    `,S;if(h){let e=p===`paused`?`Paused`:`In Progress`,t=m===null?``:` (${m}%)`;S=`${f??`Parity Check`} ${e}${t}`}else S=l===`valid`?`Parity Status: Valid`:l===`invalid`?`Parity Status: Check Needed`:`Parity Status: Unknown`;let C=l===`valid`||h?Fe:q,w=l===`valid`||h?`var(--unraid-online)`:`var(--unraid-warning)`,T=this.isUsable(n),E=Number(r?.state),D=this.isUsable(r)&&!isNaN(E)&&E>0,O=``;T?O=`Last check: ${n.state}`:l===`valid`&&(O=`Parity healthy`);let k=D?` • ${r.state} errors`:``,A=!!(O||k);return z`
+    `,C;if(g){let e=m===`paused`?`Paused`:`In Progress`,t=h===null?``:` (${h}%)`;C=`${p??`Parity Check`} ${e}${t}`}else C=u===`valid`?`Parity Status: Valid`:u===`invalid`?`Parity Status: Check Needed`:`Parity Status: Unknown`;let w=u===`valid`||g?Fe:q,T=u===`valid`||g?`var(--unraid-online)`:`var(--unraid-warning)`,E=this.isUsable(r),D=Number(i?.state),O=this.isUsable(i)&&!isNaN(D)&&D>0,k=``;E?k=`Last check: ${r.state}`:u===`valid`&&(k=`Parity healthy`);let A=O?` • ${i.state} errors`:``,j=!!(k||A);return z`
       <ha-card>
-        ${this.renderHeader(this.config.title||`Storage Array & Disks`,`${a??(i===null?`—`:`${i}%`)} used of ${o??`Array`}${s?` (${s} Free)`:``}`,Ve,x)}
+        ${this.renderHeader(this.config.title||`Storage Array & Disks`,`${o??(a===null?`—`:`${a}%`)} used of ${s??`Array`}${c?` (${c} Free)`:``}`,Ve,S)}
         <div style="display: flex; flex-direction: column; gap: 4px;">
           <div
             style="display: flex; justify-content: space-between; font-size: var(--ha-font-size-s, 12px); font-weight: var(--ha-font-weight-medium, 500);"
           >
             <span>Array Capacity</span>
-            <span>${i===null?`—`:`${i}%`}</span>
+            <span>${a===null?`—`:`${a}%`}</span>
           </div>
           <div class="progress-bar">
-            <div class="progress-fill" style="width: ${i??0}%;"></div>
+            <div class="progress-fill" style="width: ${a??0}%;"></div>
           </div>
         </div>
         <div
@@ -810,38 +822,38 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           style="background: color-mix(in srgb, var(--unraid-text) 5%, transparent);"
         >
           <div class="row-left">
-            <div style="color: ${w}">${J(C,18)}</div>
+            <div style="color: ${T}">${J(w,18)}</div>
             <div style="display: flex; flex-direction: column; min-width: 0;">
               <span
                 style="font-weight: var(--ha-font-weight-medium, 500); font-size: var(--ha-font-size-s, 12px);"
               >
-                ${S}
+                ${C}
               </span>
-              ${A?z`
+              ${j?z`
                       <span
                         style="font-size: var(--ha-font-size-s, 12px); color: var(--unraid-subtext);"
                       >
-                        ${O}${k}
+                        ${k}${A}
                       </span>
                     `:V}
             </div>
           </div>
           <div class="row-right">
-            ${t&&g?z`
+            ${!e&&n&&_?z`
                     <button
                       type="button"
-                      class="btn ${h?`btn`:`btn-primary`}"
-                      aria-label="${h?`Cancel parity check`:`Check parity now`}"
-                      @click=${()=>this.toggleEntity(t.entity_id)}
+                      class="btn ${g?`btn`:`btn-primary`}"
+                      aria-label="${g?`Cancel parity check`:`Check parity now`}"
+                      @click=${()=>void this.handleParityToggle(n.entity_id,g)}
                     >
-                      ${J(h?We:Ge,20)}
-                      <span>${h?`Cancel`:`Check Now`}</span>
+                      ${J(g?Ge:Ke,20)}
+                      <span>${g?`Cancel`:`Check Now`}</span>
                     </button>
                   `:V}
           </div>
         </div>
         <div class="item-list">
-          ${b.length>0?b.map(e=>{let t=e.tempNum??parseFloat(e.temp),n=e.tempCelsius??t,r=e.tempUnit??`°C`,i=e.isSpinning&&Number.isFinite(t)&&Number.isFinite(n)&&e.temp!==`*`&&e.temp!==`unavailable`,a=At(e.rotational,e.transport),o=i?jt(n,a):`var(--unraid-standby)`,s=i?`${Math.round(t)}${r}`:`--`,c=e.health===`healthy`?z`
+          ${x.length>0?x.map(t=>{let n=t.tempNum??parseFloat(t.temp),r=t.tempCelsius??n,i=t.tempUnit??`°C`,a=t.isSpinning&&Number.isFinite(n)&&Number.isFinite(r)&&t.temp!==`*`&&t.temp!==`unavailable`,o=Lt(t.rotational,t.transport),s=a?Rt(r,o):`var(--unraid-standby)`,c=a?`${Math.round(n)}${i}`:`--`,l=t.health===`healthy`?z`
                           <span
                             class="badge badge-online"
                             style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
@@ -849,14 +861,14 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                             ${J(Fe,11)}
                             <span>Healthy</span>
                           </span>
-                        `:e.health===`warning`?z`
+                        `:t.health===`warning`?z`
                             <span
                               class="badge badge-warning"
                               style="font-size: var(--ha-font-size-s, 12px); gap: 4px;"
                             >
                               ${J(q,11)}
                               <span
-                                >Warning${e.errors>0?` (${e.errors})`:``}</span
+                                >Warning${t.errors>0?` (${t.errors})`:``}</span
                               >
                             </span>
                           `:z`
@@ -866,43 +878,46 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                             >
                               ${J(q,11)}
                               <span
-                                >Error${e.errors>0?` (${e.errors})`:``}</span
+                                >Error${t.errors>0?` (${t.errors})`:``}</span
                               >
                             </span>
                           `;return z`
                     <div class="list-row">
                       <div class="row-left">
-                        ${e.isBoot?z`
+                        ${t.isBoot?z`
                                 <span
                                   class="badge badge-online"
                                   style="font-size: var(--ha-font-size-s, 12px); gap: 4px; min-width: 60px; justify-content: center;"
                                   title="USB Flash Boot Drive"
                                 >
-                                  ${J(Qe,11)}
+                                  ${J($e,11)}
                                   <span>Flash</span>
                                 </span>
-                              `:e.spinEntityId?z`
+                              `:!e&&t.spinEntityId?z`
                                   <button
                                     type="button"
-                                    class="badge ${e.isSpinning?`badge-online`:`badge-standby`}"
+                                    class="badge ${t.isSpinning?`badge-online`:`badge-standby`}"
                                     style="cursor: pointer; border: none;"
-                                    title="Spin ${e.isSpinning?`down`:`up`} ${e.name}"
-                                    aria-label="Spin ${e.isSpinning?`down`:`up`} ${e.name}"
-                                    @click=${()=>this.toggleEntity(e.spinEntityId)}
+                                    title="Spin ${t.isSpinning?`down`:`up`} ${t.name}"
+                                    aria-label="Spin ${t.isSpinning?`down`:`up`} ${t.name}"
+                                    @click=${()=>this.toggleEntity(t.spinEntityId)}
                                   >
                                     <span
-                                      class="status-dot ${e.isSpinning?`online`:`offline`}"
+                                      class="status-dot ${t.isSpinning?`online`:`offline`}"
                                     ></span>
                                     <span
-                                      >${e.isSpinning?`Active`:`Standby`}</span
+                                      >${t.isSpinning?`Active`:`Standby`}</span
                                     >
                                   </button>
                                 `:z`
                                   <span
-                                    class="badge ${e.isSpinning?`badge-online`:`badge-standby`}"
+                                    class="badge ${t.isSpinning?`badge-online`:`badge-standby`}"
                                   >
                                     <span
-                                      >${e.isSpinning?`Active`:`Standby`}</span
+                                      class="status-dot ${t.isSpinning?`online`:`offline`}"
+                                    ></span>
+                                    <span
+                                      >${t.isSpinning?`Active`:`Standby`}</span
                                     >
                                   </span>
                                 `}
@@ -910,23 +925,23 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                         <span
                           style="font-weight: var(--ha-font-weight-medium, 500); min-width: 75px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;"
                         >
-                          ${e.name}
+                          ${t.name}
                         </span>
                       </div>
 
                       <div class="row-right">
                         <span
                           class="badge"
-                          style="color: var(--unraid-text); background: color-mix(in srgb, ${e.isBoot?`var(--unraid-subtext)`:o} 12%, transparent); min-width: 44px; justify-content: center;"
-                          title="${e.isBoot?`USB Flash Drive`:e.isSpinning?`Temperature: ${s}`:`Disk is in standby`}"
+                          style="color: var(--unraid-text); background: color-mix(in srgb, ${t.isBoot?`var(--unraid-subtext)`:s} 12%, transparent); min-width: 44px; justify-content: center;"
+                          title="${t.isBoot?`USB Flash Drive`:t.isSpinning?`Temperature: ${c}`:`Disk is in standby`}"
                         >
-                          ${e.isBoot?`--`:s}
+                          ${t.isBoot?`--`:c}
                         </span>
-                        ${c}
+                        ${l}
                         <div
                           style="display: flex; align-items: center; gap: 6px; width: 85px;"
                         >
-                          ${e.isParity?z`
+                          ${t.isParity?z`
                                   <span
                                     style="font-size: var(--ha-font-size-s, 12px); color: var(--unraid-text); font-weight: 500; font-family: var(--ha-font-family-code, monospace);"
                                   >
@@ -939,13 +954,13 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                                   >
                                     <div
                                       class="progress-fill"
-                                      style="width: ${e.usagePct??0}%; background: ${e.isBoot?`var(--unraid-warning)`:e.isCache?`var(--unraid-info)`:`var(--unraid-accent)`};"
+                                      style="width: ${t.usagePct??0}%; background: ${t.isBoot?`var(--unraid-warning)`:t.isCache?`var(--unraid-info)`:`var(--unraid-accent)`};"
                                     ></div>
                                   </div>
                                   <span
                                     style="font-size: var(--ha-font-size-s, 12px); font-family: var(--ha-font-family-code, monospace); color: var(--unraid-subtext);"
                                   >
-                                    ${e.usagePct===null?`—`:`${e.usagePct}%`}
+                                    ${t.usagePct===null?`—`:`${t.usagePct}%`}
                                   </span>
                                 `}
                         </div>
@@ -958,9 +973,9 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 </div>`}
         </div>
       </ha-card>
-    `}},editor:pt,name:`Unraid Storage & Disks Card`,description:`Array capacity, parity checks, and interactive disk tray with spin state controls.`});function Pt(e,t){let n=e.trim(),r=n.match(/^(?:.*?\s+)?Share\s+(.+?)(?:\s+usage)?$/i);return r&&r[1]?r[1].trim():(n=n.replace(/\s+usage$/i,``).replace(/_usage$/i,``).replace(/\s+share$/i,``).replace(/_share$/i,``).trim(),n||t)}Z({tag:Oe,editorTag:ke,card:class extends Y{static editorTag=ke;static properties={...Y.properties,_searchQuery:{state:!0}};constructor(){super(),this._searchQuery=``}getShares(){let e=this.getEntities(`share_usage`),t=[];for(let n of e){let e=(n.entity_id.split(`.`)[1]||``).replace(/^.*?_share_/,``).replace(/_usage$/,``),r=Pt(n.attributes.friendly_name||e,e),i=n.attributes.color||``,a=i===`green-on`;t.push({id:e,name:r,entityId:n.entity_id,usagePct:Math.min(100,Math.max(0,Math.round(Number(n.state)||0))),used:n.attributes.used||``,total:n.attributes.total||``,free:n.attributes.free||``,isProtected:a,color:i,allocator:n.attributes.allocator})}return t.sort((e,t)=>e.name.localeCompare(t.name,void 0,{numeric:!0}))}_openMoreInfo(e){K(this,`hass-more-info`,{entityId:e})}render(){let e=this.getShares(),t=this._searchQuery?e.filter(e=>e.name.toLowerCase().includes(this._searchQuery.toLowerCase())):e,n=e.filter(e=>e.isProtected).length,r=e.length-n,i=z`
+    `}},editor:bt,name:`Unraid Storage & Disks Card`,description:`Array capacity, parity checks, and interactive disk tray with spin state controls.`});function Vt(e,t){let n=e.trim(),r=n.match(/^(?:.*?\s+)?Share\s+(.+?)(?:\s+usage)?$/i);return r&&r[1]?r[1].trim():(n=n.replace(/\s+usage$/i,``).replace(/_usage$/i,``).replace(/\s+share$/i,``).replace(/_share$/i,``).trim(),n||t)}Z({tag:Oe,editorTag:ke,card:class extends Y{static editorTag=ke;static properties={...Y.properties,_searchQuery:{state:!0}};constructor(){super(),this._searchQuery=``}getShares(){let e=this.getEntities(`share_usage`),t=[];for(let n of e){let e=(n.entity_id.split(`.`)[1]||``).replace(/^.*?_share_/,``).replace(/_usage$/,``),r=Vt(n.attributes.friendly_name||e,e),i=n.attributes.color||``,a=i===`green-on`;t.push({id:e,name:r,entityId:n.entity_id,usagePct:Math.min(100,Math.max(0,Math.round(Number(n.state)||0))),used:n.attributes.used||``,total:n.attributes.total||``,free:n.attributes.free||``,isProtected:a,color:i,allocator:n.attributes.allocator})}return t.sort((e,t)=>e.name.localeCompare(t.name,void 0,{numeric:!0}))}_openMoreInfo(e){K(this,`hass-more-info`,{entityId:e})}render(){let e=this.getShares(),t=this._searchQuery?e.filter(e=>e.name.toLowerCase().includes(this._searchQuery.toLowerCase())):e,n=e.filter(e=>e.isProtected).length,r=e.length-n,i=z`
       <span class="badge ${r===0?`badge-online`:`badge-warning`}">
-        ${J(r===0?Xe:Ye,13)}
+        ${J(r===0?Ze:Xe,13)}
         <span
           >${n}
           Protected${r>0?` • ${r} Unprotected`:``}</span
@@ -1066,7 +1081,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 `}
         </div>
       </ha-card>
-    `}},editor:mt,name:`Unraid User Shares Card`,description:`User share storage utilization, capacity allocation, and parity protection status.`}),Z({tag:Ae,editorTag:je,card:class extends Y{static editorTag=je;isValidIp(e){return!!e&&![`unavailable`,`unknown`,`none`,`--`].includes(e.toLowerCase().trim())}formatSpeed(e){if(!e)return``;let t=e.toLowerCase().trim();if([`unavailable`,`unknown`,`none`,`--`].includes(t))return``;let n=Number(e);return isNaN(n)?e:n>=1e3?`${n/1e3} Gbps`:`${n} Mbps`}handleMoreInfo(e){e&&K(this,`hass-more-info`,{entityId:e})}render(){let e=this.getActiveDevice(),t=this.config.title||e?.name_by_user||e?.name||`Unraid Server`,n=this.getNetworkInterfaces(),r=this.getEntity(`network_access`),i=r?.attributes,a=i?.LAN_IPv4_ipv4||(r?.state?.startsWith(`http`)?r.state:void 0),o=i?.FQDN_LAN_ipv4,s=n.filter(e=>e.link?.state===`on`||this.isValidIp(e.ip?.state)).length,c=z`
+    `}},editor:xt,name:`Unraid User Shares Card`,description:`User share storage utilization, capacity allocation, and parity protection status.`}),Z({tag:Ae,editorTag:je,card:class extends Y{static editorTag=je;isValidIp(e){return!!e&&![`unavailable`,`unknown`,`none`,`--`].includes(e.toLowerCase().trim())}formatSpeed(e){if(!e)return``;let t=e.toLowerCase().trim();if([`unavailable`,`unknown`,`none`,`--`].includes(t))return``;let n=Number(e);return isNaN(n)?e:n>=1e3?`${n/1e3} Gbps`:`${n} Mbps`}handleMoreInfo(e){e&&K(this,`hass-more-info`,{entityId:e})}render(){let e=this.getActiveDevice(),t=this.config.title||e?.name_by_user||e?.name||`Unraid Server`,n=this.getNetworkInterfaces(),r=this.getEntity(`network_access`),i=r?.attributes,a=i?.LAN_IPv4_ipv4||(r?.state?.startsWith(`http`)?r.state:void 0),o=i?.FQDN_LAN_ipv4,s=n.filter(e=>e.link?.state===`on`||this.isValidIp(e.ip?.state)).length,c=z`
       <span class="badge ${s>0?`badge-online`:`badge-error`}">
         <span class="pulse-dot"></span>
         <span>${s} Connected</span>
@@ -1143,7 +1158,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                             title="${u?`Total Outbound: ${u}`:`Outbound Transfer Rate`}"
                           >
                             <span style="color: var(--unraid-info);"
-                              >${J(Ze,13)}</span
+                              >${J(Qe,13)}</span
                             >
                             <span
                               style="font-family: var(--ha-font-family-code, monospace); font-weight: 500;"
@@ -1206,7 +1221,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 </div>
               `:V}
       </ha-card>
-    `}},editor:ht,name:`Unraid Network Card`,description:`Network interfaces, link speeds, live throughput, and IP addresses.`});var Ft=256,It=3e5;function Lt(e){if(typeof e!=`string`)return;let t=e.trim();if(t)try{let e=new URL(t);return e.protocol!==`http:`&&e.protocol!==`https:`||!e.hostname?void 0:t}catch{return}}function $(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_container_restart_/,``).replace(/^.*?_docker_container_restart_/,``).replace(/^.*?_container_autostart_/,``).replace(/^.*?_docker_container_autostart_/,``).replace(/^.*?_container_update_/,``).replace(/^.*?_docker_container_update_/,``).replace(/^.*?_docker_container_/,``).replace(/^.*?_container_switch_/,``).replace(/^docker_container_/,``).replace(/^container_switch_/,``).replace(/_cpu$/,``).replace(/_memory_usage$/,``).replace(/_memory$/,``).replace(/_docker_container$/,``).replace(/_container_switch$/,``).replace(/^.*?_container_/,``)||t}Z({tag:Se,editorTag:Ce,card:class extends Y{static editorTag=Ce;static properties={...Y.properties,_filter:{state:!0},_viewMode:{state:!0},_failedIconUrls:{state:!0}};constructor(){super(),this._filter=`all`,this._viewMode=`grid`,this._failedIconUrls=new Map}isIconFailed(e){let t=this._failedIconUrls.get(e);return t!==void 0&&Date.now()<t}markIconFailed(e){let t=Date.now(),n=this._failedIconUrls.get(e);if(n!==void 0&&t<n)return;let r=new Map;for(let[e,n]of this._failedIconUrls)n>t&&r.set(e,n);if(r.size>=Ft){let e=r.keys().next().value;e!==void 0&&r.delete(e)}r.set(e,t+It),this._failedIconUrls=r}clearIconFailure(e){if(!this._failedIconUrls.has(e))return;let t=new Map(this._failedIconUrls);t.delete(e),this._failedIconUrls=t}renderContainerIcon(e){let t=e.isRunning?`online`:e.isPaused?`paused`:`offline`,n=!(!e.iconUrl||this.isIconFailed(e.iconUrl));return z`
+    `}},editor:St,name:`Unraid Network Card`,description:`Network interfaces, link speeds, live throughput, and IP addresses.`});var Ht=256,Ut=3e5;function Wt(e){if(typeof e!=`string`)return;let t=e.trim();if(t)try{let e=new URL(t);return e.protocol!==`http:`&&e.protocol!==`https:`||!e.hostname?void 0:t}catch{return}}function $(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_container_restart_/,``).replace(/^.*?_docker_container_restart_/,``).replace(/^.*?_container_autostart_/,``).replace(/^.*?_docker_container_autostart_/,``).replace(/^.*?_container_update_/,``).replace(/^.*?_docker_container_update_/,``).replace(/^.*?_docker_container_/,``).replace(/^.*?_container_switch_/,``).replace(/^docker_container_/,``).replace(/^container_switch_/,``).replace(/_cpu$/,``).replace(/_memory_usage$/,``).replace(/_memory$/,``).replace(/_docker_container$/,``).replace(/_container_switch$/,``).replace(/^.*?_container_/,``)||t}Z({tag:Se,editorTag:Ce,card:class extends Y{static editorTag=Ce;static properties={...Y.properties,_filter:{state:!0},_viewMode:{state:!0},_failedIconUrls:{state:!0}};constructor(){super(),this._filter=`all`,this._viewMode=`grid`,this._failedIconUrls=new Map}isIconFailed(e){let t=this._failedIconUrls.get(e);return t!==void 0&&Date.now()<t}markIconFailed(e){let t=Date.now(),n=this._failedIconUrls.get(e);if(n!==void 0&&t<n)return;let r=new Map;for(let[e,n]of this._failedIconUrls)n>t&&r.set(e,n);if(r.size>=Ht){let e=r.keys().next().value;e!==void 0&&r.delete(e)}r.set(e,t+Ut),this._failedIconUrls=r}clearIconFailure(e){if(!this._failedIconUrls.has(e))return;let t=new Map(this._failedIconUrls);t.delete(e),this._failedIconUrls=t}renderContainerIcon(e){let t=e.isRunning?`online`:e.isPaused?`paused`:`offline`,n=!(!e.iconUrl||this.isIconFailed(e.iconUrl));return z`
       <span
         aria-hidden="true"
         class="workload-avatar ${e.isStopped?`stopped`:``}"
@@ -1222,31 +1237,31 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               />`:J(Ie,18)}
         <span class="status-dot ${t}"></span>
       </span>
-    `}willUpdate(e){if(super.willUpdate(e),e.has(`config`)&&this.config.view_mode&&e.get(`config`)?.view_mode!==this.config.view_mode&&(this._viewMode=this.config.view_mode),e.has(`config`)&&e.get(`config`)?.default_filter!==this.config.default_filter){let e=this.config.default_filter;this._filter=e&&[`all`,`running`,`paused`,`stopped`,`updates`].includes(e)?e:`all`}}handleToggle(e,t,n){(!t||confirm(`Are you sure you want to stop container "${n}"?`))&&this.toggleEntity(e)}renderPauseControl(e,t){let n=e.isPaused?e.unpause:e.isRunning?e.pause:void 0;if(!n)return V;let r=e.isPaused,i=`${r?`Resume`:`Pause`} ${e.name}`;return z`
+    `}willUpdate(e){if(super.willUpdate(e),e.has(`config`)&&this.config.view_mode&&e.get(`config`)?.view_mode!==this.config.view_mode&&(this._viewMode=this.config.view_mode),e.has(`config`)&&e.get(`config`)?.default_filter!==this.config.default_filter){let e=this.config.default_filter;this._filter=e&&[`all`,`running`,`paused`,`stopped`,`updates`].includes(e)?e:`all`}}async handleToggle(e,t,n){(!t||await this.confirmAction({title:`Stop container`,text:`Are you sure you want to stop container "${n}"?`,confirmText:`Stop`,destructive:!0}))&&await this.toggleEntity(e)}async handleRestart(e,t){await this.confirmAction({title:`Restart container`,text:`Are you sure you want to restart container "${t}"?`,confirmText:`Restart`,destructive:!0})&&await this.pressButton(e)}renderPauseControl(e,t){let n=e.isPaused?e.unpause:e.isRunning?e.pause:void 0;if(!n)return V;let r=e.isPaused,i=`${r?`Resume`:`Pause`} ${e.name}`;return z`
       <button
         type="button"
         class=${t===`grid`?`btn-icon`:`btn`}
         title=${i}
         aria-label=${i}
         ?disabled=${!e.isAvailable||n.state===`unavailable`}
-        @click=${async t=>{t.stopPropagation(),(r||confirm(`Are you sure you want to pause container "${e.name}"?`))&&await this.pressButton(n.entity_id)}}
+        @click=${async t=>{t.stopPropagation(),(r||await this.confirmAction({title:`Pause container`,text:`Are you sure you want to pause container "${e.name}"?`,confirmText:`Pause`,destructive:!0}))&&await this.pressButton(n.entity_id)}}
       >
-        ${J(r?Ge:We,t===`grid`?20:13)}
+        ${J(r?Ke:Ge,t===`grid`?20:13)}
         ${t===`list`?z`<span>${r?`Resume`:`Pause`}</span>`:V}
       </button>
-    `}getContainers(){let e=this.getEntities(`docker_container_autostart`,`switch`),t=new Set(e.map(e=>e.entity_id)),n=this.getEntities(`docker_container`,`switch`).filter(e=>!t.has(e.entity_id)),r=this.getEntities(`docker_container_restart`,`button`),i=this.getEntities(`docker_container_pause`,`button`),a=this.getEntities(`docker_container_unpause`,`button`),o=this.getEntities(`container_cpu`),s=this.getEntities(`container_memory_usage`),c=this.getEntities(`docker_container_update`,`update`),l=[];for(let t of n){let n=$(t.entity_id),u=this.getWorkloadLabel(t,`container_name`,n,this.config.container_labels),d=t.state===`on`||t.state===`off`,f=t.attributes.status,p=d&&typeof f==`string`&&f.toLowerCase()===`paused`,m=!p&&t.state===`on`,h=!p&&t.state===`off`,g=r.find(e=>$(e.entity_id)===n),_=e.find(e=>$(e.entity_id)===n),v=o.find(e=>$(e.entity_id)===n),y=s.find(e=>$(e.entity_id)===n),b=c.find(e=>$(e.entity_id)===n);l.push({id:n,...u,isRunning:m,isPaused:p,isStopped:h,isAvailable:d,pause:i.find(e=>e.attributes.container_name===t.attributes.container_name&&typeof t.attributes.container_name==`string`),unpause:a.find(e=>e.attributes.container_name===t.attributes.container_name&&typeof t.attributes.container_name==`string`),status:p?`Paused`:m?`Running`:h?`Stopped`:this.formatState(t),switchEntityId:t.entity_id,restartEntityId:g?.entity_id,autostartEntityId:_?.entity_id,cpuPct:v?.state&&Number.isFinite(parseFloat(v.state))?parseFloat(v.state):void 0,cpuText:v&&Number.isFinite(Number(v.state))?this.hass?.formatEntityState?.(v)??`${v.state}%`:void 0,memoryUsage:y&&![`unknown`,`unavailable`].includes(y.state)?this.hass?.formatEntityState?.(y)??`${y.state}${y.attributes.unit_of_measurement?` ${y.attributes.unit_of_measurement}`:``}`:void 0,hasUpdate:b?.state===`on`,updateEntityId:b?.entity_id,iconUrl:Lt(t.attributes.entity_picture)??Lt(t.attributes.icon_url)??Lt(b?.attributes.entity_picture)})}return l.sort((e,t)=>e.isRunning&&!t.isRunning?-1:!e.isRunning&&t.isRunning?1:e.isPaused===t.isPaused?e.name.localeCompare(t.name):e.isPaused?-1:1)}render(){let e=this.getContainers(),t=e.filter(e=>e.isRunning).length,n=e.filter(e=>e.isStopped).length,r=e.filter(e=>e.isPaused).length,i=e.filter(e=>e.hasUpdate).length,a=this.getEntity(`check_container_updates`,`button`),o=e.filter(e=>this._filter===`running`?e.isRunning:this._filter===`stopped`?e.isStopped:this._filter===`paused`?e.isPaused:this._filter!==`updates`||e.hasUpdate),s=z`
-      <span class="badge ${t>0?`badge-online`:`badge-standby`}">
-        ${t} Running
+    `}getContainers(){let e=this.getEntities(`docker_container_autostart`,`switch`),t=new Set(e.map(e=>e.entity_id)),n=this.getEntities(`docker_container`,`switch`).filter(e=>!t.has(e.entity_id)),r=this.getEntities(`docker_container_restart`,`button`),i=this.getEntities(`docker_container_pause`,`button`),a=this.getEntities(`docker_container_unpause`,`button`),o=this.getEntities(`container_cpu`),s=this.getEntities(`container_memory_usage`),c=this.getEntities(`docker_container_update`,`update`),l=[];for(let t of n){let n=$(t.entity_id),u=this.getWorkloadLabel(t,`container_name`,n,this.config.container_labels),d=t.state===`on`||t.state===`off`,f=t.attributes.status,p=d&&typeof f==`string`&&f.toLowerCase()===`paused`,m=!p&&t.state===`on`,h=!p&&t.state===`off`,g=r.find(e=>$(e.entity_id)===n),_=e.find(e=>$(e.entity_id)===n),v=o.find(e=>$(e.entity_id)===n),y=s.find(e=>$(e.entity_id)===n),b=c.find(e=>$(e.entity_id)===n);l.push({id:n,...u,isRunning:m,isPaused:p,isStopped:h,isAvailable:d,pause:i.find(e=>e.attributes.container_name===t.attributes.container_name&&typeof t.attributes.container_name==`string`),unpause:a.find(e=>e.attributes.container_name===t.attributes.container_name&&typeof t.attributes.container_name==`string`),status:p?`Paused`:m?`Running`:h?`Stopped`:this.formatState(t),switchEntityId:t.entity_id,restartEntityId:g?.entity_id,autostartEntityId:_?.entity_id,cpuPct:v?.state&&Number.isFinite(parseFloat(v.state))?parseFloat(v.state):void 0,cpuText:v&&Number.isFinite(Number(v.state))?this.hass?.formatEntityState?.(v)??`${v.state}%`:void 0,memoryUsage:y&&![`unknown`,`unavailable`].includes(y.state)?this.hass?.formatEntityState?.(y)??`${y.state}${y.attributes.unit_of_measurement?` ${y.attributes.unit_of_measurement}`:``}`:void 0,hasUpdate:b?.state===`on`,updateEntityId:b?.entity_id,iconUrl:Wt(t.attributes.entity_picture)??Wt(t.attributes.icon_url)??Wt(b?.attributes.entity_picture)})}return l.sort((e,t)=>e.isRunning&&!t.isRunning?-1:!e.isRunning&&t.isRunning?1:e.isPaused===t.isPaused?e.name.localeCompare(t.name):e.isPaused?-1:1)}render(){let e=this.isReadOnly(),t=this.getProtectedSet(this.config.protected_containers),n=this.getContainers(),r=n.filter(e=>e.isRunning).length,i=n.filter(e=>e.isStopped).length,a=n.filter(e=>e.isPaused).length,o=n.filter(e=>e.hasUpdate).length,s=this.getEntity(`check_container_updates`,`button`),c=n.filter(e=>this._filter===`running`?e.isRunning:this._filter===`stopped`?e.isStopped:this._filter===`paused`?e.isPaused:this._filter!==`updates`||e.hasUpdate),l=z`
+      <span class="badge ${r>0?`badge-online`:`badge-standby`}">
+        ${r} Running
       </span>
-      ${i>0?z`
+      ${o>0?z`
               <span class="badge badge-warning">
                 ${J(q,12)}
-                <span>${i} Updates</span>
+                <span>${o} Updates</span>
               </span>
             `:V}
     `;return z`
       <ha-card>
-        ${this.renderHeader(this.config.title||`Docker Containers`,`${t} running • ${r} paused • ${n} stopped`,Ie,s)}
+        ${this.renderHeader(this.config.title||`Docker Containers`,`${r} running • ${a} paused • ${i} stopped`,Ie,l)}
         <div
           style="display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;"
         >
@@ -1265,7 +1280,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               aria-pressed=${this._filter===`all`}
               @click=${()=>this._filter=`all`}
             >
-              All (${e.length})
+              All (${n.length})
             </button>
             <button
               type="button"
@@ -1273,7 +1288,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               aria-pressed=${this._filter===`running`}
               @click=${()=>this._filter=`running`}
             >
-              Running (${t})
+              Running (${r})
             </button>
             <button
               type="button"
@@ -1281,7 +1296,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               aria-pressed=${this._filter===`paused`}
               @click=${()=>this._filter=`paused`}
             >
-              Paused (${r})
+              Paused (${a})
             </button>
             <button
               type="button"
@@ -1289,27 +1304,27 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               aria-pressed=${this._filter===`stopped`}
               @click=${()=>this._filter=`stopped`}
             >
-              Stopped (${n})
+              Stopped (${i})
             </button>
-            ${i>0||this._filter===`updates`?z`
+            ${o>0||this._filter===`updates`?z`
                     <button
                       type="button"
                       class="tab-btn ${this._filter===`updates`?`active`:``}"
                       aria-pressed=${this._filter===`updates`}
                       @click=${()=>this._filter=`updates`}
                     >
-                      Updates (${i})
+                      Updates (${o})
                     </button>
                   `:V}
           </div>
 
           <div style="display: flex; align-items: center; gap: 6px;">
-            ${a?z`
+            ${!e&&s?z`
                     <button
                       type="button"
                       class="btn"
                       title="Check for updates"
-                      @click=${()=>this.pressButton(a.entity_id)}
+                      @click=${()=>this.pressButton(s.entity_id)}
                     >
                       Check Updates
                     </button>
@@ -1321,132 +1336,154 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               aria-label="${this._viewMode===`grid`?`Show list view`:`Show grid view`}"
               @click=${()=>this._viewMode=this._viewMode===`grid`?`list`:`grid`}
             >
-              ${J(this._viewMode===`grid`?et:$e,18)}
+              ${J(this._viewMode===`grid`?tt:et,18)}
             </button>
           </div>
         </div>
-        ${o.length===0?z`<div class="empty-state" role="status">
-                ${e.length===0?`No Docker containers found. Docker monitoring can be off in the integration options.`:this._filter===`updates`?`No container updates available`:`No ${this._filter} containers`}
+        ${c.length===0?z`<div class="empty-state" role="status">
+                ${n.length===0?`No Docker containers found. Docker monitoring can be off in the integration options.`:this._filter===`updates`?`No container updates available`:`No ${this._filter} containers`}
               </div>`:V}
         ${this._viewMode===`grid`?z`
                 <div class="container-grid">
-                  ${o.map(e=>z`
+                  ${c.map(n=>{let r=t.has(n.rawName.trim());return z`
                       <div class="container-tile">
                         <button
                           type="button"
                           class="tile-main"
-                          title="${e.rawName}"
-                          aria-label="Show details for ${e.name}, ${e.status}"
-                          @click=${()=>this.openMoreInfo(e.switchEntityId)}
+                          title="${n.rawName}"
+                          aria-label="Show details for ${n.name}, ${n.status}"
+                          @click=${()=>this.openMoreInfo(n.switchEntityId)}
                         >
-                          ${this.renderContainerIcon(e)}
+                          ${this.renderContainerIcon(n)}
                           <span class="workload-label">
-                            <span class="tile-name" title="${e.rawName}"
-                              >${e.name}</span
+                            <span class="tile-name" title="${n.rawName}"
+                              >${n.name}</span
                             >
-                            <span class="workload-status">${e.status}</span>
+                            <span class="workload-status">${n.status}</span>
                           </span>
                         </button>
                         <div style="display: flex; align-items: center; gap: 4px;">
-                          ${e.hasUpdate?z`<span style="color: var(--unraid-warning);"
+                          ${n.hasUpdate?z`<span style="color: var(--unraid-warning);"
                                   >${J(q,20)}</span
                                 >`:V}
-                          ${this.renderPauseControl(e,`grid`)}
-                          ${e.restartEntityId?z`
+                          ${r?z`
+                                  <span
+                                    class="protected-indicator"
+                                    title="Protected workload"
+                                  >
+                                    ${J(Ue,16)}
+                                    <span class="sr-only">Protected</span>
+                                  </span>
+                                `:V}
+                          ${!e&&!r?z`
+                                  ${this.renderPauseControl(n,`grid`)}
+                                  ${n.restartEntityId?z`
+                                          <button
+                                            type="button"
+                                            class="btn-icon"
+                                            style="padding: 2px;"
+                                            title="Restart ${n.name}"
+                                            aria-label="Restart ${n.name}"
+                                            ?disabled=${!n.isAvailable||n.isPaused}
+                                            @click=${e=>{e.stopPropagation(),this.handleRestart(n.restartEntityId,n.name)}}
+                                          >
+                                            ${J(Je,20)}
+                                          </button>
+                                        `:V}
                                   <button
                                     type="button"
                                     class="btn-icon"
-                                    style="padding: 2px;"
-                                    title="Restart ${e.name}"
-                                    aria-label="Restart ${e.name}"
-                                    ?disabled=${!e.isAvailable||e.isPaused}
-                                    @click=${t=>{t.stopPropagation(),this.pressButton(e.restartEntityId)}}
+                                    style="padding: 4px;"
+                                    title="${n.isRunning||n.isPaused?`Stop`:`Start`} ${n.name}"
+                                    aria-label="${n.isRunning||n.isPaused?`Stop`:`Start`} ${n.name}"
+                                    ?disabled=${!n.isAvailable}
+                                    @click=${e=>{e.stopPropagation(),this.handleToggle(n.switchEntityId,n.isRunning||n.isPaused,n.name)}}
                                   >
                                     ${J(qe,20)}
                                   </button>
                                 `:V}
-                          <button
-                            type="button"
-                            class="btn-icon"
-                            style="padding: 4px;"
-                            title="${e.isRunning||e.isPaused?`Stop`:`Start`} ${e.name}"
-                            aria-label="${e.isRunning||e.isPaused?`Stop`:`Start`} ${e.name}"
-                            ?disabled=${!e.isAvailable}
-                            @click=${t=>{t.stopPropagation(),this.handleToggle(e.switchEntityId,e.isRunning||e.isPaused,e.name)}}
-                          >
-                            ${J(Ke,20)}
-                          </button>
                         </div>
                       </div>
-                    `)}
+                    `})}
                 </div>
               `:z`
                 <div class="item-list">
-                  ${o.map(e=>z`
+                  ${c.map(n=>{let r=t.has(n.rawName.trim());return z`
                       <div class="list-row">
                         <div class="row-left">
                           <button
                             type="button"
                             class="workload-name-button"
-                            title="${e.rawName}"
-                            aria-label="Show details for ${e.name}, ${e.status}"
-                            @click=${()=>this.openMoreInfo(e.switchEntityId)}
+                            title="${n.rawName}"
+                            aria-label="Show details for ${n.name}, ${n.status}"
+                            @click=${()=>this.openMoreInfo(n.switchEntityId)}
                           >
-                            ${this.renderContainerIcon(e)}
+                            ${this.renderContainerIcon(n)}
                             <span class="workload-label">
-                              <span class="tile-name" title="${e.rawName}"
-                                >${e.name}</span
+                              <span class="tile-name" title="${n.rawName}"
+                                >${n.name}</span
                               >
-                              <span class="workload-status">${e.status}</span>
+                              <span class="workload-status">${n.status}</span>
                             </span>
                           </button>
-                          ${e.cpuPct===void 0?V:z`<span
+                          ${n.cpuPct===void 0?V:z`<span
                                   style="font-size: var(--ha-font-size-s, 12px); color: var(--unraid-subtext);"
-                                  >${e.cpuText} CPU</span
+                                  >${n.cpuText} CPU</span
                                 >`}
-                          ${e.memoryUsage?z`<span
+                          ${n.memoryUsage?z`<span
                                   style="font-size: var(--ha-font-size-s, 12px); color: var(--unraid-subtext);"
-                                  >${e.memoryUsage}</span
+                                  >${n.memoryUsage}</span
                                 >`:V}
                         </div>
                         <div class="row-right">
-                          ${e.hasUpdate?z`
+                          ${n.hasUpdate?z`
                                   <span class="badge badge-warning"
                                     >Update Available</span
                                   >
                                 `:V}
-                          ${this.renderPauseControl(e,`list`)}
-                          ${e.restartEntityId?z`
+                          ${r?z`
+                                  <span
+                                    class="badge protected-badge"
+                                    title="Protected workload"
+                                  >
+                                    ${J(Ue,14)}
+                                    <span>Protected</span>
+                                  </span>
+                                `:V}
+                          ${!e&&!r?z`
+                                  ${this.renderPauseControl(n,`list`)}
+                                  ${n.restartEntityId?z`
+                                          <button
+                                            type="button"
+                                            class="btn"
+                                            style="padding: 3px 8px;"
+                                            aria-label="Restart ${n.name}"
+                                            ?disabled=${!n.isAvailable||n.isPaused}
+                                            @click=${()=>void this.handleRestart(n.restartEntityId,n.name)}
+                                          >
+                                            ${J(Je,13)}
+                                            <span>Restart</span>
+                                          </button>
+                                        `:V}
                                   <button
                                     type="button"
-                                    class="btn"
+                                    class="btn ${n.isRunning||n.isPaused?`btn`:`btn-primary`}"
                                     style="padding: 3px 8px;"
-                                    aria-label="Restart ${e.name}"
-                                    ?disabled=${!e.isAvailable||e.isPaused}
-                                    @click=${()=>this.pressButton(e.restartEntityId)}
+                                    aria-label="${n.isRunning||n.isPaused?`Stop`:`Start`} ${n.name}"
+                                    ?disabled=${!n.isAvailable}
+                                    @click=${()=>void this.handleToggle(n.switchEntityId,n.isRunning||n.isPaused,n.name)}
                                   >
                                     ${J(qe,13)}
-                                    <span>Restart</span>
+                                    <span>${n.isRunning||n.isPaused?`Stop`:`Start`}</span>
                                   </button>
                                 `:V}
-                          <button
-                            type="button"
-                            class="btn ${e.isRunning||e.isPaused?`btn`:`btn-primary`}"
-                            style="padding: 3px 8px;"
-                            aria-label="${e.isRunning||e.isPaused?`Stop`:`Start`} ${e.name}"
-                            ?disabled=${!e.isAvailable}
-                            @click=${()=>this.handleToggle(e.switchEntityId,e.isRunning||e.isPaused,e.name)}
-                          >
-                            ${J(Ke,13)}
-                            <span>${e.isRunning||e.isPaused?`Stop`:`Start`}</span>
-                          </button>
                         </div>
                       </div>
-                    `)}
+                    `})}
                 </div>
               `}
       </ha-card>
-    `}},editor:gt,name:`Unraid Docker Containers Card`,description:`Monitor, start, pause, resume, stop, restart, and update Docker containers in grid or list view.`});function Rt(e,t){if(!e||e===`unavailable`||e===`unknown`)return null;let n=e.trim();if(!n)return null;if(/[a-zA-Z]/.test(n))return n.replace(/(\b(?:minute|minutes|hour|hours|sec|second|seconds|min|mins)\b.*)\s+min$/i,`$1`);let r=Number(n);if(Number.isFinite(r)){let e=typeof t?.unit_of_measurement==`string`?t.unit_of_measurement.toLowerCase():``,n=r;n=Math.round(e===`s`||e===`sec`||e===`seconds`?r/60:r);let i=Math.floor(n/60),a=n%60;return i>0?a>0?`${i} hour${i>1?`s`:``} ${a} minute${a>1?`s`:``}`:`${i} hour${i>1?`s`:``}`:`${a} minute${a===1?``:`s`}`}return n}Z({tag:we,editorTag:Te,card:class extends Y{static editorTag=Te;render(){let e=this.getEntity(`ups_status`),t=this.getEntity(`ups_battery`),n=this.getEntity(`ups_load`),r=this.getEntity(`ups_runtime`),i=this.getEntity(`ups_power`),a=this.getEntity(`ups_output_voltage`),o=this.getEntity(`ups_battery_health`),s=!!(e&&e.state!==`unavailable`&&e.state!==`unknown`),c=s&&e?e.state:e?.state||`Unavailable`,l=s&&c.toLowerCase().includes(`online`),u=s&&(c.toLowerCase().includes(`battery`)||c.toLowerCase().includes(`discharge`)),d=!s||c===`Unavailable`||c===`unavailable`,f=this.percentValue(t),p=this.percentValue(n),m=i&&i.state!==`unavailable`&&i.state!==`unknown`&&i?`${i.state} W`:null,h=Rt(r?.state,r?.attributes),g=a&&a.state!==`unavailable`&&a.state!==`unknown`&&a?`${a.state} V`:null,_=o&&o.state!==`unavailable`&&o.state!==`unknown`&&o?o.state:null,v=z`
+    `}},editor:Ct,name:`Unraid Docker Containers Card`,description:`Monitor, start, pause, resume, stop, restart, and update Docker containers in grid or list view.`});function Gt(e,t){if(!e||e===`unavailable`||e===`unknown`)return null;let n=e.trim();if(!n)return null;if(/[a-zA-Z]/.test(n))return n.replace(/(\b(?:minute|minutes|hour|hours|sec|second|seconds|min|mins)\b.*)\s+min$/i,`$1`);let r=Number(n);if(Number.isFinite(r)){let e=typeof t?.unit_of_measurement==`string`?t.unit_of_measurement.toLowerCase():``,n=r;n=Math.round(e===`s`||e===`sec`||e===`seconds`?r/60:r);let i=Math.floor(n/60),a=n%60;return i>0?a>0?`${i} hour${i>1?`s`:``} ${a} minute${a>1?`s`:``}`:`${i} hour${i>1?`s`:``}`:`${a} minute${a===1?``:`s`}`}return n}Z({tag:we,editorTag:Te,card:class extends Y{static editorTag=Te;render(){let e=this.getEntity(`ups_status`),t=this.getEntity(`ups_battery`),n=this.getEntity(`ups_load`),r=this.getEntity(`ups_runtime`),i=this.getEntity(`ups_power`),a=this.getEntity(`ups_output_voltage`),o=this.getEntity(`ups_battery_health`),s=!!(e&&e.state!==`unavailable`&&e.state!==`unknown`),c=s&&e?e.state:e?.state||`Unavailable`,l=s&&c.toLowerCase().includes(`online`),u=s&&(c.toLowerCase().includes(`battery`)||c.toLowerCase().includes(`discharge`)),d=!s||c===`Unavailable`||c===`unavailable`,f=this.percentValue(t),p=this.percentValue(n),m=i&&i.state!==`unavailable`&&i.state!==`unknown`&&i?`${i.state} W`:null,h=Gt(r?.state,r?.attributes),g=a&&a.state!==`unavailable`&&a.state!==`unknown`&&a?`${a.state} V`:null,_=o&&o.state!==`unavailable`&&o.state!==`unknown`&&o?o.state:null,v=z`
       <span
         class="badge ${d?`badge-standby`:l?`badge-online`:u?`badge-warning`:`badge-error`}"
       >
@@ -1549,13 +1586,13 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           </button>
         </div>
       </ha-card>
-    `}},editor:_t,name:`Unraid Power & UPS Card`,description:`Monitor UPS battery level, power draw in Watts, load %, and estimated runtime.`});function zt(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_vm_reboot_/,``).replace(/^vm_reboot_/,``).replace(/^.*?_virtual_machine_status_/,``).replace(/^virtual_machine_status_/,``).replace(/^.*?_virtual_machine_/,``).replace(/^virtual_machine_/,``).replace(/_status$/,``).replace(/_virtual_machine$/,``)||t}Z({tag:Ee,editorTag:De,card:class extends Y{static editorTag=De;static properties={...Y.properties,_filter:{state:!0}};constructor(){super(),this._filter=`all`}willUpdate(e){if(super.willUpdate(e),e.has(`config`)&&e.get(`config`)?.default_filter!==this.config.default_filter){let e=this.config.default_filter;this._filter=e===`running`||e===`stopped`?e:`all`}}handleToggle(e,t,n){(!t||confirm(`Are you sure you want to shut down virtual machine "${n}"?`))&&this.toggleEntity(e)}getVms(){let e=this.getEntities(`virtual_machine`,`switch`),t=this.getEntities(`virtual_machine_status`,`sensor`),n=this.getEntities(`vm_reboot`,`button`),r=[];for(let i of e){let e=zt(i.entity_id),a=this.getWorkloadLabel(i,`vm_name`,e,this.config.vm_labels),o=i.state===`on`,s=i.state===`off`,c=t.find(t=>zt(t.entity_id)===e),l=c?this.formatState(c):o?`Running`:s?`Stopped`:this.formatState(i),u=n.find(t=>zt(t.entity_id)===e);r.push({id:e,...a,isRunning:o,isStopped:s,status:l,switchEntityId:i.entity_id,rebootEntityId:u?.entity_id})}return r.sort((e,t)=>e.isRunning&&!t.isRunning?-1:!e.isRunning&&t.isRunning?1:e.name.localeCompare(t.name))}render(){let e=this.getVms(),t=e.filter(e=>e.isRunning).length,n=e.filter(e=>e.isStopped).length,r=e.filter(e=>this._filter===`running`?e.isRunning:this._filter!==`stopped`||e.isStopped),i=z`
-      <span class="badge ${t>0?`badge-online`:`badge-standby`}">
-        ${t} Running
+    `}},editor:wt,name:`Unraid Power & UPS Card`,description:`Monitor UPS battery level, power draw in Watts, load %, and estimated runtime.`});function Kt(e){let t=e.split(`.`)[1]||``;return t.replace(/^.*?_vm_reboot_/,``).replace(/^vm_reboot_/,``).replace(/^.*?_virtual_machine_status_/,``).replace(/^virtual_machine_status_/,``).replace(/^.*?_virtual_machine_/,``).replace(/^virtual_machine_/,``).replace(/_status$/,``).replace(/_virtual_machine$/,``)||t}Z({tag:Ee,editorTag:De,card:class extends Y{static editorTag=De;static properties={...Y.properties,_filter:{state:!0}};constructor(){super(),this._filter=`all`}willUpdate(e){if(super.willUpdate(e),e.has(`config`)&&e.get(`config`)?.default_filter!==this.config.default_filter){let e=this.config.default_filter;this._filter=e===`running`||e===`stopped`?e:`all`}}async handleToggle(e,t,n){(!t||await this.confirmAction({title:`Shut down virtual machine`,text:`Are you sure you want to shut down virtual machine "${n}"?`,confirmText:`Shut down`,destructive:!0}))&&await this.toggleEntity(e)}async handleReboot(e,t){await this.confirmAction({title:`Reboot virtual machine`,text:`Are you sure you want to reboot virtual machine "${t}"?`,confirmText:`Reboot`,destructive:!0})&&await this.pressButton(e)}getVms(){let e=this.getEntities(`virtual_machine`,`switch`),t=this.getEntities(`virtual_machine_status`,`sensor`),n=this.getEntities(`vm_reboot`,`button`),r=[];for(let i of e){let e=Kt(i.entity_id),a=this.getWorkloadLabel(i,`vm_name`,e,this.config.vm_labels),o=i.state===`on`,s=i.state===`off`,c=t.find(t=>Kt(t.entity_id)===e),l=c?this.formatState(c):o?`Running`:s?`Stopped`:this.formatState(i),u=n.find(t=>Kt(t.entity_id)===e);r.push({id:e,...a,isRunning:o,isStopped:s,status:l,switchEntityId:i.entity_id,rebootEntityId:u?.entity_id})}return r.sort((e,t)=>e.isRunning&&!t.isRunning?-1:!e.isRunning&&t.isRunning?1:e.name.localeCompare(t.name))}render(){let e=this.isReadOnly(),t=this.getProtectedSet(this.config.protected_vms),n=this.getVms(),r=n.filter(e=>e.isRunning).length,i=n.filter(e=>e.isStopped).length,a=n.filter(e=>this._filter===`running`?e.isRunning:this._filter!==`stopped`||e.isStopped),o=z`
+      <span class="badge ${r>0?`badge-online`:`badge-standby`}">
+        ${r} Running
       </span>
     `;return z`
       <ha-card>
-        ${this.renderHeader(this.config.title||`Virtual Machines`,`${t} running of ${e.length} VMs`,Ue,i)}
+        ${this.renderHeader(this.config.title||`Virtual Machines`,`${r} running of ${n.length} VMs`,We,o)}
 
         <div
           class="tab-strip ha-scrollbar"
@@ -1572,7 +1609,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
             aria-pressed=${this._filter===`all`}
             @click=${()=>this._filter=`all`}
           >
-            All (${e.length})
+            All (${n.length})
           </button>
           <button
             type="button"
@@ -1580,7 +1617,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
             aria-pressed=${this._filter===`running`}
             @click=${()=>this._filter=`running`}
           >
-            Running (${t})
+            Running (${r})
           </button>
           <button
             type="button"
@@ -1588,65 +1625,76 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
             aria-pressed=${this._filter===`stopped`}
             @click=${()=>this._filter=`stopped`}
           >
-            Stopped (${n})
+            Stopped (${i})
           </button>
         </div>
 
         <div class="item-list">
-          ${r.length>0?r.map(e=>z`
+          ${a.length>0?a.map(n=>{let r=t.has(n.rawName.trim());return z`
                     <div class="list-row">
                       <div class="row-left">
                         <button
                           type="button"
                           class="workload-name-button"
-                          title="${e.rawName}"
-                          aria-label="Show details for ${e.name}, ${e.status}"
-                          @click=${()=>this.openMoreInfo(e.switchEntityId)}
+                          title="${n.rawName}"
+                          aria-label="Show details for ${n.name}, ${n.status}"
+                          @click=${()=>this.openMoreInfo(n.switchEntityId)}
                         >
                           <span
                             aria-hidden="true"
-                            class="status-dot ${e.isRunning?`online`:`offline`}"
+                            class="status-dot ${n.isRunning?`online`:`offline`}"
                           ></span>
                           <span class="workload-label">
-                            <span class="vm-name" title="${e.rawName}">${e.name}</span>
-                            <span class="workload-status">${e.status}</span>
+                            <span class="vm-name" title="${n.rawName}">${n.name}</span>
+                            <span class="workload-status">${n.status}</span>
                           </span>
                         </button>
                       </div>
                       <div class="row-right">
-                        ${e.rebootEntityId?z`
+                        ${r?z`
+                                <span
+                                  class="badge protected-badge"
+                                  title="Protected workload"
+                                >
+                                  ${J(Ue,14)}
+                                  <span>Protected</span>
+                                </span>
+                              `:V}
+                        ${!e&&!r?z`
+                                ${n.rebootEntityId?z`
+                                        <button
+                                          type="button"
+                                          class="btn"
+                                          style="padding: 3px 8px;"
+                                          title="Reboot ${n.name}"
+                                          aria-label="Reboot ${n.name}"
+                                          ?disabled=${!n.isRunning}
+                                          @click=${()=>void this.handleReboot(n.rebootEntityId,n.name)}
+                                        >
+                                          ${J(Je,13)}
+                                          <span>Reboot</span>
+                                        </button>
+                                      `:V}
                                 <button
                                   type="button"
-                                  class="btn"
+                                  class="btn ${n.isRunning?`btn`:`btn-primary`}"
                                   style="padding: 3px 8px;"
-                                  title="Reboot ${e.name}"
-                                  aria-label="Reboot ${e.name}"
-                                  ?disabled=${!e.isRunning}
-                                  @click=${()=>this.pressButton(e.rebootEntityId)}
+                                  aria-label="${n.isRunning?`Stop`:`Start`} ${n.name}"
+                                  ?disabled=${!n.isRunning&&!n.isStopped}
+                                  @click=${()=>void this.handleToggle(n.switchEntityId,n.isRunning,n.name)}
                                 >
                                   ${J(qe,13)}
-                                  <span>Reboot</span>
+                                  <span>${n.isRunning?`Stop`:`Start`}</span>
                                 </button>
                               `:V}
-                        <button
-                          type="button"
-                          class="btn ${e.isRunning?`btn`:`btn-primary`}"
-                          style="padding: 3px 8px;"
-                          aria-label="${e.isRunning?`Stop`:`Start`} ${e.name}"
-                          ?disabled=${!e.isRunning&&!e.isStopped}
-                          @click=${()=>this.handleToggle(e.switchEntityId,e.isRunning,e.name)}
-                        >
-                          ${J(Ke,13)}
-                          <span>${e.isRunning?`Stop`:`Start`}</span>
-                        </button>
                       </div>
                     </div>
-                  `):z`<div class="empty-state" role="status">
-                  ${e.length===0?`No virtual machines found. VM monitoring can be off in the integration options.`:`No ${this._filter} virtual machines`}
+                  `}):z`<div class="empty-state" role="status">
+                  ${n.length===0?`No virtual machines found. VM monitoring can be off in the integration options.`:`No ${this._filter} virtual machines`}
                 </div>`}
         </div>
       </ha-card>
-    `}},editor:vt,name:`Unraid Virtual Machines Card`,description:`Monitor and manage Unraid virtual machines.`});var Bt=[{id:`overview`,label:`Overview`,icon:Je},{id:`storage`,label:`Storage & Disks`,icon:Ve},{id:`shares`,label:`Shares`,icon:Be},{id:`network`,label:`Network`,icon:He},{id:`docker`,label:`Docker`,icon:Ie},{id:`ups`,label:`UPS Power`,icon:ze},{id:`vms`,label:`VMs`,icon:Ue}];Z({tag:Me,editorTag:Ne,card:class extends Y{static editorTag=Ne;static properties={...Y.properties,_activeTab:{state:!0}};constructor(){super(),this._activeTab=`overview`}renderActivePanel(){let e={...this.config,embedded:!0};switch(this._activeTab){case`overview`:return z`<unraid-server-card
+    `}},editor:Tt,name:`Unraid Virtual Machines Card`,description:`Monitor and manage Unraid virtual machines.`});var qt=[{id:`overview`,label:`Overview`,icon:Ye},{id:`storage`,label:`Storage & Disks`,icon:Ve},{id:`shares`,label:`Shares`,icon:Be},{id:`network`,label:`Network`,icon:He},{id:`docker`,label:`Docker`,icon:Ie},{id:`ups`,label:`UPS Power`,icon:ze},{id:`vms`,label:`VMs`,icon:We}];Z({tag:Me,editorTag:Ne,card:class extends Y{static editorTag=Ne;static properties={...Y.properties,_activeTab:{state:!0}};constructor(){super(),this._activeTab=`overview`}renderActivePanel(){let e={...this.config,embedded:!0};switch(this._activeTab){case`overview`:return z`<unraid-server-card
           .hass=${this.hass}
           .config=${{...e,type:`custom:unraid-server-card`}}
         ></unraid-server-card>`;case`storage`:return z`<unraid-storage-card
@@ -1671,7 +1719,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
       <ha-card>
         <div class="header">
           <div class="header-main">
-            <div class="header-icon">${J(Je,22)}</div>
+            <div class="header-icon">${J(Ye,22)}</div>
             <div class="header-titles">
               <h2 class="header-title">${t} Dashboard</h2>
               <span class="header-subtitle">Unified Unraid Control Center</span>
@@ -1688,7 +1736,7 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
           @touchend=${this.tabStripTouchListener}
           @touchcancel=${this.tabStripTouchListener}
         >
-          ${Bt.map(e=>z` <button
+          ${qt.map(e=>z` <button
                 type="button"
                 role="tab"
                 id="tab-${e.id}"
@@ -1696,12 +1744,12 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
                 aria-selected=${this._activeTab===e.id}
                 aria-controls="panel-${e.id}"
                 .tabIndex=${this._activeTab===e.id?0:-1}
-                @click=${t=>{this._activeTab=e.id;for(let e of this.renderRoot.querySelectorAll(`button[role="tab"]`))e.tabIndex=e===t.currentTarget?0:-1;t.currentTarget.scrollIntoView({block:`nearest`,inline:`nearest`})}}
+                @click=${t=>{this._activeTab=e.id;for(let e of this.renderRoot.querySelectorAll(`button[role="tab"]`))e.tabIndex=e===t.currentTarget?0:-1;t.currentTarget.scrollIntoView?.({block:`nearest`,inline:`nearest`})}}
               >
                 ${J(e.icon,20)} ${e.label}
               </button>`)}
         </div>
-        ${Bt.map(e=>z` <div
+        ${qt.map(e=>z` <div
               role="tabpanel"
               id="panel-${e.id}"
               aria-labelledby="tab-${e.id}"
@@ -1711,4 +1759,4 @@ var e=globalThis,t=e.ShadowRoot&&(e.ShadyCSS===void 0||e.ShadyCSS.nativeShadow)&
               ${this._activeTab===e.id?this.renderActivePanel():V}
             </div>`)}
       </ha-card>
-    `}},editor:yt,name:`Unraid Unified Dashboard Card`,description:`All-in-one Unraid master card with tabbed overview, storage, docker, UPS, and VM monitoring.`});
+    `}},editor:Et,name:`Unraid Unified Dashboard Card`,description:`All-in-one Unraid master card with tabbed overview, storage, docker, UPS, and VM monitoring.`});

@@ -449,6 +449,22 @@ export class UnraidStorageCard extends BaseUnraidCard {
     });
   }
 
+  private async handleParityToggle(entityId: string, isChecking: boolean): Promise<void> {
+    if (isChecking) {
+      const confirmed = await this.confirmAction({
+        title: "Cancel parity check",
+        text: "Are you sure you want to cancel the running parity check?",
+        confirmText: "Cancel check",
+        dismissText: "Keep running",
+        destructive: true,
+      });
+      if (!confirmed) {
+        return;
+      }
+    }
+    await this.toggleEntity(entityId);
+  }
+
   private isUsable(entity?: { state?: string } | null): boolean {
     if (!entity || !entity.state) return false;
     const s = entity.state.toLowerCase().trim();
@@ -519,6 +535,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
   }
 
   protected override render(): TemplateResult {
+    const readOnly = this.isReadOnly();
     const arrayUsage = this.getEntity("array_usage");
     const paritySwitch = this.getEntity("parity_check", "switch");
     const lastCheckDate = this.getEntity("last_parity_check_date");
@@ -651,13 +668,14 @@ export class UnraidStorageCard extends BaseUnraidCard {
           </div>
           <div class="row-right">
             ${
-              paritySwitch && showParityControl
+              !readOnly && paritySwitch && showParityControl
                 ? html`
                     <button
                       type="button"
                       class="btn ${isChecking ? "btn" : "btn-primary"}"
                       aria-label="${isChecking ? "Cancel parity check" : "Check parity now"}"
-                      @click=${() => this.toggleEntity(paritySwitch.entity_id)}
+                      @click=${() =>
+                        void this.handleParityToggle(paritySwitch.entity_id, isChecking)}
                     >
                       ${iconTemplate(isChecking ? mdiPause : mdiPlay, 20)}
                       <span>${isChecking ? "Cancel" : "Check Now"}</span>
@@ -739,7 +757,7 @@ export class UnraidStorageCard extends BaseUnraidCard {
                                   <span>Flash</span>
                                 </span>
                               `
-                            : disk.spinEntityId
+                            : !readOnly && disk.spinEntityId
                               ? html`
                                   <button
                                     type="button"
@@ -761,6 +779,9 @@ export class UnraidStorageCard extends BaseUnraidCard {
                                   <span
                                     class="badge ${disk.isSpinning ? "badge-online" : "badge-standby"}"
                                   >
+                                    <span
+                                      class="status-dot ${disk.isSpinning ? "online" : "offline"}"
+                                    ></span>
                                     <span
                                       >${disk.isSpinning ? "Active" : "Standby"}</span
                                     >
