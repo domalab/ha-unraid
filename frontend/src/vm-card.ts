@@ -2,7 +2,13 @@ import { html, nothing, type PropertyValues, type TemplateResult } from "lit";
 import { VM_CARD_TAG, VM_EDITOR_TAG } from "./config";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidVmCardEditor } from "./dashboard-cards-editor";
-import { iconTemplate, mdiMonitor, mdiPower, mdiRestart } from "./icons";
+import {
+  iconTemplate,
+  mdiLockOutline,
+  mdiMonitor,
+  mdiPower,
+  mdiRestart,
+} from "./icons";
 import { registerDashboardCard } from "./register-dashboard-card";
 
 interface VmItem {
@@ -58,13 +64,36 @@ export class UnraidVmCard extends BaseUnraidCard {
     }
   }
 
-  private handleToggle(entityId: string, isRunning: boolean, name: string): void {
+  private async handleToggle(
+    entityId: string,
+    isRunning: boolean,
+    name: string
+  ): Promise<void> {
     if (isRunning) {
-      if (!confirm(`Are you sure you want to shut down virtual machine "${name}"?`)) {
+      const confirmed = await this.confirmAction({
+        title: "Shut down virtual machine",
+        text: `Are you sure you want to shut down virtual machine "${name}"?`,
+        confirmText: "Shut down",
+        destructive: true,
+      });
+      if (!confirmed) {
         return;
       }
     }
-    this.toggleEntity(entityId);
+    await this.toggleEntity(entityId);
+  }
+
+  private async handleReboot(entityId: string, name: string): Promise<void> {
+    const confirmed = await this.confirmAction({
+      title: "Reboot virtual machine",
+      text: `Are you sure you want to reboot virtual machine "${name}"?`,
+      confirmText: "Reboot",
+      destructive: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    await this.pressButton(entityId);
   }
 
   private getVms(): VmItem[] {
@@ -111,6 +140,8 @@ export class UnraidVmCard extends BaseUnraidCard {
   }
 
   protected override render(): TemplateResult {
+    const readOnly = this.isReadOnly();
+    const protectedVms = this.getProtectedSet(this.config.protected_vms);
     const vms = this.getVms();
     const runningCount = vms.filter((v) => v.isRunning).length;
     const stoppedCount = vms.filter((v) => v.isStopped).length;
@@ -175,8 +206,9 @@ export class UnraidVmCard extends BaseUnraidCard {
         <div class="item-list">
           ${
             filtered.length > 0
-              ? filtered.map(
-                  (v) => html`
+              ? filtered.map((v) => {
+                  const isProtected = protectedVms.has(v.rawName.trim());
+                  return html`
                     <div class="list-row">
                       <div class="row-left">
                         <button
@@ -198,38 +230,59 @@ export class UnraidVmCard extends BaseUnraidCard {
                       </div>
                       <div class="row-right">
                         ${
-                          v.rebootEntityId
+                          isProtected
                             ? html`
+                                <span
+                                  class="badge protected-badge"
+                                  title="Protected workload"
+                                >
+                                  ${iconTemplate(mdiLockOutline, 14)}
+                                  <span>Protected</span>
+                                </span>
+                              `
+                            : nothing
+                        }
+                        ${
+                          !readOnly && !isProtected
+                            ? html`
+                                ${
+                                  v.rebootEntityId
+                                    ? html`
+                                        <button
+                                          type="button"
+                                          class="btn"
+                                          style="padding: 3px 8px;"
+                                          title="Reboot ${v.name}"
+                                          aria-label="Reboot ${v.name}"
+                                          ?disabled=${!v.isRunning}
+                                          @click=${() =>
+                                            void this.handleReboot(v.rebootEntityId!, v.name)}
+                                        >
+                                          ${iconTemplate(mdiRestart, 13)}
+                                          <span>Reboot</span>
+                                        </button>
+                                      `
+                                    : nothing
+                                }
                                 <button
                                   type="button"
-                                  class="btn"
+                                  class="btn ${v.isRunning ? "btn" : "btn-primary"}"
                                   style="padding: 3px 8px;"
-                                  title="Reboot ${v.name}"
-                                  aria-label="Reboot ${v.name}"
-                                  ?disabled=${!v.isRunning}
-                                  @click=${() => this.pressButton(v.rebootEntityId!)}
+                                  aria-label="${v.isRunning ? "Stop" : "Start"} ${v.name}"
+                                  ?disabled=${!v.isRunning && !v.isStopped}
+                                  @click=${() =>
+                                    void this.handleToggle(v.switchEntityId, v.isRunning, v.name)}
                                 >
-                                  ${iconTemplate(mdiRestart, 13)}
-                                  <span>Reboot</span>
+                                  ${iconTemplate(mdiPower, 13)}
+                                  <span>${v.isRunning ? "Stop" : "Start"}</span>
                                 </button>
                               `
                             : nothing
                         }
-                        <button
-                          type="button"
-                          class="btn ${v.isRunning ? "btn" : "btn-primary"}"
-                          style="padding: 3px 8px;"
-                          aria-label="${v.isRunning ? "Stop" : "Start"} ${v.name}"
-                          ?disabled=${!v.isRunning && !v.isStopped}
-                          @click=${() => this.handleToggle(v.switchEntityId, v.isRunning, v.name)}
-                        >
-                          ${iconTemplate(mdiPower, 13)}
-                          <span>${v.isRunning ? "Stop" : "Start"}</span>
-                        </button>
                       </div>
                     </div>
-                  `
-                )
+                  `;
+                })
               : html`<div class="empty-state" role="status">
                   ${vms.length === 0
                     ? "No virtual machines found. VM monitoring can be off in the integration options."

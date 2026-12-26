@@ -34,6 +34,9 @@ export interface CardConfig {
   show_system_info?: boolean;
   show_motherboard?: boolean;
   show_user_shares?: boolean;
+  read_only?: boolean;
+  protected_containers?: string[];
+  protected_vms?: string[];
   embedded?: boolean;
   hide_header?: boolean;
   [key: string]: unknown;

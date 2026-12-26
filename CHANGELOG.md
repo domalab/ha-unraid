@@ -7,6 +7,14 @@ This project uses [Calendar Versioning](https://calver.org/) (YYYY.MM.MICRO), th
 
 ## [Unreleased]
 
+### Added
+
+- Add native Home Assistant confirmations, **Read-only mode**, and **Protected workload** controls to the bundled dashboard cards ([#512](https://github.com/tinkerologie/ha-unraid/issues/512)):
+  - Confirm disruptive actions through Home Assistant's `showConfirmationDialog` helper, with a browser confirmation fallback. This covers container stop, pause, and restart, VM shut down and reboot, and parity check cancel. Non-destructive actions stay single-tap.
+  - Support `read_only: true` on the Docker, VM, Storage, and Unified Dashboard cards to hide state-changing controls while keeping `more-info` dialogs active.
+  - Support `protected_containers` and `protected_vms` on the Docker, VM, and Unified Dashboard cards to hide power controls and show a lock indicator.
+  - Expose `read_only`, `protected_containers`, and `protected_vms` in the visual `ha-form` card editor with dynamic multi-select pickers that accept custom names.
+
 ### Fixed
 
 - Use a 4-tier nominal power order for UPS Power and UPS Energy sensors ([#507](https://github.com/tinkerologie/ha-unraid/issues/507)). A positive **UPS nominal power (W)** option overrides the server value. A value of `0` uses Unraid **Override UPS Capacity** or the API reading automatically. This change requires `unraid-api>=1.16.3`.

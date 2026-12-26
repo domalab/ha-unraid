@@ -130,7 +130,7 @@ export class UnraidDashboardCard extends BaseUnraidCard {
                     'button[role="tab"]'
                   ))
                     button.tabIndex = button === event.currentTarget ? 0 : -1;
-                  (event.currentTarget as HTMLElement).scrollIntoView({
+                  (event.currentTarget as HTMLElement).scrollIntoView?.({
                     block: "nearest",
                     inline: "nearest",
                   });

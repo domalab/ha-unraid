@@ -6,6 +6,7 @@ import {
   iconTemplate,
   mdiAlertCircle,
   mdiDocker,
+  mdiLockOutline,
   mdiPause,
   mdiPlay,
   mdiPower,
@@ -183,13 +184,36 @@ export class UnraidDockerCard extends BaseUnraidCard {
     }
   }
 
-  private handleToggle(entityId: string, isRunning: boolean, name: string): void {
+  private async handleToggle(
+    entityId: string,
+    isRunning: boolean,
+    name: string
+  ): Promise<void> {
     if (isRunning) {
-      if (!confirm(`Are you sure you want to stop container "${name}"?`)) {
+      const confirmed = await this.confirmAction({
+        title: "Stop container",
+        text: `Are you sure you want to stop container "${name}"?`,
+        confirmText: "Stop",
+        destructive: true,
+      });
+      if (!confirmed) {
         return;
       }
     }
-    this.toggleEntity(entityId);
+    await this.toggleEntity(entityId);
+  }
+
+  private async handleRestart(entityId: string, name: string): Promise<void> {
+    const confirmed = await this.confirmAction({
+      title: "Restart container",
+      text: `Are you sure you want to restart container "${name}"?`,
+      confirmText: "Restart",
+      destructive: true,
+    });
+    if (!confirmed) {
+      return;
+    }
+    await this.pressButton(entityId);
   }
 
   private renderPauseControl(c: ContainerItem, mode: "grid" | "list") {
@@ -206,7 +230,15 @@ export class UnraidDockerCard extends BaseUnraidCard {
         ?disabled=${!c.isAvailable || action.state === "unavailable"}
         @click=${async (event: Event) => {
           event.stopPropagation();
-          if (!resume && !confirm(`Are you sure you want to pause container "${c.name}"?`)) return;
+          if (!resume) {
+            const confirmed = await this.confirmAction({
+              title: "Pause container",
+              text: `Are you sure you want to pause container "${c.name}"?`,
+              confirmText: "Pause",
+              destructive: true,
+            });
+            if (!confirmed) return;
+          }
           await this.pressButton(action.entity_id);
         }}
       >
@@ -301,6 +333,8 @@ export class UnraidDockerCard extends BaseUnraidCard {
   }
 
   protected override render(): TemplateResult {
+    const readOnly = this.isReadOnly();
+    const protectedContainers = this.getProtectedSet(this.config.protected_containers);
     const containers = this.getContainers();
     const runningCount = containers.filter((c) => c.isRunning).length;
     const stoppedCount = containers.filter((c) => c.isStopped).length;
@@ -403,7 +437,7 @@ export class UnraidDockerCard extends BaseUnraidCard {
 
           <div style="display: flex; align-items: center; gap: 6px;">
             ${
-              checkUpdatesBtn
+              !readOnly && checkUpdatesBtn
                 ? html`
                     <button
                       type="button"
@@ -445,8 +479,9 @@ export class UnraidDockerCard extends BaseUnraidCard {
           this._viewMode === "grid"
             ? html`
                 <div class="container-grid">
-                  ${filtered.map(
-                    (c) => html`
+                  ${filtered.map((c) => {
+                    const isProtected = protectedContainers.has(c.rawName.trim());
+                    return html`
                       <div class="container-tile">
                         <button
                           type="button"
@@ -471,51 +506,75 @@ export class UnraidDockerCard extends BaseUnraidCard {
                                 >`
                               : nothing
                           }
-                          ${this.renderPauseControl(c, "grid")}
                           ${
-                            c.restartEntityId
+                            isProtected
                               ? html`
+                                  <span
+                                    class="protected-indicator"
+                                    title="Protected workload"
+                                  >
+                                    ${iconTemplate(mdiLockOutline, 16)}
+                                    <span class="sr-only">Protected</span>
+                                  </span>
+                                `
+                              : nothing
+                          }
+                          ${
+                            !readOnly && !isProtected
+                              ? html`
+                                  ${this.renderPauseControl(c, "grid")}
+                                  ${
+                                    c.restartEntityId
+                                      ? html`
+                                          <button
+                                            type="button"
+                                            class="btn-icon"
+                                            style="padding: 2px;"
+                                            title="Restart ${c.name}"
+                                            aria-label="Restart ${c.name}"
+                                            ?disabled=${!c.isAvailable || c.isPaused}
+                                            @click=${(e: Event) => {
+                                              e.stopPropagation();
+                                              void this.handleRestart(c.restartEntityId!, c.name);
+                                            }}
+                                          >
+                                            ${iconTemplate(mdiRestart, 20)}
+                                          </button>
+                                        `
+                                      : nothing
+                                  }
                                   <button
                                     type="button"
                                     class="btn-icon"
-                                    style="padding: 2px;"
-                                    title="Restart ${c.name}"
-                                    aria-label="Restart ${c.name}"
-                                    ?disabled=${!c.isAvailable || c.isPaused}
+                                    style="padding: 4px;"
+                                    title="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
+                                    aria-label="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
+                                    ?disabled=${!c.isAvailable}
                                     @click=${(e: Event) => {
                                       e.stopPropagation();
-                                      this.pressButton(c.restartEntityId!);
+                                      void this.handleToggle(
+                                        c.switchEntityId,
+                                        c.isRunning || c.isPaused,
+                                        c.name
+                                      );
                                     }}
                                   >
-                                    ${iconTemplate(mdiRestart, 20)}
+                                    ${iconTemplate(mdiPower, 20)}
                                   </button>
                                 `
                               : nothing
                           }
-                          <button
-                            type="button"
-                            class="btn-icon"
-                            style="padding: 4px;"
-                            title="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
-                            aria-label="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
-                            ?disabled=${!c.isAvailable}
-                            @click=${(e: Event) => {
-                              e.stopPropagation();
-                              this.handleToggle(c.switchEntityId, c.isRunning || c.isPaused, c.name);
-                            }}
-                          >
-                            ${iconTemplate(mdiPower, 20)}
-                          </button>
                         </div>
                       </div>
-                    `
-                  )}
+                    `;
+                  })}
                 </div>
               `
             : html`
                 <div class="item-list">
-                  ${filtered.map(
-                    (c) => html`
+                  ${filtered.map((c) => {
+                    const isProtected = protectedContainers.has(c.rawName.trim());
+                    return html`
                       <div class="list-row">
                         <div class="row-left">
                           <button
@@ -560,39 +619,64 @@ export class UnraidDockerCard extends BaseUnraidCard {
                                 `
                               : nothing
                           }
-                          ${this.renderPauseControl(c, "list")}
                           ${
-                            c.restartEntityId
+                            isProtected
                               ? html`
+                                  <span
+                                    class="badge protected-badge"
+                                    title="Protected workload"
+                                  >
+                                    ${iconTemplate(mdiLockOutline, 14)}
+                                    <span>Protected</span>
+                                  </span>
+                                `
+                              : nothing
+                          }
+                          ${
+                            !readOnly && !isProtected
+                              ? html`
+                                  ${this.renderPauseControl(c, "list")}
+                                  ${
+                                    c.restartEntityId
+                                      ? html`
+                                          <button
+                                            type="button"
+                                            class="btn"
+                                            style="padding: 3px 8px;"
+                                            aria-label="Restart ${c.name}"
+                                            ?disabled=${!c.isAvailable || c.isPaused}
+                                            @click=${() =>
+                                              void this.handleRestart(c.restartEntityId!, c.name)}
+                                          >
+                                            ${iconTemplate(mdiRestart, 13)}
+                                            <span>Restart</span>
+                                          </button>
+                                        `
+                                      : nothing
+                                  }
                                   <button
                                     type="button"
-                                    class="btn"
+                                    class="btn ${c.isRunning || c.isPaused ? "btn" : "btn-primary"}"
                                     style="padding: 3px 8px;"
-                                    aria-label="Restart ${c.name}"
-                                    ?disabled=${!c.isAvailable || c.isPaused}
-                                    @click=${() => this.pressButton(c.restartEntityId!)}
+                                    aria-label="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
+                                    ?disabled=${!c.isAvailable}
+                                    @click=${() =>
+                                      void this.handleToggle(
+                                        c.switchEntityId,
+                                        c.isRunning || c.isPaused,
+                                        c.name
+                                      )}
                                   >
-                                    ${iconTemplate(mdiRestart, 13)}
-                                    <span>Restart</span>
+                                    ${iconTemplate(mdiPower, 13)}
+                                    <span>${c.isRunning || c.isPaused ? "Stop" : "Start"}</span>
                                   </button>
                                 `
                               : nothing
                           }
-                          <button
-                            type="button"
-                            class="btn ${c.isRunning || c.isPaused ? "btn" : "btn-primary"}"
-                            style="padding: 3px 8px;"
-                            aria-label="${c.isRunning || c.isPaused ? "Stop" : "Start"} ${c.name}"
-                            ?disabled=${!c.isAvailable}
-                            @click=${() => this.handleToggle(c.switchEntityId, c.isRunning || c.isPaused, c.name)}
-                          >
-                            ${iconTemplate(mdiPower, 13)}
-                            <span>${c.isRunning || c.isPaused ? "Stop" : "Start"}</span>
-                          </button>
                         </div>
                       </div>
-                    `
-                  )}
+                    `;
+                  })}
                 </div>
               `
         }

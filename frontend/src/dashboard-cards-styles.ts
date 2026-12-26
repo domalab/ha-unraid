@@ -165,6 +165,18 @@ export const dashboardCardStyles = [
     .badge-standby {
       background: color-mix(in srgb, var(--unraid-standby) 12%, var(--unraid-card-bg));
     }
+    .protected-badge {
+      background: color-mix(in srgb, var(--unraid-standby) 12%, var(--unraid-card-bg));
+      color: var(--unraid-text);
+    }
+    .protected-indicator {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: var(--ha-space-1, 4px);
+      color: var(--unraid-subtext);
+      flex-shrink: 0;
+    }
     .pulse-dot {
       inline-size: var(--ha-space-2, 8px);
       block-size: var(--ha-space-2, 8px);
