@@ -3,7 +3,7 @@ import { extractEntityVmSlug, findMatchingVmEntity } from "./card-utils";
 import { SERVER_CARD_TAG, SERVER_EDITOR_TAG } from "./config";
 import { BaseUnraidCard } from "./dashboard-cards-base";
 import { UnraidServerCardEditor } from "./dashboard-cards-editor";
-import { fireEvent } from "./ha-types";
+import { fireEvent, type HassEntity } from "./ha-types";
 import {
   iconTemplate,
   mdiAlert,
@@ -252,6 +252,80 @@ export class UnraidServerCard extends BaseUnraidCard {
     `;
   }
 
+  private getSystemHealthDetail(
+    alertsState: HassEntity | undefined,
+    alertCount: number | null,
+    healthSummary: ServerHealthSummary
+  ): { text: string; entityId: string | undefined; title: string } {
+    if (alertsState) {
+      if (alertCount !== null) {
+        if (alertCount > 0) {
+          return {
+            text: `${alertCount} Active Alerts`,
+            entityId: alertsState.entity_id,
+            title: "Click to view Notifications",
+          };
+        }
+        if (
+          healthSummary.checks.length > 0 &&
+          healthSummary.severity !== "healthy"
+        ) {
+          const degradedCheck = healthSummary.checks.find(
+            (check) => check.severity === healthSummary.severity
+          );
+          return {
+            text: healthSummary.summaryText,
+            entityId: degradedCheck?.entityId ?? alertsState.entity_id,
+            title: "Click to view System Health details",
+          };
+        }
+        return {
+          text: "Normal • Healthy",
+          entityId: alertsState.entity_id,
+          title: "Click to view Notifications",
+        };
+      }
+      const trimmedState = alertsState.state.trim().toLowerCase();
+      return {
+        text:
+          trimmedState === "unknown" || trimmedState === "unavailable"
+            ? this.formatState(alertsState)
+            : "No data",
+        entityId: alertsState.entity_id,
+        title: "Click to view Notifications",
+      };
+    }
+
+    if (healthSummary.checks.length > 0) {
+      if (healthSummary.severity !== "healthy") {
+        const degradedCheck = healthSummary.checks.find(
+          (check) => check.severity === healthSummary.severity
+        );
+        return {
+          text: healthSummary.summaryText,
+          entityId:
+            degradedCheck?.entityId ?? healthSummary.checks[0]?.entityId,
+          title: "Click to view System Health details",
+        };
+      }
+      const activeNotifications = this.getEntity("active_notifications");
+      return {
+        text: "Normal • Healthy",
+        entityId:
+          activeNotifications?.entity_id ?? healthSummary.checks[0]?.entityId,
+        title: activeNotifications
+          ? "Click to view Notifications"
+          : "Click to view System Health details",
+      };
+    }
+
+    return {
+      text: "No data",
+      entityId: undefined,
+      title: "Click to view Notifications",
+    };
+  }
+
   private formatUptime(secondsOrIso: string | undefined): string {
     if (!secondsOrIso) return "Unknown";
     const trimmed = secondsOrIso.trim();
@@ -367,6 +441,11 @@ export class UnraidServerCard extends BaseUnraidCard {
     `;
 
     const healthSummary = this.getHealthSummary();
+    const systemHealthDetail = this.getSystemHealthDetail(
+      alertsState,
+      alertCount,
+      healthSummary
+    );
 
     return html`
       <ha-card>
@@ -512,15 +591,15 @@ export class UnraidServerCard extends BaseUnraidCard {
                   <button
                     type="button"
                     class="detail-item"
-                    ?disabled=${!alertsState}
-                    style="${alertsState ? "cursor: pointer;" : ""}"
-                    @click=${() => alertsState && this.openMoreInfo(alertsState.entity_id)}
-                    title="Click to view Notifications"
+                    ?disabled=${!systemHealthDetail.entityId}
+                    style="${systemHealthDetail.entityId ? "cursor: pointer;" : ""}"
+                    @click=${() =>
+                      systemHealthDetail.entityId &&
+                      this.openMoreInfo(systemHealthDetail.entityId)}
+                    title="${systemHealthDetail.title}"
                   >
                     <span class="detail-label">System Health</span>
-                    <span class="detail-val">
-                      ${alertCount === null ? (alertsState && ["unknown", "unavailable"].includes(alertsState.state) ? this.formatState(alertsState) : "No data") : alertCount === 0 ? "Normal • Healthy" : `${alertCount} Active Alerts`}
-                    </span>
+                    <span class="detail-val">${systemHealthDetail.text}</span>
                   </button>
                 </div>
               `
